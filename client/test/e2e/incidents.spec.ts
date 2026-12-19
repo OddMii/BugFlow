@@ -9,6 +9,17 @@ test('opens and closes the bug report form from the Incidents tab', async ({ pag
   const form = page.getByRole('dialog', { name: 'Report Bug' });
   await expect(form).toBeVisible();
 
+  await form.getByLabel('Bug title *').fill('Checkout button not responding');
+  await form.getByLabel('Description *').fill('Nothing happens after clicking Place Order.');
+  await form.getByLabel('Category *').selectOption('Backend');
+  await form.getByLabel('Severity *').selectOption('High');
+  await expect(form.getByLabel('Category *')).toHaveValue('Backend');
+  await expect(form.getByLabel('Severity *')).toHaveValue('High');
+
+  // Saving is not built yet: Enter must leave the form and its text in place.
+  await form.getByLabel('Bug title *').press('Enter');
+  await expect(form.getByLabel('Bug title *')).toHaveValue('Checkout button not responding');
+
   await form.getByRole('button', { name: 'Close' }).click();
   await expect(form).toBeHidden();
 });

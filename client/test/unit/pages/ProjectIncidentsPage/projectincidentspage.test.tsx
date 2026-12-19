@@ -26,14 +26,14 @@ test('the Incidents tab sits between Overview and Settings and opens the inciden
   expect(screen.getByRole('link', { name: 'Incidents' })).toHaveAttribute('aria-current', 'page');
 });
 
-test('Report Bug opens a side form without any fields', () => {
+test('Report Bug opens the side form', () => {
   renderAt('/project-001/incidents');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
   openForm();
 
   const dialog = screen.getByRole('dialog', { name: 'Report Bug' });
-  expect(dialog.querySelector('input, textarea, select')).toBeNull();
+  expect(dialog).toContainElement(screen.getByRole('textbox', { name: 'Bug title *' }));
 });
 
 test('the form closes with the close button, Escape and a click outside, but not inside', () => {

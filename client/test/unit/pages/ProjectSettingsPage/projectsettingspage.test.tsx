@@ -1,3 +1,4 @@
+import { INCIDENTS_STORAGE_KEY } from '../../../../src/features/incidents/hooks/useStoredIncidents';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
@@ -93,7 +94,7 @@ test('cancelling the delete confirmation keeps the project', () => {
   renderSettings();
 
   userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-  expect(screen.getByRole('alertdialog', { name: 'Do you want to delete ShopSphere?' })).toBeInTheDocument();
+  expect(screen.getByRole('alertdialog', { name: /^Do you want to delete ShopSphere\? Its \d+ incidents will also be deleted\.$/ })).toBeInTheDocument();
   userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -199,4 +200,15 @@ test('reloading or closing the tab is blocked only while there are unsaved chang
   userEvent.type(nameField(), ' 2');
 
   expect(isBlocked()).toBe(true);
+});
+
+test('deleting from settings also deletes the project incidents', () => {
+  renderSettings();
+
+  userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
+  userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+
+  const stored = window.localStorage.getItem(INCIDENTS_STORAGE_KEY);
+  expect(stored).not.toContain('"project-001"');
+  expect(stored).toContain('"project-002"');
 });

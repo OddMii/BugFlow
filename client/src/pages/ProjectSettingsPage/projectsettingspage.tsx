@@ -7,6 +7,7 @@ import DeleteProject from '../../features/projects/component/DeleteProject/Delet
 import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
 import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
 import useProjects from '../../features/projects/hooks/useProjects';
+import useProjectIncidentsCleanup from '../../features/incidents/hooks/useProjectIncidentsCleanup';
 import projectsData from '../data/projects.json';
 import type { Project } from '../types/project.types';
 import { PATHS } from '../../routes/paths';
@@ -17,6 +18,7 @@ const ProjectSettingsPage = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const { projects, updateProject, deleteProject } = useProjects(initialProjects);
+  const { countProjectIncidents, deleteProjectIncidents } = useProjectIncidentsCleanup();
   const [isDeleting, setIsDeleting] = useState(false);
   const [success, setSuccess] = useState<{ projectName: Project['name']; action: SuccessAction }>();
   const project = projects.find((item) => item.id === projectId);
@@ -48,9 +50,11 @@ const ProjectSettingsPage = () => {
       {isDeleting && (
         <DeleteProject
           projectName={project.name}
+          incidentCount={countProjectIncidents(project.id)}
           onCancel={() => setIsDeleting(false)}
           onConfirm={() => {
             deleteProject(project.id);
+            deleteProjectIncidents(project.id);
             setIsDeleting(false);
             setSuccess({ projectName: project.name, action: 'deleted' });
           }}

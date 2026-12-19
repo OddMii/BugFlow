@@ -1,3 +1,4 @@
+import { INCIDENTS_STORAGE_KEY } from '../../../../src/features/incidents/hooks/useStoredIncidents';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -153,4 +154,25 @@ test('Clear filters also resets the sort', () => {
 
   expect(screen.getByRole('button', { name: 'Sort projects: Last updated' })).toBeInTheDocument();
   expect(cardNames()[0]).toBe('DeployKit');
+});
+
+test('deleting a project warns about its incidents and deletes them', () => {
+  render(<ProjectsPage />, { wrapper: MemoryRouter });
+
+  choose('ShopSphere', 'Delete project');
+  expect(screen.getByRole('alertdialog')).toHaveTextContent(/incidents will also be deleted/);
+  userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+  const stored = window.localStorage.getItem(INCIDENTS_STORAGE_KEY);
+  expect(stored).not.toContain('"project-001"');
+  expect(stored).toContain('"project-002"');
+});
+
+test('cancelling the deletion keeps the incidents', () => {
+  render(<ProjectsPage />, { wrapper: MemoryRouter });
+
+  choose('ShopSphere', 'Delete project');
+  userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(window.localStorage.getItem(INCIDENTS_STORAGE_KEY)).toBeNull();
 });

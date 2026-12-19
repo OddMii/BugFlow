@@ -1,32 +1,12 @@
-import useLocalStorage from '../../../hooks/useLocalStorage';
-import incidentsData from '../data/incidents.json';
+import useStoredIncidents from './useStoredIncidents';
 import { createIncident, type IncidentDraft } from '../utils/createIncident';
 import { getProjectIncidents } from '../utils/getProjectIncidents';
 import { assignIncidentNumbers, getNextIncidentNumber } from '../utils/assignIncidentNumbers';
-import { isIncidentCounters } from '../utils/isIncidentCounters';
-import { isIncidentList } from '../utils/isIncidentList';
 import { updateIncident } from '../utils/updateIncident';
-import type { Incident, IncidentCounters, StoredIncident } from '../types/incident.types';
-
-export const INCIDENTS_STORAGE_KEY = 'bugflow.incidents';
-
-export const INCIDENT_COUNTERS_STORAGE_KEY = 'bugflow.incidentCounters';
-
-const initialCounters: IncidentCounters = {};
-const initialIncidents = incidentsData as StoredIncident[];
+import type { Incident } from '../types/incident.types';
 
 const useIncidents = (projectId: string) => {
-  const [allIncidents, setIncidents] = useLocalStorage<StoredIncident[]>(
-    INCIDENTS_STORAGE_KEY,
-    initialIncidents,
-    isIncidentList,
-  );
-
-  const [counters, setCounters] = useLocalStorage<IncidentCounters>(
-    INCIDENT_COUNTERS_STORAGE_KEY,
-    initialCounters,
-    isIncidentCounters,
-  );
+  const { allIncidents, setIncidents, counters, setCounters } = useStoredIncidents();
   const allNumbered = assignIncidentNumbers(allIncidents);
 
   const change = (update: (current: Incident[]) => Incident[]) => {

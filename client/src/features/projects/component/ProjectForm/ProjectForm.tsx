@@ -1,11 +1,33 @@
-import { useEffect, useState, type FocusEvent, type SubmitEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
-import { Overlay, Drawer, DrawerHeader, CloseButton, Field, TagBox, SelectedTag, SelectedTagLabel, TagOptions, TagOption, IconOption, Form, FormActions, SubmitButton, ErrorMessage } from './ProjectForm.styled';
+import { 
+  useEffect, 
+  useState, 
+  type FocusEvent, 
+  type SubmitEvent, 
+  type KeyboardEvent as ReactKeyboardEvent, 
+  type MouseEvent 
+} from 'react';
+import { Overlay, Drawer, DrawerHeader, CloseButton } from '../../../../components/Drawer/Drawer.styled';
+import { 
+  Field, 
+  TagBox, 
+  SelectedTag, 
+  SelectedTagLabel, 
+  TagOptions, TagOption, 
+  IconOption, 
+  Form, 
+  FormActions, 
+  SubmitButton, 
+  ErrorMessage 
+} from './ProjectForm.styled';
 import type { Project, ProjectIconName } from '../../../../pages/types/project.types';
 import Techlist from '../../constants/technologieslist';
 import ProjectIcon, { iconNames } from '../../constants/ProjectIcon/ProjectIcon';
-
 import {
-  NAME_MIN_LENGTH, NAME_MAX_LENGTH, DESCRIPTION_MIN_LENGTH, DESCRIPTION_MAX_LENGTH, isValidUrl,
+  NAME_MIN_LENGTH, 
+  NAME_MAX_LENGTH, 
+  DESCRIPTION_MIN_LENGTH, 
+  DESCRIPTION_MAX_LENGTH, 
+  isValidUrl,
 } from '../../utils/projectValidation';
 
 interface Props {

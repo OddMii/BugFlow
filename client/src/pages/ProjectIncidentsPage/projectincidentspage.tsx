@@ -17,7 +17,7 @@ const ProjectIncidentsPage = () => {
 
   return (
     <ProjectPageLayout project={project}>
-      <IncidentsPanel />
+      <IncidentsPanel key={project.id} projectId={project.id} environments={project.environments} />
     </ProjectPageLayout>
   );
 };

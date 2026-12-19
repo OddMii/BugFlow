@@ -7,6 +7,7 @@ const make = (name: string, createdAt: string, updatedAt: string): Project => ({
   name,
   description: '',
   technologies: [],
+  environments: [],
   createdAt,
   updatedAt,
 });

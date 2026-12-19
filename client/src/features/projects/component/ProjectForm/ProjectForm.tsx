@@ -20,6 +20,7 @@ import {
   ErrorMessage 
 } from './ProjectForm.styled';
 import type { Project, ProjectIconName } from '../../../../pages/types/project.types';
+import { DEFAULT_ENVIRONMENTS } from '../../constants/environments';
 import Techlist from '../../constants/technologieslist';
 import ProjectIcon, { iconNames } from '../../constants/ProjectIcon/ProjectIcon';
 import {
@@ -106,6 +107,7 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
       description: description.trim(),
       technologies,
       websiteUrl: url || undefined,
+      environments: project?.environments ?? DEFAULT_ENVIRONMENTS,
       createdAt: project?.createdAt ?? now,
       updatedAt: now,
     });

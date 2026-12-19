@@ -1,18 +1,12 @@
 import type { Project } from '../../../pages/types/project.types';
+import { isValidUrl } from '../../../utils/isValidUrl';
 
 export const NAME_MIN_LENGTH = 2;
 export const NAME_MAX_LENGTH = 50;
 export const DESCRIPTION_MIN_LENGTH = 2;
 export const DESCRIPTION_MAX_LENGTH = 200;
 
-export const isValidUrl = (value: string) => {
-  try {
-    const { protocol, hostname } = new URL(value);
-    return (protocol === 'http:' || protocol === 'https:') && (hostname.includes('.') || hostname === 'localhost');
-  } catch {
-    return false;
-  }
-};
+export { isValidUrl };
 
 export const isNameTooShort = (name: Project['name']) => name.trim().length < NAME_MIN_LENGTH;
 

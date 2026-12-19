@@ -7,6 +7,7 @@
     "description": "An e-commerce platform for browsing products and managing online orders.",
     "technologies": ["React", "TypeScript", "Node.js", "MongoDB"],
     "websiteUrl": "https://shopsphere.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-01T09:00:00Z",
     "updatedAt": "2026-12-10T14:30:00Z"
   },
@@ -17,6 +18,7 @@
     "description": "A productivity platform for managing tasks and tracking progress.",
     "technologies": ["React", "TypeScript", "Express", "PostgreSQL"],
     "websiteUrl": "https://taskflow.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-02T10:15:00Z",
     "updatedAt": "2026-12-02T10:15:00Z"
   },
@@ -27,6 +29,7 @@
     "description": "An internal employee management and collaboration portal.",
     "technologies": ["Next.js", "TypeScript", "PostgreSQL"],
     "websiteUrl": "https://clouddesk.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-03T11:20:00Z",
     "updatedAt": "2026-12-08T16:45:00Z"
   },
@@ -37,6 +40,7 @@
     "description": "A weather forecasting application with location-based search.",
     "technologies": ["React", "JavaScript", "CSS"],
     "websiteUrl": "https://weatherly.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-04T08:30:00Z",
     "updatedAt": "2026-12-04T08:30:00Z"
   },
@@ -46,6 +50,7 @@
     "icon": "cart",
     "description": "A backend service for processing payments and managing transactions.",
     "technologies": ["Node.js", "Express", "Redis", "PostgreSQL"],
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-05T12:00:00Z",
     "updatedAt": "2026-12-12T09:15:00Z"
   },
@@ -56,6 +61,7 @@
     "description": "An interactive dashboard for visualizing business metrics and analytics.",
     "technologies": ["React", "TypeScript", "Python", "FastAPI"],
     "websiteUrl": "https://insightboard.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-06T14:10:00Z",
     "updatedAt": "2026-12-11T17:30:00Z"
   },
@@ -66,6 +72,7 @@
     "description": "A platform connecting animal shelters with potential adopters.",
     "technologies": ["React", "TypeScript", "MongoDB"],
     "websiteUrl": "https://petconnect.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-07T09:45:00Z",
     "updatedAt": "2026-12-07T09:45:00Z"
   },
@@ -75,6 +82,7 @@
     "icon": "cart",
     "description": "A centralized authentication and authorization service.",
     "technologies": ["Node.js", "TypeScript", "Express", "Redis"],
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-08T10:00:00Z",
     "updatedAt": "2026-12-13T13:20:00Z"
   },
@@ -85,6 +93,7 @@
     "description": "A financial dashboard for tracking stocks and investment portfolios.",
     "technologies": ["Next.js", "TypeScript", "Tailwind CSS"],
     "websiteUrl": "https://stockview.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-09T15:30:00Z",
     "updatedAt": "2026-12-09T15:30:00Z"
   },
@@ -94,6 +103,7 @@
     "icon": "cart",
     "description": "A notification service for delivering emails and real-time messages.",
     "technologies": ["Node.js", "Express", "RabbitMQ", "Docker"],
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-10T11:00:00Z",
     "updatedAt": "2026-12-14T08:40:00Z"
   },
@@ -104,6 +114,7 @@
     "description": "A fitness application for tracking workouts and personal goals.",
     "technologies": ["React Native", "TypeScript", "Firebase"],
     "websiteUrl": "https://fittrack.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-11T16:20:00Z",
     "updatedAt": "2026-12-11T16:20:00Z"
   },
@@ -114,6 +125,7 @@
     "description": "A developer tool for managing application deployments and environments.",
     "technologies": ["React", "TypeScript", "Bun", "Docker"],
     "websiteUrl": "https://deploykit.example.com",
+    "environments": [{ "id": "env-development", "name": "Development" }, { "id": "env-staging", "name": "Staging" }, { "id": "env-production", "name": "Production" }],
     "createdAt": "2026-12-12T09:30:00Z",
     "updatedAt": "2026-12-15T12:00:00Z"
   }

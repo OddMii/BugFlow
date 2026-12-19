@@ -4,8 +4,8 @@ import projectsData from '../data/projects.json';
 import type { Project } from '../types/project.types';
 import ProjectForm from '../../features/projects/component/ProjectForm/ProjectForm';
 import DeleteProject from '../../features/projects/component/DeleteProject/DeleteProject';
-import ProjectSuccess from '../../features/projects/component/ProjectSuccess/ProjectSuccess';
-import type { ProjectAction } from '../../features/projects/component/ProjectSuccess/ProjectSuccess';
+import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
+import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
 import ProjectSearch from '../../features/projects/component/ProjectSearch/ProjectSearch';
 import ProjectsEmpty from '../../features/projects/component/ProjectsEmpty/ProjectsEmpty';
 import filterProjectsByName from '../../features/projects/utils/filterProjectsByName';
@@ -30,7 +30,7 @@ const ProjectsPage = () => {
   const [editedProject, setEditedProject] = useState<Project>();
   const [projectToDelete, setProjectToDelete] = useState<Project>();
 
-  const [success, setSuccess] = useState<{ projectName: Project['name']; action: ProjectAction }>();
+  const [success, setSuccess] = useState<{ projectName: Project['name']; action: SuccessAction }>();
 
   const saveProject = (project: Project) => {
     if (editedProject) updateProject(project);
@@ -81,8 +81,8 @@ const ProjectsPage = () => {
         />
       )}
       {success && (
-        <ProjectSuccess
-          projectName={success.projectName}
+        <SuccessDialog subject="project"
+          name={success.projectName}
           action={success.action}
           onClose={() => setSuccess(undefined)}
         />

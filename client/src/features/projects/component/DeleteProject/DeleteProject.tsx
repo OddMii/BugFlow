@@ -1,7 +1,5 @@
-import Dialog from '../Dialog/Dialog';
-import { Button } from '../Dialog/Dialog.styled';
+import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import type { Project } from '../../../../pages/types/project.types';
-import trash from '../../../../images/trash.svg';
 
 interface Props {
   projectName: Project['name'];
@@ -10,10 +8,12 @@ interface Props {
 }
 
 const DeleteProject = ({ projectName, onCancel, onConfirm }: Props) => (
-  <Dialog icon={trash} message={`Do you want to delete ${projectName}?`} onClose={onCancel}>
-    <Button type="button" autoFocus onClick={onCancel}>Cancel</Button>
-    <Button type="button" data-danger="true" onClick={onConfirm}>Delete</Button>
-  </Dialog>
+  <ConfirmDialog
+    message={`Do you want to delete ${projectName}?`}
+    confirmLabel="Delete"
+    onCancel={onCancel}
+    onConfirm={onConfirm}
+  />
 );
 
 export default DeleteProject;

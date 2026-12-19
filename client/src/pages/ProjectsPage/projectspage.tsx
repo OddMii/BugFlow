@@ -14,6 +14,7 @@ import sortProjects from '../../features/projects/utils/sortProjects';
 import { DEFAULT_PROJECT_SORT } from '../../features/projects/constants/projectSortOptions';
 import type { ProjectSortKey } from '../../features/projects/constants/projectSortOptions';
 import useProjects from '../../features/projects/hooks/useProjects';
+import useProjectIncidentsCleanup from '../../features/incidents/hooks/useProjectIncidentsCleanup';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getProjectDetailsPath } from '../../routes/paths';
@@ -22,6 +23,7 @@ const initialProjects = projectsData as Project[];
 
 const ProjectsPage = () => {
   const { projects, addProject, updateProject, deleteProject } = useProjects(initialProjects);
+  const { countProjectIncidents, deleteProjectIncidents } = useProjectIncidentsCleanup();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<ProjectSortKey>(DEFAULT_PROJECT_SORT);
@@ -72,9 +74,11 @@ const ProjectsPage = () => {
       {projectToDelete && (
         <DeleteProject
           projectName={projectToDelete.name}
+          incidentCount={countProjectIncidents(projectToDelete.id)}
           onCancel={() => setProjectToDelete(undefined)}
           onConfirm={() => {
             deleteProject(projectToDelete.id);
+            deleteProjectIncidents(projectToDelete.id);
             setProjectToDelete(undefined);
             setSuccess({ projectName: projectToDelete.name, action: 'deleted' });
           }}

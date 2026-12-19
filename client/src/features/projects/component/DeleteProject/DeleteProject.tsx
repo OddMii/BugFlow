@@ -3,17 +3,25 @@ import type { Project } from '../../../../pages/types/project.types';
 
 interface Props {
   projectName: Project['name'];
+  incidentCount: number;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-const DeleteProject = ({ projectName, onCancel, onConfirm }: Props) => (
-  <ConfirmDialog
-    message={`Do you want to delete ${projectName}?`}
-    confirmLabel="Delete"
-    onCancel={onCancel}
-    onConfirm={onConfirm}
-  />
-);
+const DeleteProject = ({ projectName, incidentCount, onCancel, onConfirm }: Props) => {
+  const question = `Do you want to delete ${projectName}?`;
+  const warning = incidentCount === 1
+    ? 'Its 1 incident will also be deleted.'
+    : `Its ${incidentCount} incidents will also be deleted.`;
+
+  return (
+    <ConfirmDialog
+      message={incidentCount > 0 ? `${question} ${warning}` : question}
+      confirmLabel="Delete"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  );
+};
 
 export default DeleteProject;

@@ -2,6 +2,7 @@
   {
     "id": "incident-001",
     "projectId": "project-001",
+    "number": 1,
     "title": "Checkout button not responding",
     "description": "Nothing happens after clicking Place Order.",
     "category": "Functional",
@@ -19,6 +20,7 @@
   {
     "id": "incident-002",
     "projectId": "project-001",
+    "number": 2,
     "title": "Product images overlap on small screens",
     "description": "The product grid overlaps itself on narrow phones.",
     "category": "Responsive",
@@ -32,6 +34,7 @@
   {
     "id": "incident-003",
     "projectId": "project-002",
+    "number": 1,
     "title": "Task list loads slowly",
     "description": "Opening a project with many tasks takes over ten seconds.",
     "category": "Performance",

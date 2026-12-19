@@ -1,7 +1,12 @@
-import { Link, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Page, BackLink } from './incidentdetailspage.styled';
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
 import IncidentDetails from '../../features/incidents/component/IncidentDetails/IncidentDetails';
+import BugReportForm from '../../features/incidents/component/BugReportForm/BugReportForm';
+import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog';
+import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
+import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
 import useProjects from '../../features/projects/hooks/useProjects';
 import useIncidents from '../../features/incidents/hooks/useIncidents';
 import { getProjectIncidentsPath } from '../../routes/paths';
@@ -13,11 +18,21 @@ const initialProjects = projectsData as Project[];
 const IncidentDetailsPage = () => {
   const { projectId = '', incidentId } = useParams();
   const { projects } = useProjects(initialProjects);
-  const { incidents } = useIncidents(projectId);
+  const navigate = useNavigate();
+  const { incidents, editIncident, deleteIncident } = useIncidents(projectId);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [success, setSuccess] = useState<{ title: string; action: SuccessAction }>();
   const project = projects.find((item) => item.id === projectId);
   const incident = incidents.find((item) => item.id === incidentId);
 
   if (!project) return <ProjectNotFound />;
+
+  const closeSuccess = () => {
+    const wasDeleted = success?.action === 'deleted';
+    setSuccess(undefined);
+    if (wasDeleted) navigate(getProjectIncidentsPath(project.id));
+  };
 
   return (
     <Page>
@@ -25,10 +40,41 @@ const IncidentDetailsPage = () => {
         <Link to={getProjectIncidentsPath(project.id)}>← Back to incidents</Link>
       </BackLink>
       {incident ? (
-        <IncidentDetails incident={incident} projectName={project.name} environments={project.environments} />
+        <IncidentDetails
+          incident={incident}
+          projectName={project.name}
+          environments={project.environments}
+          onEdit={() => setIsEditing(true)}
+          onDelete={() => setIsDeleting(true)}
+        />
       ) : (
-        <p>Incident not found.</p>
+        success?.action !== 'deleted' && <p>Incident not found.</p>
       )}
+      {incident && isEditing && (
+        <BugReportForm
+          incident={incident}
+          environments={project.environments}
+          onSubmit={(draft) => {
+            editIncident(incident.id, draft);
+            setIsEditing(false);
+            setSuccess({ title: draft.title.trim(), action: 'edited' });
+          }}
+          onClose={() => setIsEditing(false)}
+        />
+      )}
+      {incident && isDeleting && (
+        <ConfirmDialog
+          message={`Do you want to delete ${incident.title}?`}
+          confirmLabel="Delete"
+          onCancel={() => setIsDeleting(false)}
+          onConfirm={() => {
+            deleteIncident(incident.id);
+            setIsDeleting(false);
+            setSuccess({ title: incident.title, action: 'deleted' });
+          }}
+        />
+      )}
+      {success && <SuccessDialog subject="bug" name={success.title} action={success.action} onClose={closeSuccess} />}
     </Page>
   );
 };

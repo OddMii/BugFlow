@@ -1,4 +1,4 @@
-import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import type { Project } from '../../../../pages/types/project.types';
 
 interface Props {

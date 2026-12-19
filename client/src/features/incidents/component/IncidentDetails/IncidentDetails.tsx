@@ -1,4 +1,4 @@
-import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text } from './IncidentDetails.styled';
+import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text, Actions, ActionButton } from './IncidentDetails.styled';
 import { SEVERITY_BACKGROUNDS, SEVERITY_COLORS } from '../IncidentList/IncidentList.styled';
 import { theme } from '../../../../styles/theme';
 import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
@@ -10,9 +10,11 @@ interface Props {
   incident: NumberedIncident;
   projectName: string;
   environments: Environment[];
+  onEdit: () => void;
+  onDelete: () => void;
 }
 
-const IncidentDetails = ({ incident, projectName, environments }: Props) => {
+const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete }: Props) => {
   const { stepsToReproduce, expectedBehavior, actualBehavior, affectedUrl, severity } = incident;
   const environment = environments.find((item) => item.id === incident.environmentId);
   const hasResult = Boolean(expectedBehavior || actualBehavior || affectedUrl);
@@ -87,6 +89,10 @@ const IncidentDetails = ({ incident, projectName, environments }: Props) => {
           )}
         </Card>
       )}
+      <Actions>
+        <ActionButton type="button" onClick={onEdit}>Edit incident</ActionButton>
+        <ActionButton type="button" data-danger="true" onClick={onDelete}>Delete incident</ActionButton>
+      </Actions>
     </article>
   );
 };

@@ -97,3 +97,30 @@ export const Text = styled.p<{ $color?: string }>`
   font-size: 14px;
   white-space: pre-wrap;
 `;
+
+export const Actions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+`;
+
+export const ActionButton = styled.button`
+  padding: 8px 12px;
+  border: 1px solid ${theme.border};
+  border-radius: 8px;
+  background: white;
+  color: ${theme.TextPrimary};
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: ${theme.background};
+  }
+
+  &[data-danger='true'] {
+    color: ${theme.danger};
+  }
+`;

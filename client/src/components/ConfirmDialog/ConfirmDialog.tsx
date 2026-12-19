@@ -1,6 +1,6 @@
-import Dialog from '../../../../components/Dialog/Dialog';
-import { Button } from '../../../../components/Dialog/Dialog.styled';
-import trash from '../../../../images/trash.svg';
+import Dialog from '../Dialog/Dialog';
+import { Button } from '../Dialog/Dialog.styled';
+import trash from '../../images/trash.svg';
 
 interface Props {
   message: string;

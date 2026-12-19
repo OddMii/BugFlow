@@ -38,13 +38,13 @@ test('the breadcrumb links back to the projects page and names the project', asy
   expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument();
 });
 
-test('the tabs offer Overview and Settings, without Incidents or Integration', () => {
+test('the tabs offer Overview, Incidents and Settings, without Integration', () => {
   renderAt('/project-001');
 
   const tabs = screen.getByRole('navigation', { name: 'Project sections' });
   expect(within(tabs).getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   expect(within(tabs).getByRole('link', { name: 'Settings' })).not.toHaveAttribute('aria-current');
-  expect(within(tabs).queryByText('Incidents')).not.toBeInTheDocument();
+  expect(within(tabs).getByRole('link', { name: 'Incidents' })).not.toHaveAttribute('aria-current');
   expect(within(tabs).queryByText('Integration')).not.toBeInTheDocument();
 });
 

@@ -1,11 +1,20 @@
 import useLocalStorage from './useLocalStorage';
-import { isProjectList } from '../utils/isProjectList';
+import { isProjectList, type StoredProject } from '../utils/isProjectList';
+import { DEFAULT_ENVIRONMENTS } from '../constants/environments';
 import type { Project } from '../../../pages/types/project.types';
 
 export const PROJECTS_STORAGE_KEY = 'bugflow.projects';
 
 const useProjects = (initialProjects: Project[]) => {
-  const [projects, setProjects] = useLocalStorage(PROJECTS_STORAGE_KEY, initialProjects, isProjectList);
+  const [storedProjects, setProjects] = useLocalStorage<StoredProject[]>(
+    PROJECTS_STORAGE_KEY,
+    initialProjects,
+    isProjectList,
+  );
+  const projects: Project[] = storedProjects.map((project) => ({
+    ...project,
+    environments: project.environments ?? DEFAULT_ENVIRONMENTS,
+  }));
 
   const addProject = (project: Project) => setProjects((current) => [project, ...current]);
   const updateProject = (project: Project) =>

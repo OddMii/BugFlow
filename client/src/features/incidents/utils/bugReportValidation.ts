@@ -4,7 +4,6 @@ export const TITLE_MIN_LENGTH = 2;
 export const TITLE_MAX_LENGTH = 120;
 export const DESCRIPTION_MIN_LENGTH = 2;
 export const DESCRIPTION_MAX_LENGTH = 2000;
-export const ENVIRONMENT_MAX_LENGTH = 50;
 export const STEPS_MAX_LENGTH = 2000;
 export const BEHAVIOR_MAX_LENGTH = 1000;
 

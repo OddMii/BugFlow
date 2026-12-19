@@ -36,7 +36,7 @@ const ProjectSettingsPage = () => {
   return (
     <ProjectPageLayout project={project}>
       <ProjectSettings
-        key={project.updatedAt}
+        key={project.id}
         project={project}
         existingNames={projects.filter((item) => item.id !== project.id).map((item) => item.name)}
         onSave={(updated) => {

@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import type { BugCategory, BugEnvironment, BugSeverity } from '../types/bugReport.types';
+import type { BugCategory, BugSeverity } from '../types/bugReport.types';
+import type { Incident } from '../types/incident.types';
+import type { Environment } from '../../../types/environment.types';
 import { isAffectedUrlValid, isDescriptionValid, isTitleValid } from '../utils/bugReportValidation';
 
-export const useBugReportForm = () => {
+export const useBugReportForm = (environments: Environment[]) => {
   const [title, setTitle] = useState('');
   const [isTitleTouched, setIsTitleTouched] = useState(false);
   const [description, setDescription] = useState('');
   const [isDescriptionTouched, setIsDescriptionTouched] = useState(false);
   const [category, setCategory] = useState<BugCategory>('Functional');
   const [severity, setSeverity] = useState<BugSeverity>('Medium');
-  const [environment, setEnvironment] = useState<BugEnvironment>('Development');
-  const [customEnvironment, setCustomEnvironment] = useState('');
+  const [environmentId, setEnvironmentId] = useState<Incident['environmentId']>(environments[0]?.id ?? null);
   const [steps, setSteps] = useState('');
   const [expectedBehavior, setExpectedBehavior] = useState('');
   const [actualBehavior, setActualBehavior] = useState('');
@@ -30,14 +31,8 @@ export const useBugReportForm = () => {
     setCategory,
     severity,
     setSeverity,
-    // A typed name replaces the preset, so no radio stays selected next to it.
-    selectedEnvironment: customEnvironment.trim() === '' ? environment : undefined,
-    selectEnvironment: (option: BugEnvironment) => {
-      setEnvironment(option);
-      setCustomEnvironment('');
-    },
-    customEnvironment,
-    setCustomEnvironment,
+    environmentId,
+    setEnvironmentId,
     steps,
     setSteps,
     expectedBehavior,

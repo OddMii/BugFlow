@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import { Header, Title, Subtitle, ReportButton } from './IncidentsPanel.styled';
 import BugReportForm from '../BugReportForm/BugReportForm';
+import type { Environment } from '../../../../types/environment.types';
 
-const IncidentsPanel = () => {
+interface Props {
+  environments: Environment[];
+}
+
+const IncidentsPanel = ({ environments }: Props) => {
   const [isFormOpen, setIsFormOpen] = useState(false);
 
   return (
@@ -14,7 +19,7 @@ const IncidentsPanel = () => {
         </div>
         <ReportButton type="button" onClick={() => setIsFormOpen(true)}>Report Bug +</ReportButton>
       </Header>
-      {isFormOpen && <BugReportForm onClose={() => setIsFormOpen(false)} />}
+      {isFormOpen && <BugReportForm environments={environments} onClose={() => setIsFormOpen(false)} />}
     </section>
   );
 };

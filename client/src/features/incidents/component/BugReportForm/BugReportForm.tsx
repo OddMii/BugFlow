@@ -1,13 +1,12 @@
-import { useEffect, type ChangeEvent, type MouseEvent, type SubmitEvent } from 'react';
+import { useEffect, type MouseEvent, type SubmitEvent } from 'react';
 import { Overlay, Drawer, DrawerHeader, CloseButton } from '../../../../components/Drawer/Drawer.styled';
-import { CATEGORY_OPTIONS, ENVIRONMENT_OPTIONS, SEVERITY_OPTIONS } from '../../constants/bugReportOptions';
+import { CATEGORY_OPTIONS, SEVERITY_OPTIONS } from '../../constants/bugReportOptions';
 import { useBugReportForm } from '../../hooks/useBugReportForm';
 import {
   TITLE_MIN_LENGTH,
   TITLE_MAX_LENGTH,
   DESCRIPTION_MIN_LENGTH,
   DESCRIPTION_MAX_LENGTH,
-  ENVIRONMENT_MAX_LENGTH,
   STEPS_MAX_LENGTH,
   BEHAVIOR_MAX_LENGTH,
 } from '../../utils/bugReportValidation';
@@ -17,17 +16,16 @@ import {
   Field,
   FieldRow,
   ErrorMessage,
-  RadioGroup,
-  RadioOptions,
-  CustomInput,
   SectionTitle,
 } from './BugReportForm.styled';
+import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
+  environments: Environment[];
   onClose: () => void;
 }
 
-const BugReportForm = ({ onClose }: Props) => {
+const BugReportForm = ({ environments, onClose }: Props) => {
   const {
     title,
     setTitle,
@@ -41,10 +39,8 @@ const BugReportForm = ({ onClose }: Props) => {
     setCategory,
     severity,
     setSeverity,
-    selectedEnvironment,
-    selectEnvironment,
-    customEnvironment,
-    setCustomEnvironment,
+    environmentId,
+    setEnvironmentId,
     steps,
     setSteps,
     expectedBehavior,
@@ -55,7 +51,7 @@ const BugReportForm = ({ onClose }: Props) => {
     setAffectedUrl,
     touchAffectedUrl,
     showAffectedUrlError,
-  } = useBugReportForm();
+  } = useBugReportForm(environments);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -160,31 +156,21 @@ const BugReportForm = ({ onClose }: Props) => {
               </select>
             </Field>
           </FieldRow>
-          <RadioGroup>
-            <legend>Environment *</legend>
-            <RadioOptions>
-              {ENVIRONMENT_OPTIONS.map((option) => (
-                <label key={option}>
-                  <input
-                    type="radio"
-                    name="bug-environment"
-                    value={option}
-                    checked={selectedEnvironment === option}
-                    onChange={() => selectEnvironment(option)}
-                  />
-                  {option}
-                </label>
+          <Field>
+            <label htmlFor="bug-environment">Environment</label>
+            <select
+              id="bug-environment"
+              value={environmentId ?? ''}
+              onChange={(event) => setEnvironmentId(event.target.value || null)}
+            >
+              {environments.map((environment) => (
+                <option key={environment.id} value={environment.id}>
+                  {environment.name}
+                </option>
               ))}
-            </RadioOptions>
-            <CustomInput
-              type="text"
-              aria-label="Custom environment"
-              value={customEnvironment}
-              placeholder="Or type your own environment"
-              maxLength={ENVIRONMENT_MAX_LENGTH}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => setCustomEnvironment(event.target.value)}
-            />
-          </RadioGroup>
+              <option value="">Unknown / Not specified</option>
+            </select>
+          </Field>
           <SectionTitle>Reproduction details</SectionTitle>
           <CountedTextarea
             id="bug-steps"

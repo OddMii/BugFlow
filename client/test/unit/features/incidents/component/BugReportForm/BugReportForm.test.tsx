@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import BugReportForm from '../../../../../../src/features/incidents/component/BugReportForm/BugReportForm';
 
-const renderForm = () => render(<BugReportForm onClose={vi.fn()} />);
+const environments = [{ id: 'env-1', name: 'Development' }, { id: 'env-2', name: 'QA' }];
+const renderForm = () => render(<BugReportForm environments={environments} onClose={vi.fn()} />);
 const titleInput = () => screen.getByRole('textbox', { name: 'Bug title *' });
 const descriptionInput = () => screen.getByRole('textbox', { name: 'Description *' });
 const optionsOf = (name: string) =>
@@ -49,27 +50,20 @@ test('shows length errors after leaving invalid fields and hides them once fixed
   expect(screen.queryByText(/must be/)).not.toBeInTheDocument();
 });
 
-test('Development is selected, and another preset can be chosen', () => {
+test('lists the project environments and Unknown, with the first one selected', () => {
   renderForm();
-  expect(screen.getByRole('radio', { name: 'Development' })).toBeChecked();
 
-  userEvent.click(screen.getByRole('radio', { name: 'Production' }));
+  expect(optionsOf('Environment')).toEqual(['Development', 'QA', 'Unknown / Not specified']);
+  expect(screen.getByRole('combobox', { name: 'Environment' })).toHaveValue('env-1');
 
-  expect(screen.getByRole('radio', { name: 'Production' })).toBeChecked();
-  expect(screen.getByRole('radio', { name: 'Development' })).not.toBeChecked();
+  userEvent.selectOptions(screen.getByRole('combobox', { name: 'Environment' }), 'Unknown / Not specified');
+  expect(screen.getByRole('combobox', { name: 'Environment' })).toHaveValue('');
 });
 
-test('a typed environment replaces the preset until a preset is chosen again', () => {
-  renderForm();
-  const custom = screen.getByRole('textbox', { name: 'Custom environment' });
+test('a project without environments offers only Unknown', () => {
+  render(<BugReportForm environments={[]} onClose={vi.fn()} />);
 
-  userEvent.type(custom, 'QA');
-  expect(custom).toHaveValue('QA');
-  expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument();
-
-  userEvent.click(screen.getByRole('radio', { name: 'Development' }));
-  expect(custom).toHaveValue('');
-  expect(screen.getByRole('radio', { name: 'Development' })).toBeChecked();
+  expect(optionsOf('Environment')).toEqual(['Unknown / Not specified']);
 });
 
 test('each reproduction field has its own limit and counter', () => {

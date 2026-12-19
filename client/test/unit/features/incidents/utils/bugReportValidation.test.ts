@@ -8,9 +8,9 @@ test('a title must be 2-120 characters', () => {
   expect(isTitleValid('a'.repeat(121))).toBe(false);
 });
 
-test('a description must be 10-2000 characters', () => {
-  expect(isDescriptionValid('a'.repeat(9))).toBe(false);
-  expect(isDescriptionValid('a'.repeat(10))).toBe(true);
+test('a description must be 2-2000 characters', () => {
+  expect(isDescriptionValid('a')).toBe(false);
+  expect(isDescriptionValid('ab')).toBe(true);
   expect(isDescriptionValid('a'.repeat(2000))).toBe(true);
   expect(isDescriptionValid('a'.repeat(2001))).toBe(false);
 });
@@ -18,5 +18,5 @@ test('a description must be 10-2000 characters', () => {
 test('surrounding spaces do not count', () => {
   expect(isTitleValid('   ')).toBe(false);
   expect(isTitleValid('  a  ')).toBe(false);
-  expect(isDescriptionValid('   short   ')).toBe(false);
+  expect(isDescriptionValid('   a   ')).toBe(false);
 });

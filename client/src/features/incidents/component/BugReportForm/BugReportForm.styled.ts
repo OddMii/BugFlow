@@ -51,18 +51,6 @@ export const Field = styled.div`
   }
 `;
 
-export const LabelRow = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-`;
-
-export const CharacterCount = styled.span`
-  color: ${theme.TextSecondary};
-  font-size: 13px;
-  text-align: right;
-`;
-
 export const FieldRow = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -72,4 +60,63 @@ export const FieldRow = styled.div`
 export const ErrorMessage = styled.span`
   color: ${theme.danger};
   font-size: 13px;
+`;
+
+export const RadioGroup = styled.fieldset`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    margin-bottom: 8px;
+    padding: 0;
+    color: ${theme.TextPrimary};
+    font-size: 14px;
+    font-weight: 600;
+  }
+`;
+
+export const RadioOptions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+  }
+
+  input {
+    margin: 0;
+    accent-color: ${theme.primary};
+  }
+`;
+
+export const CustomInput = styled.input`
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid ${theme.border};
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+
+  &:focus {
+    outline: 2px solid ${theme.primary};
+    outline-offset: 1px;
+  }
+`;
+
+export const SectionTitle = styled.h3`
+  margin: 0;
+  padding-top: 20px;
+  border-top: 1px solid ${theme.border};
+  color: ${theme.TextPrimary};
+  font-size: 16px;
 `;

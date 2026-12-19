@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest';
+import incidents from '../../../../../src/features/incidents/data/incidents.json';
+import { isIncidentList } from '../../../../../src/features/incidents/utils/isIncidentList';
+
+const [valid] = incidents;
+const isValidWith = (changes: Record<string, unknown>) => isIncidentList([{ ...valid, ...changes }]);
+
+test('accepts an empty list and the mock incidents', () => {
+  expect(isIncidentList([])).toBe(true);
+  expect(isIncidentList(incidents)).toBe(true);
+});
+
+test('accepts a missing number, optional details and an unknown environment', () => {
+  expect(
+    isValidWith({
+      number: undefined,
+      environmentId: null,
+      stepsToReproduce: undefined,
+      expectedBehavior: undefined,
+      actualBehavior: undefined,
+      affectedUrl: undefined,
+    }),
+  ).toBe(true);
+});
+
+test('rejects anything that is not a list of objects', () => {
+  for (const value of [null, undefined, 'text', 3, {}, valid, [null], ['text']]) {
+    expect(isIncidentList(value)).toBe(false);
+  }
+});
+
+test.each(['id', 'projectId', 'title', 'description', 'createdAt', 'updatedAt'])('requires %s as a string', (key) => {
+  expect(isValidWith({ [key]: undefined })).toBe(false);
+  expect(isValidWith({ [key]: 1 })).toBe(false);
+});
+
+test.each(['stepsToReproduce', 'expectedBehavior', 'actualBehavior', 'affectedUrl'])(
+  'rejects %s that is not a string',
+  (key) => {
+    expect(isValidWith({ [key]: 1 })).toBe(false);
+    expect(isValidWith({ [key]: null })).toBe(false);
+  },
+);
+
+test.each([
+  ['number', 0],
+  ['number', 1.5],
+  ['number', '1'],
+  ['category', 'Database'],
+  ['severity', 'Urgent'],
+  ['status', 'closed'],
+  ['source', 'monitoring'],
+  ['environmentId', undefined],
+  ['environmentId', 1],
+])('rejects %s = %s', (key, value) => {
+  expect(isValidWith({ [key]: value })).toBe(false);
+});
+
+test('one invalid incident rejects the whole list', () => {
+  expect(isIncidentList([valid, { ...valid, severity: 'Urgent' }])).toBe(false);
+});

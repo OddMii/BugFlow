@@ -117,3 +117,18 @@ test('the number of a deleted incident is not given to a new one', () => {
 
   expect(screen.getByRole('link', { name: /BUG-003 Another bug/ })).toBeInTheDocument();
 });
+
+test('an incident of a deleted environment shows Unknown and is saved without one', () => {
+  window.localStorage.setItem(
+    'bugflow.incidents',
+    JSON.stringify([{ ...incident, environmentId: 'env-deleted' }]),
+  );
+  renderApp(path);
+  expect(screen.getByText('Unknown / Not specified')).toBeInTheDocument();
+
+  click('Edit incident');
+  expect(screen.getByRole('combobox', { name: 'Environment' })).toHaveValue('');
+  click('Save changes');
+
+  expect(stored()).toEqual([expect.objectContaining({ id: incident.id, environmentId: null })]);
+});

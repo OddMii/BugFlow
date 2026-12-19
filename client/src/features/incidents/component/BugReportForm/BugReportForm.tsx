@@ -22,15 +22,17 @@ import {
   SeverityOption,
 } from './BugReportForm.styled';
 import type { IncidentDraft } from '../../utils/createIncident';
+import type { Incident } from '../../types/incident.types';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
   environments: Environment[];
+  incident?: Incident;
   onSubmit: (draft: IncidentDraft) => void;
   onClose: () => void;
 }
 
-const BugReportForm = ({ environments, onSubmit, onClose }: Props) => {
+const BugReportForm = ({ environments, incident, onSubmit, onClose }: Props) => {
   const {
     submit,
     title,
@@ -57,7 +59,7 @@ const BugReportForm = ({ environments, onSubmit, onClose }: Props) => {
     setAffectedUrl,
     touchAffectedUrl,
     showAffectedUrlError,
-  } = useBugReportForm(environments);
+  } = useBugReportForm(environments, incident);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -83,8 +85,8 @@ const BugReportForm = ({ environments, onSubmit, onClose }: Props) => {
       >
         <DrawerHeader>
           <div>
-            <h2 id="bug-report-form-title">Report Bug</h2>
-            <p>Report an issue you found in your project.</p>
+            <h2 id="bug-report-form-title">{incident ? 'Edit Bug' : 'Report Bug'}</h2>
+            <p>{incident ? 'Update the details of this bug.' : 'Report an issue you found in your project.'}</p>
           </div>
           <CloseButton type="button" aria-label="Close" onClick={onClose}>
             ×
@@ -227,7 +229,7 @@ const BugReportForm = ({ environments, onSubmit, onClose }: Props) => {
               <ErrorMessage id="bug-url-error">Enter a full URL, for example https://example.com.</ErrorMessage>
             )}
           </Field>
-          <SubmitButton type="submit">Submit report</SubmitButton>
+          <SubmitButton type="submit">{incident ? 'Save changes' : 'Submit report'}</SubmitButton>
         </Form>
       </Drawer>
     </Overlay>

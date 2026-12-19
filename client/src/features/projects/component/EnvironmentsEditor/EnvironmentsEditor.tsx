@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Group, List, Row, NameInput, DeleteButton, AddRow, AddButton, Hint, LimitMessage, ErrorMessage } from './EnvironmentsEditor.styled';
-import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import { ENVIRONMENT_NAME_MAX_LENGTH, MAX_ENVIRONMENTS } from '../../constants/environments';
 import { getEnvironmentNameError } from '../../utils/getEnvironmentNameError';
 import type { Environment } from '../../../../types/environment.types';

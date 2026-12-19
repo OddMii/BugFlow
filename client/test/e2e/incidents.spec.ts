@@ -83,3 +83,21 @@ test('the hover area of an incident covers its whole row', async ({ page }) => {
   // Only the 1px border of the list may be left around the link.
   expect(box?.width).toBeCloseTo((row?.width ?? 0) - 2, 0);
 });
+
+test('edits an incident and then deletes it', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: 'Edit incident' }).click();
+  await page.getByLabel('Bug title *').fill('Renamed bug');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Renamed bug' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete incident' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL(/\/project-001\/incidents$/);
+  await expect(page.getByRole('link', { name: /Renamed bug/ })).toHaveCount(0);
+});

@@ -2,7 +2,7 @@ import {
   Card, CardTitle, Form, Field, ErrorMessage, Note, SaveButton, DeleteSection, DeleteButton,
 } from './ProjectSettings.styled';
 import EnvironmentsEditor from '../EnvironmentsEditor/EnvironmentsEditor';
-import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import useProjectSettingsForm from '../../hooks/useProjectSettingsForm';
 import useUnsavedChangesGuard from '../../hooks/useUnsavedChangesGuard';
 import {

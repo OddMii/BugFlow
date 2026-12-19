@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import useLocalStorage from '../../../../../src/features/projects/hooks/useLocalStorage';
+import useLocalStorage from '../../../src/hooks/useLocalStorage';
 
 const isNumber = (value: unknown): value is number => typeof value === 'number';
 const render = () => renderHook(() => useLocalStorage('count', 1, isNumber));

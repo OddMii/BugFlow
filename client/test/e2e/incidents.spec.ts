@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('opens and closes the bug report form from the Incidents tab', async ({ page }) => {
+test('reports a bug and opens its details', async ({ page }) => {
   await page.goto('/project-001');
   await page.getByRole('link', { name: 'Incidents' }).click();
   await expect(page).toHaveURL(/\/project-001\/incidents$/);
@@ -23,12 +23,22 @@ test('opens and closes the bug report form from the Incidents tab', async ({ pag
   await form.getByLabel('Actual behavior').fill('Nothing happens.');
   await form.getByLabel('Affected URL').fill('https://example.com/checkout');
 
-  // Saving is not built yet: Enter must leave the form and its text in place.
-  await form.getByLabel('Bug title *').press('Enter');
-  await expect(form.getByLabel('Bug title *')).toHaveValue('Checkout button not responding');
-
-  await form.getByRole('button', { name: 'Close' }).click();
+  await form.getByRole('button', { name: 'Submit report' }).click();
   await expect(form).toBeHidden();
+
+  const success = page.getByRole('alertdialog', { name: /has been created successfully/ });
+  await success.getByRole('button', { name: 'Confirm' }).click();
+  await expect(success).toBeHidden();
+
+  await page.getByRole('link', { name: /BUG-003 Checkout button not responding/ }).click();
+  await expect(page).toHaveURL(/\/project-001\/incidents\/incident-\d+$/);
+
+  // The report must survive a reload of its own address.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Checkout button not responding' })).toBeVisible();
+  await expect(page.getByText('High severity')).toBeVisible();
+  await expect(page.getByText('Nothing happens.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'https://example.com/checkout' })).toBeVisible();
 });
 
 test('an environment added in Settings appears in the bug report form', async ({ page }) => {
@@ -62,4 +72,14 @@ test('unsaved settings are protected when leaving, also with the back button', a
   await page.getByRole('link', { name: 'Incidents' }).click();
   await warning.getByRole('button', { name: 'OK' }).click();
   await expect(page).toHaveURL(/\/project-001\/incidents$/);
+});
+
+test('the hover area of an incident covers its whole row', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const link = page.getByRole('link', { name: /BUG-001/ });
+  const row = await page.getByRole('list').filter({ has: link }).boundingBox();
+  const box = await link.boundingBox();
+
+  // Only the 1px border of the list may be left around the link.
+  expect(box?.width).toBeCloseTo((row?.width ?? 0) - 2, 0);
 });

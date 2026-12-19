@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent, type SubmitEvent } from 'react';
+import { useEffect, type ChangeEvent, type MouseEvent, type SubmitEvent } from 'react';
 import { Overlay, Drawer, DrawerHeader, CloseButton } from '../../../../components/Drawer/Drawer.styled';
 import { CATEGORY_OPTIONS, SEVERITY_OPTIONS } from '../../constants/bugReportOptions';
 import { useBugReportForm } from '../../hooks/useBugReportForm';
@@ -17,16 +17,22 @@ import {
   FieldRow,
   ErrorMessage,
   SectionTitle,
+  SubmitButton,
+  SeveritySelect,
+  SeverityOption,
 } from './BugReportForm.styled';
+import type { IncidentDraft } from '../../utils/createIncident';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
   environments: Environment[];
+  onSubmit: (draft: IncidentDraft) => void;
   onClose: () => void;
 }
 
-const BugReportForm = ({ environments, onClose }: Props) => {
+const BugReportForm = ({ environments, onSubmit, onClose }: Props) => {
   const {
+    submit,
     title,
     setTitle,
     touchTitle,
@@ -61,6 +67,12 @@ const BugReportForm = ({ environments, onClose }: Props) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const draft = submit();
+    if (draft) onSubmit(draft);
+  };
+
   return (
     <Overlay onClick={onClose}>
       <Drawer
@@ -78,8 +90,7 @@ const BugReportForm = ({ environments, onClose }: Props) => {
             ×
           </CloseButton>
         </DrawerHeader>
-        {/* Saving is not built yet, so Enter must not reload the page. */}
-        <Form noValidate onSubmit={(event: SubmitEvent<HTMLFormElement>) => event.preventDefault()}>
+        <Form noValidate onSubmit={handleSubmit}>
           <Field>
             <label htmlFor="bug-title">Bug title *</label>
             <input
@@ -139,21 +150,22 @@ const BugReportForm = ({ environments, onClose }: Props) => {
             </Field>
             <Field>
               <label htmlFor="bug-severity">Severity *</label>
-              <select
+              <SeveritySelect
                 id="bug-severity"
                 value={severity}
-                onChange={(event) => {
+                $severity={severity}
+                onChange={(event: ChangeEvent<HTMLSelectElement>) => {
                   const selected = SEVERITY_OPTIONS.find((option) => option === event.target.value);
                   if (selected) setSeverity(selected);
                 }}
                 required
               >
                 {SEVERITY_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
+                  <SeverityOption key={option} value={option} $severity={option}>
                     {option}
-                  </option>
+                  </SeverityOption>
                 ))}
-              </select>
+              </SeveritySelect>
             </Field>
           </FieldRow>
           <Field>
@@ -215,6 +227,7 @@ const BugReportForm = ({ environments, onClose }: Props) => {
               <ErrorMessage id="bug-url-error">Enter a full URL, for example https://example.com.</ErrorMessage>
             )}
           </Field>
+          <SubmitButton type="submit">Submit report</SubmitButton>
         </Form>
       </Drawer>
     </Overlay>

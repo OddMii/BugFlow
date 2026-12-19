@@ -1,5 +1,7 @@
 import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
+import { SEVERITY_BACKGROUNDS, SEVERITY_COLORS } from '../IncidentList/IncidentList.styled';
+import type { BugSeverity } from '../../types/bugReport.types';
 
 export const Form = styled.form`
   display: flex;
@@ -68,4 +70,27 @@ export const SectionTitle = styled.h3`
   border-top: 1px solid ${theme.border};
   color: ${theme.TextPrimary};
   font-size: 16px;
+`;
+
+export const SubmitButton = styled.button`
+  padding: 12px 14px;
+  border: none;
+  border-radius: 8px;
+  background: ${theme.primary};
+  color: white;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+`;
+
+export const SeveritySelect = styled.select<{ $severity: BugSeverity }>`
+  && {
+    background: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_BACKGROUNDS[$severity]};
+    color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
+  }
+`;
+
+export const SeverityOption = styled.option<{ $severity: BugSeverity }>`
+  background: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_BACKGROUNDS[$severity]};
+  color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
 `;

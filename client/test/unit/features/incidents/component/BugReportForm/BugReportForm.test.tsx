@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 import BugReportForm from '../../../../../../src/features/incidents/component/BugReportForm/BugReportForm';
 
 const environments = [{ id: 'env-1', name: 'Development' }, { id: 'env-2', name: 'QA' }];
-const renderForm = () => render(<BugReportForm environments={environments} onClose={vi.fn()} />);
+const renderForm = () => render(<BugReportForm environments={environments} onSubmit={vi.fn()} onClose={vi.fn()} />);
 const titleInput = () => screen.getByRole('textbox', { name: 'Bug title *' });
 const descriptionInput = () => screen.getByRole('textbox', { name: 'Description *' });
 const optionsOf = (name: string) =>
@@ -61,7 +61,7 @@ test('lists the project environments and Unknown, with the first one selected', 
 });
 
 test('a project without environments offers only Unknown', () => {
-  render(<BugReportForm environments={[]} onClose={vi.fn()} />);
+  render(<BugReportForm environments={[]} onSubmit={vi.fn()} onClose={vi.fn()} />);
 
   expect(optionsOf('Environment')).toEqual(['Unknown / Not specified']);
 });
@@ -107,4 +107,51 @@ test('limits the input length and counts the description characters', () => {
   userEvent.type(descriptionInput(), 'hello');
 
   expect(screen.getByText('5/2000')).toBeInTheDocument();
+});
+
+test('submitting with invalid fields shows the errors and creates nothing', () => {
+  const onSubmit = vi.fn();
+  render(<BugReportForm environments={environments} onSubmit={onSubmit} onClose={vi.fn()} />);
+  userEvent.type(screen.getByRole('textbox', { name: 'Affected URL' }), 'nope');
+
+  userEvent.click(screen.getByRole('button', { name: 'Submit report' }));
+
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(screen.getByText('Title must be 2-120 characters.')).toBeInTheDocument();
+  expect(screen.getByText('Description must be 2-2000 characters.')).toBeInTheDocument();
+  expect(screen.getByText('Enter a full URL, for example https://example.com.')).toBeInTheDocument();
+});
+
+test('submitting valid fields passes on what was entered', () => {
+  const onSubmit = vi.fn();
+  render(<BugReportForm environments={environments} onSubmit={onSubmit} onClose={vi.fn()} />);
+  userEvent.type(titleInput(), 'Broken button');
+  userEvent.type(descriptionInput(), 'It does nothing.');
+  userEvent.selectOptions(screen.getByRole('combobox', { name: 'Severity *' }), 'High');
+
+  userEvent.click(screen.getByRole('button', { name: 'Submit report' }));
+
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'Broken button',
+      description: 'It does nothing.',
+      category: 'Functional',
+      severity: 'High',
+      environmentId: 'env-1',
+    }),
+  );
+});
+
+test('every severity has its own background, and the select takes the chosen one', () => {
+  renderForm();
+  const select = screen.getByRole('combobox', { name: 'Severity *' });
+
+  for (const [name, background] of [['Low', '#F1F5F9'], ['Medium', '#FEF3C7'], ['High', '#FEE2E2'], ['Critical', '#FECACA']]) {
+    expect(within(select).getByRole('option', { name })).toHaveStyle({ background });
+  }
+  expect(select).toHaveStyle({ background: '#FEF3C7' });
+
+  userEvent.selectOptions(select, 'High');
+
+  expect(select).toHaveStyle({ background: '#FEE2E2' });
 });

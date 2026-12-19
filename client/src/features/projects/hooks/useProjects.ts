@@ -1,4 +1,4 @@
-import useLocalStorage from './useLocalStorage';
+import useLocalStorage from '../../../hooks/useLocalStorage';
 import { isProjectList, type StoredProject } from '../utils/isProjectList';
 import { DEFAULT_ENVIRONMENTS } from '../constants/environments';
 import type { Project } from '../../../pages/types/project.types';

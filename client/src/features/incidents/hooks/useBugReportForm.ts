@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { BugCategory, BugSeverity } from '../types/bugReport.types';
 import type { Incident } from '../types/incident.types';
 import type { Environment } from '../../../types/environment.types';
+import type { IncidentDraft } from '../utils/createIncident';
 import { isAffectedUrlValid, isDescriptionValid, isTitleValid } from '../utils/bugReportValidation';
 
 export const useBugReportForm = (environments: Environment[]) => {
@@ -18,7 +19,27 @@ export const useBugReportForm = (environments: Environment[]) => {
   const [affectedUrl, setAffectedUrl] = useState('');
   const [isAffectedUrlTouched, setIsAffectedUrlTouched] = useState(false);
 
+  const submit = (): IncidentDraft | null => {
+    setIsTitleTouched(true);
+    setIsDescriptionTouched(true);
+    setIsAffectedUrlTouched(true);
+    if (!isTitleValid(title) || !isDescriptionValid(description) || !isAffectedUrlValid(affectedUrl)) return null;
+
+    return {
+      title,
+      description,
+      category,
+      severity,
+      environmentId: environments.some((environment) => environment.id === environmentId) ? environmentId : null,
+      stepsToReproduce: steps,
+      expectedBehavior,
+      actualBehavior,
+      affectedUrl,
+    };
+  };
+
   return {
+    submit,
     title,
     setTitle,
     touchTitle: () => setIsTitleTouched(true),

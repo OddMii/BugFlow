@@ -1,26 +1,18 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
-import App from '../../src/App';
+import { renderApp } from '../renderApp';
 import { PROJECTS_STORAGE_KEY } from '../../src/features/projects/hooks/useProjects';
 
-const renderAt = (path: string) =>
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  );
-
 test('shows the projects page at the root path', () => {
-  renderAt('/');
+  renderApp('/');
 
   expect(screen.getByRole('heading', { name: 'Projects' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'ShopSphere' })).toBeInTheDocument();
 });
 
 test('shows the project details page at /<project id> with the same header', () => {
-  renderAt('/project-001');
+  renderApp('/project-001');
 
   expect(screen.getByAltText('BugFlow Icon')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'ShopSphere' })).toBeInTheDocument();
@@ -28,7 +20,7 @@ test('shows the project details page at /<project id> with the same header', () 
 });
 
 test('the breadcrumb links back to the projects page and names the project', async () => {
-  renderAt('/project-001');
+  renderApp('/project-001');
 
   const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
   expect(within(breadcrumb).getByText('ShopSphere')).toHaveAttribute('aria-current', 'page');
@@ -38,18 +30,18 @@ test('the breadcrumb links back to the projects page and names the project', asy
   expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument();
 });
 
-test('the tabs offer Overview and Settings, without Incidents or Integration', () => {
-  renderAt('/project-001');
+test('the tabs offer Overview, Incidents and Settings, without Integration', () => {
+  renderApp('/project-001');
 
   const tabs = screen.getByRole('navigation', { name: 'Project sections' });
   expect(within(tabs).getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   expect(within(tabs).getByRole('link', { name: 'Settings' })).not.toHaveAttribute('aria-current');
-  expect(within(tabs).queryByText('Incidents')).not.toBeInTheDocument();
+  expect(within(tabs).getByRole('link', { name: 'Incidents' })).not.toHaveAttribute('aria-current');
   expect(within(tabs).queryByText('Integration')).not.toBeInTheDocument();
 });
 
 test('the Settings tab opens /<project id>/settings', async () => {
-  renderAt('/project-001');
+  renderApp('/project-001');
 
   userEvent.click(screen.getByRole('link', { name: 'Settings' }));
 
@@ -59,7 +51,7 @@ test('the Settings tab opens /<project id>/settings', async () => {
 });
 
 test('the overview shows every project detail', () => {
-  renderAt('/project-001');
+  renderApp('/project-001');
 
   const info = screen.getByRole('region', { name: 'Project information' });
   expect(within(info).getByText('An e-commerce platform for browsing products and managing online orders.')).toBeInTheDocument();
@@ -90,21 +82,21 @@ test('a project without a website shows no website field', () => {
       },
     ]),
   );
-  renderAt('/p-1');
+  renderApp('/p-1');
 
   expect(screen.getByRole('heading', { level: 1, name: 'Plain' })).toBeInTheDocument();
   expect(screen.queryByText('Website')).not.toBeInTheDocument();
 });
 
 test('an unknown project id shows a not found message with a way back', () => {
-  renderAt('/does-not-exist');
+  renderApp('/does-not-exist');
 
   expect(screen.getByText(/Project not found/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Back to projects' })).toHaveAttribute('href', '/');
 });
 
 test('clicking a project card opens its details page', async () => {
-  renderAt('/');
+  renderApp('/');
 
   userEvent.click(screen.getByRole('heading', { name: 'ShopSphere' }));
 
@@ -113,7 +105,7 @@ test('clicking a project card opens its details page', async () => {
 });
 
 test('using the card menu does not open the details page', () => {
-  renderAt('/');
+  renderApp('/');
 
   userEvent.click(screen.getByRole('button', { name: 'Actions for ShopSphere' }));
 
@@ -121,7 +113,7 @@ test('using the card menu does not open the details page', () => {
 });
 
 test('the header logo links to the projects page', async () => {
-  renderAt('/project-001');
+  renderApp('/project-001');
 
   userEvent.click(screen.getByRole('link', { name: 'BugFlow home' }));
 

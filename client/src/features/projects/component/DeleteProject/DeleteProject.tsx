@@ -1,19 +1,27 @@
-import Dialog from '../Dialog/Dialog';
-import { Button } from '../Dialog/Dialog.styled';
+import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import type { Project } from '../../../../pages/types/project.types';
-import trash from '../../../../images/trash.svg';
 
 interface Props {
   projectName: Project['name'];
+  incidentCount: number;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-const DeleteProject = ({ projectName, onCancel, onConfirm }: Props) => (
-  <Dialog icon={trash} message={`Do you want to delete ${projectName}?`} onClose={onCancel}>
-    <Button type="button" autoFocus onClick={onCancel}>Cancel</Button>
-    <Button type="button" data-danger="true" onClick={onConfirm}>Delete</Button>
-  </Dialog>
-);
+const DeleteProject = ({ projectName, incidentCount, onCancel, onConfirm }: Props) => {
+  const question = `Do you want to delete ${projectName}?`;
+  const warning = incidentCount === 1
+    ? 'Its 1 incident will also be deleted.'
+    : `Its ${incidentCount} incidents will also be deleted.`;
+
+  return (
+    <ConfirmDialog
+      message={incidentCount > 0 ? `${question} ${warning}` : question}
+      confirmLabel="Delete"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  );
+};
 
 export default DeleteProject;

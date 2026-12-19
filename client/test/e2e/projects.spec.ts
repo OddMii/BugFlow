@@ -59,6 +59,7 @@ test('edits a project from its settings page and deletes it', async ({ page }) =
   await expect(page.getByRole('heading', { level: 1, name: 'ShopSphere Pro' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete project' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('incidents will also be deleted');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();
 

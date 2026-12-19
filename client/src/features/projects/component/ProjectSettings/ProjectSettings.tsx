@@ -1,7 +1,10 @@
 import {
   Card, CardTitle, Form, Field, ErrorMessage, Note, SaveButton, DeleteSection, DeleteButton,
 } from './ProjectSettings.styled';
+import EnvironmentsEditor from '../EnvironmentsEditor/EnvironmentsEditor';
+import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import useProjectSettingsForm from '../../hooks/useProjectSettingsForm';
+import useUnsavedChangesGuard from '../../hooks/useUnsavedChangesGuard';
 import {
   NAME_MIN_LENGTH, NAME_MAX_LENGTH, DESCRIPTION_MIN_LENGTH, DESCRIPTION_MAX_LENGTH,
 } from '../../utils/projectValidation';
@@ -16,6 +19,7 @@ interface Props {
 
 const ProjectSettings = ({ project, existingNames, onSave, onDelete }: Props) => {
   const form = useProjectSettingsForm(project, existingNames, onSave);
+  const blocker = useUnsavedChangesGuard(form.hasChanges);
 
   return (
     <Card aria-labelledby="project-settings-title">
@@ -63,6 +67,12 @@ const ProjectSettings = ({ project, existingNames, onSave, onDelete }: Props) =>
             </ErrorMessage>
           )}
         </Field>
+        <EnvironmentsEditor
+          environments={form.environments}
+          onChange={form.setEnvironments}
+          newName={form.newEnvironmentName}
+          onNewNameChange={form.setNewEnvironmentName}
+        />
         <Field>
           <label htmlFor="settings-website-url">Website URL</label>
           <input
@@ -88,6 +98,14 @@ const ProjectSettings = ({ project, existingNames, onSave, onDelete }: Props) =>
         <DeleteButton type="button" onClick={onDelete}>Delete project</DeleteButton>
         <p>Permanently delete this project and its associated data.</p>
       </DeleteSection>
+      {blocker.state === 'blocked' && (
+        <ConfirmDialog
+          message="Unsaved changes will be lost. Are you sure you want to continue?"
+          confirmLabel="OK"
+          onCancel={() => blocker.reset()}
+          onConfirm={() => blocker.proceed()}
+        />
+      )}
     </Card>
   );
 };

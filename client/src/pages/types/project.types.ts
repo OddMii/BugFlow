@@ -1,3 +1,5 @@
+import type { Environment } from '../../types/environment.types';
+
 export type ProjectIconName =
   | 'cart'
   | 'cloud'
@@ -18,6 +20,7 @@ export interface Project {
   description: string;
   technologies: string[];
   websiteUrl?: string;
+  environments: Environment[];
   createdAt: string;
   updatedAt: string;
 }

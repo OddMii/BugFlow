@@ -10,4 +10,5 @@ export const theme = {
     PrimaryLight: '#ECFEFF',
     danger: '#DC2626',
     confirm: '#2563EB',
+    success: '#15803D',
 }

@@ -4,9 +4,10 @@ import ProjectPageLayout from '../../features/projects/component/ProjectPageLayo
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
 import ProjectSettings from '../../features/projects/component/ProjectSettings/ProjectSettings';
 import DeleteProject from '../../features/projects/component/DeleteProject/DeleteProject';
-import ProjectSuccess from '../../features/projects/component/ProjectSuccess/ProjectSuccess';
-import type { ProjectAction } from '../../features/projects/component/ProjectSuccess/ProjectSuccess';
+import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
+import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
 import useProjects from '../../features/projects/hooks/useProjects';
+import useProjectIncidentsCleanup from '../../features/incidents/hooks/useProjectIncidentsCleanup';
 import projectsData from '../data/projects.json';
 import type { Project } from '../types/project.types';
 import { PATHS } from '../../routes/paths';
@@ -17,8 +18,9 @@ const ProjectSettingsPage = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const { projects, updateProject, deleteProject } = useProjects(initialProjects);
+  const { countProjectIncidents, deleteProjectIncidents } = useProjectIncidentsCleanup();
   const [isDeleting, setIsDeleting] = useState(false);
-  const [success, setSuccess] = useState<{ projectName: Project['name']; action: ProjectAction }>();
+  const [success, setSuccess] = useState<{ projectName: Project['name']; action: SuccessAction }>();
   const project = projects.find((item) => item.id === projectId);
 
   const closeSuccess = () => {
@@ -28,7 +30,7 @@ const ProjectSettingsPage = () => {
   };
 
   const successDialog = success && (
-    <ProjectSuccess projectName={success.projectName} action={success.action} onClose={closeSuccess} />
+    <SuccessDialog subject="project" name={success.projectName} action={success.action} onClose={closeSuccess} />
   );
 
   if (!project) return successDialog || <ProjectNotFound />;
@@ -36,7 +38,7 @@ const ProjectSettingsPage = () => {
   return (
     <ProjectPageLayout project={project}>
       <ProjectSettings
-        key={project.updatedAt}
+        key={project.id}
         project={project}
         existingNames={projects.filter((item) => item.id !== project.id).map((item) => item.name)}
         onSave={(updated) => {
@@ -48,9 +50,11 @@ const ProjectSettingsPage = () => {
       {isDeleting && (
         <DeleteProject
           projectName={project.name}
+          incidentCount={countProjectIncidents(project.id)}
           onCancel={() => setIsDeleting(false)}
           onConfirm={() => {
             deleteProject(project.id);
+            deleteProjectIncidents(project.id);
             setIsDeleting(false);
             setSuccess({ projectName: project.name, action: 'deleted' });
           }}

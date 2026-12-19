@@ -1,16 +1,11 @@
-import { render, screen, within } from '@testing-library/react';
+import { INCIDENTS_STORAGE_KEY } from '../../../../src/features/incidents/hooks/useStoredIncidents';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
-import App from '../../../../src/App';
+import { renderApp } from '../../../renderApp';
 import { PROJECTS_STORAGE_KEY } from '../../../../src/features/projects/hooks/useProjects';
 
-const renderSettings = () =>
-  render(
-    <MemoryRouter initialEntries={['/project-001/settings']}>
-      <App />
-    </MemoryRouter>,
-  );
+const renderSettings = () => renderApp('/project-001/settings');
 
 const nameField = () => screen.getByLabelText('Project name');
 const save = () => userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -99,7 +94,7 @@ test('cancelling the delete confirmation keeps the project', () => {
   renderSettings();
 
   userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-  expect(screen.getByRole('alertdialog', { name: 'Do you want to delete ShopSphere?' })).toBeInTheDocument();
+  expect(screen.getByRole('alertdialog', { name: /^Do you want to delete ShopSphere\? Its \d+ incidents will also be deleted\.$/ })).toBeInTheDocument();
   userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -121,11 +116,99 @@ test('deleting asks for confirmation, shows a success message and returns to the
 });
 
 test('an unknown project id shows the not found message', () => {
-  render(
-    <MemoryRouter initialEntries={['/nope/settings']}>
-      <App />
-    </MemoryRouter>,
-  );
+  renderApp('/nope/settings');
 
   expect(screen.getByText(/Project not found/)).toBeInTheDocument();
+});
+
+const warning = 'Unsaved changes will be lost. Are you sure you want to continue?';
+const openIncidents = () => userEvent.click(screen.getByRole('link', { name: 'Incidents' }));
+
+test('leaving with unsaved changes asks first, and Cancel keeps them', async () => {
+  renderSettings();
+  userEvent.type(nameField(), ' 2');
+
+  openIncidents();
+  const dialog = await screen.findByRole('alertdialog', { name: warning });
+  userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(nameField()).toHaveValue('ShopSphere 2');
+});
+
+test('OK drops the changes and continues to the chosen page', async () => {
+  renderSettings();
+  userEvent.type(nameField(), ' 2');
+
+  openIncidents();
+  userEvent.click(await screen.findByRole('button', { name: 'OK' }));
+
+  expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'ShopSphere' })).toBeInTheDocument();
+});
+
+test('leaving without changes, or after saving, does not ask', async () => {
+  renderSettings();
+  userEvent.type(nameField(), ' 2');
+  save();
+  userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  openIncidents();
+
+  expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+});
+
+test('a typed environment name that was not added survives saving and still warns on leaving', async () => {
+  renderSettings();
+  userEvent.type(screen.getByRole('textbox', { name: 'New environment name' }), 'QA');
+  save();
+  userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  expect(screen.getByRole('textbox', { name: 'New environment name' })).toHaveValue('QA');
+  openIncidents();
+
+  expect(await screen.findByRole('alertdialog', { name: warning })).toBeInTheDocument();
+});
+
+const deleteEnvironment = (name: string) => {
+  userEvent.click(screen.getByRole('button', { name: `Delete ${name}` }));
+  userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+};
+
+test('an environment is deleted only on Save changes, without a deletion message', () => {
+  renderSettings();
+
+  deleteEnvironment('Staging');
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(window.localStorage.getItem(PROJECTS_STORAGE_KEY)).toBeNull();
+
+  save();
+  expect(
+    screen.getByRole('alertdialog', { name: 'The project "ShopSphere" has been edited successfully' }),
+  ).toBeInTheDocument();
+  userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  expect(screen.queryByRole('button', { name: 'Delete Staging' })).not.toBeInTheDocument();
+});
+
+test('reloading or closing the tab is blocked only while there are unsaved changes', () => {
+  renderSettings();
+  const isBlocked = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  expect(isBlocked()).toBe(false);
+
+  userEvent.type(nameField(), ' 2');
+
+  expect(isBlocked()).toBe(true);
+});
+
+test('deleting from settings also deletes the project incidents', () => {
+  renderSettings();
+
+  userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
+  userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+
+  const stored = window.localStorage.getItem(INCIDENTS_STORAGE_KEY);
+  expect(stored).not.toContain('"project-001"');
+  expect(stored).toContain('"project-002"');
 });

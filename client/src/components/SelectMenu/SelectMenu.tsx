@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Wrapper, Trigger, Chevron, Menu, Option, Check } from './SelectMenu.styled';
+import { Wrapper, Trigger, Text, Chevron, Menu, Option, Check } from './SelectMenu.styled';
 
 interface Props<Value extends string> {
   options: readonly { readonly value: Value; readonly label: string }[];
@@ -37,7 +37,7 @@ const SelectMenu = <Value extends string>({ options, value, onChange, menuLabel,
     <Wrapper ref={wrapperRef} $width={width}>
       <Trigger type="button" aria-haspopup="listbox" aria-expanded={isOpen} aria-label={triggerLabel} onClick={() => setIsOpen((open) => !open)}>
         {icon}
-        {triggerText}
+        <Text>{triggerText}</Text>
         <Chevron aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="m6 9 6 6 6-6" />
         </Chevron>

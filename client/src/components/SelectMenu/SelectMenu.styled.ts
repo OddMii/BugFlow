@@ -23,7 +23,15 @@ export const Trigger = styled.button`
   cursor: pointer;
 `;
 
+export const Text = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
 export const Chevron = styled.svg`
+  flex-shrink: 0;
   margin-left: auto;
   color: ${theme.tag};
 `;

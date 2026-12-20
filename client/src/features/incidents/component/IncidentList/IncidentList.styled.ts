@@ -5,7 +5,6 @@ import type { BugSeverity } from '../../types/bugReport.types';
 export const List = styled.ul`
   margin: 20px 0 0;
   padding: 0;
-  overflow: hidden;
   border: 1px solid ${theme.border};
   border-radius: 8px;
   background: white;
@@ -14,20 +13,34 @@ export const List = styled.ul`
 `;
 
 export const Item = styled.li`
+  position: relative;
+
+  &:first-child > a {
+    border-radius: 7px 7px 0 0;
+  }
+
+  &:last-child > a:last-of-type {
+    border-radius: 0 0 7px 7px;
+  }
+
+  &:only-child > a {
+    border-radius: 7px;
+  }
+
   & + & {
     border-top: 1px solid ${theme.border};
   }
 
-  a {
+  > a {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 16px 14px 32px;
+    padding: 14px 56px 14px 32px;
     color: inherit;
     text-decoration: none;
   }
 
-  a:hover {
+  > a:hover {
     background: ${theme.background};
   }
 `;
@@ -72,27 +85,19 @@ export const Aside = styled.span`
   gap: 8px;
 `;
 
-export const StatusRow = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`;
-
 export const Severity = styled.span<{ $severity: BugSeverity }>`
   color: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].text};
   font-size: 13px;
   font-weight: 600;
 `;
 
-export const Chevron = styled.span`
-  color: ${theme.tag};
-  font-size: 22px;
-  line-height: 1;
-`;
-
 export const Time = styled.span`
   color: ${theme.TextSecondary};
   font-size: 13px;
+`;
+
+export const ResolveArea = styled.div`
+  padding: 0 16px 16px 32px;
 `;
 
 export const Count = styled.p`

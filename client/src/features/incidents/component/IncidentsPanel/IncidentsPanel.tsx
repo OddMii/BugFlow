@@ -5,9 +5,12 @@ import IncidentList from '../IncidentList/IncidentList';
 import IncidentStats from '../IncidentStats/IncidentStats';
 import IncidentToolbar from '../IncidentToolbar/IncidentToolbar';
 import IncidentsEmpty from '../IncidentsEmpty/IncidentsEmpty';
+import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import SuccessDialog from '../../../../components/SuccessDialog/SuccessDialog';
+import type { SuccessAction } from '../../../../components/SuccessDialog/SuccessDialog';
 import useIncidents from '../../hooks/useIncidents';
 import useIncidentFilters from '../../hooks/useIncidentFilters';
+import type { NumberedIncident } from '../../utils/getProjectIncidents';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
@@ -16,10 +19,12 @@ interface Props {
 }
 
 const IncidentsPanel = ({ projectId, environments }: Props) => {
-  const { incidents, addIncident } = useIncidents(projectId);
+  const { incidents, addIncident, editIncident, updateIncidentStatus, deleteIncident } = useIncidents(projectId);
   const { filters, changeFilters, clearFilters, sort, setSort, visibleIncidents } = useIncidentFilters(incidents, environments);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [createdTitle, setCreatedTitle] = useState<string | null>(null);
+  const [editing, setEditing] = useState<NumberedIncident>();
+  const [deleting, setDeleting] = useState<NumberedIncident>();
+  const [success, setSuccess] = useState<{ title: string; action: SuccessAction }>();
 
   return (
     <section aria-labelledby="incidents-title">
@@ -35,20 +40,50 @@ const IncidentsPanel = ({ projectId, environments }: Props) => {
       {incidents.length > 0 && visibleIncidents.length === 0 ? (
         <IncidentsEmpty onClear={clearFilters} />
       ) : (
-        <IncidentList incidents={visibleIncidents} />
+        <IncidentList
+          incidents={visibleIncidents}
+          environments={environments}
+          onEdit={setEditing}
+          onStatusChange={(incident, status, resolutionNote) => updateIncidentStatus(incident.id, status, resolutionNote)}
+          onDelete={setDeleting}
+        />
       )}
       {isFormOpen && (
         <BugReportForm
           environments={environments}
           onSubmit={(draft) => {
             addIncident(draft);
-            setCreatedTitle(draft.title.trim());
+            setSuccess({ title: draft.title.trim(), action: 'created' });
             setIsFormOpen(false);
           }}
           onClose={() => setIsFormOpen(false)}
         />
       )}
-      {createdTitle !== null && <SuccessDialog subject="bug" name={createdTitle} action="created" onClose={() => setCreatedTitle(null)} />}
+      {editing && (
+        <BugReportForm
+          incident={editing}
+          environments={environments}
+          onSubmit={(draft) => {
+            editIncident(editing.id, draft);
+            setEditing(undefined);
+            setSuccess({ title: draft.title.trim(), action: 'edited' });
+          }}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          message={`Do you want to delete ${deleting.title}?`}
+          confirmLabel="Delete"
+          onCancel={() => setDeleting(undefined)}
+          onConfirm={() => {
+            deleteIncident(deleting.id);
+            setDeleting(undefined);
+            setSuccess({ title: deleting.title, action: 'deleted' });
+          }}
+        />
+      )}
+      {success && <SuccessDialog subject="bug" name={success.title} action={success.action} onClose={() => setSuccess(undefined)} />}
     </section>
   );
 };

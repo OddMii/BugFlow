@@ -1,14 +1,8 @@
 import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
 
-export const Code = styled.p`
-  margin: 16px 0 4px;
-  color: ${theme.TextSecondary};
-  font-size: 13px;
-`;
-
 export const Title = styled.h2`
-  margin: 0 0 16px;
+  margin: 16px 0;
   color: ${theme.TextPrimary};
   font-size: 18px;
   overflow-wrap: anywhere;
@@ -43,7 +37,7 @@ export const Card = styled.section`
   overflow-wrap: anywhere;
 
   h3 {
-    margin: 0 0 16px;
+    margin: 16px 0;
     color: ${theme.TextPrimary};
     font-size: 14px;
   }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Page, BackLink } from './incidentdetailspage.styled';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Page } from './incidentdetailspage.styled';
+import ProjectBreadcrumb from '../../features/projects/component/ProjectBreadcrumb/ProjectBreadcrumb';
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
 import IncidentDetails from '../../features/incidents/component/IncidentDetails/IncidentDetails';
 import BugReportForm from '../../features/incidents/component/BugReportForm/BugReportForm';
@@ -36,14 +37,11 @@ const IncidentDetailsPage = () => {
 
   return (
     <Page>
-      <BackLink>
-        <Link to={getProjectIncidentsPath(project.id)}>← Back to incidents</Link>
-      </BackLink>
+      <ProjectBreadcrumb projectName={project.name} child={{ projectId: project.id, label: incident?.code }} />
       {incident ? (
         <IncidentDetails
           key={incident.id}
           incident={incident}
-          projectName={project.name}
           environments={project.environments}
           onEdit={() => setIsEditing(true)}
           onDelete={() => setIsDeleting(true)}

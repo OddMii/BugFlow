@@ -172,7 +172,7 @@ test('activity history keeps resolve notes and shows older events on demand', as
   await expect(history.getByText('Fix number 1')).toBeVisible();
 });
 
-test('the actions and resolve card stay in the main column, and history notes show 1 line', async ({ page }) => {
+test('the actions and resolve card stay in the main column, and history notes show 2 lines', async ({ page }) => {
   await page.goto('/project-001/incidents');
   await page.getByRole('link', { name: /BUG-001/ }).click();
   const reproduction = page.getByRole('region', { name: 'Reproduction details' });
@@ -188,6 +188,6 @@ test('the actions and resolve card stay in the main column, and history notes sh
   await form.getByRole('button', { name: 'Resolve incident' }).click();
 
   const history = page.getByRole('region', { name: 'Activity History' });
-  await expect(history.getByText(/^The endpoint was wrong/)).toHaveCSS('-webkit-line-clamp', '1');
+  await expect(history.getByText(/^The endpoint was wrong/)).toHaveCSS('-webkit-line-clamp', '2');
   await expect(history.getByRole('button', { name: 'Show more' })).toBeVisible();
 });

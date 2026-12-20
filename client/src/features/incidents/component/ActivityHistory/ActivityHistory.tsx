@@ -53,7 +53,7 @@ const ActivityHistory = ({ incident }: Props) => {
             )}
             {note && (
               <Note>
-                <ExpandableText text={note} lines={1} />
+                <ExpandableText text={note} lines={2} />
               </Note>
             )}
           </Item>

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { 
-  Code, 
   Title, 
   Badges, 
   Badge, 
@@ -29,7 +28,6 @@ import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
   incident: NumberedIncident;
-  projectName: string;
   environments: Environment[];
   onEdit: () => void;
   onDelete: () => void;
@@ -38,7 +36,7 @@ interface Props {
   onStatusChange: (status: IncidentStatus) => void;
 }
 
-const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete, onResolve, onReopen, onStatusChange }: Props) => {
+const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, onReopen, onStatusChange }: Props) => {
   const [isResolving, setIsResolving] = useState(false);
   const isResolved = incident.status === 'resolved';
   const canResolve = canChangeStatus(incident.status, 'resolved');
@@ -48,7 +46,6 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
 
   return (
     <article aria-labelledby="incident-title">
-      <Code>{`${incident.code} · ${projectName}`}</Code>
       <Title id="incident-title">{incident.title}</Title>
       <Badges>
         <Badge $color={theme.severity[severity].text} $background={theme.severity[severity].background}>{`${severity} severity`}</Badge>

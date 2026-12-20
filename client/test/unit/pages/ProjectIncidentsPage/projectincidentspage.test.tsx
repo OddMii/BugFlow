@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
@@ -88,14 +88,15 @@ test('a submitted report is listed first with the next code and opens its detail
   userEvent.click(link);
 
   expect(screen.getByRole('heading', { name: 'Checkout is broken' })).toBeInTheDocument();
-  expect(screen.getByText('BUG-003 · ShopSphere')).toBeInTheDocument();
+  expect(screen.getByText('BUG-003')).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Medium severity')).toBeInTheDocument();
   expect(screen.getByText('It does nothing.')).toBeInTheDocument();
   expect(screen.getByText('Development')).toBeInTheDocument();
   expect(screen.getByText('The order is sent.')).toBeInTheDocument();
   expect(screen.queryByText('Actual behavior')).not.toBeInTheDocument();
 
-  userEvent.click(screen.getByRole('link', { name: /Back to incidents/ }));
+  userEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'ShopSphere' }));
+  userEvent.click(screen.getByRole('link', { name: 'Incidents' }));
   expect(screen.getByText('Showing 3 incidents')).toBeInTheDocument();
 });
 
@@ -109,7 +110,7 @@ test('an unknown incident, or one of another project, is not found', () => {
   renderAt('/project-001/incidents/incident-003');
 
   expect(screen.getByText('Incident not found.')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /Back to incidents/ })).toHaveAttribute('href', '/project-001/incidents');
+  expect(screen.getByRole('link', { name: 'ShopSphere' })).toHaveAttribute('href', '/project-001');
 });
 
 test('a report without reproduction details and environment shows no reproduction card', () => {

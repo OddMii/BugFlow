@@ -269,3 +269,19 @@ test('a resolved incident has no status dropdown', () => {
 
   expect(screen.queryByRole('button', { name: /^Status:/ })).not.toBeInTheDocument();
 });
+
+test('the breadcrumb leads from the projects through the project and its incidents to the bug number', () => {
+  renderApp(path);
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(breadcrumb).getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/');
+  expect(within(breadcrumb).getAllByRole('link')[1]).toHaveAttribute('href', `/${incident.projectId}`);
+  expect(within(breadcrumb).getByRole('link', { name: 'Incidents' })).toHaveAttribute('href', `/${incident.projectId}/incidents`);
+  expect(within(breadcrumb).getByText(/^BUG-\d{3}$/)).toHaveAttribute('aria-current', 'page');
+});
+
+test('the breadcrumb of a missing incident ends at the incidents list', () => {
+  renderApp(`/${incident.projectId}/incidents/missing`);
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(breadcrumb).getAllByRole('link')).toHaveLength(3);
+  expect(within(breadcrumb).queryByText(/BUG-/)).not.toBeInTheDocument();
+});

@@ -115,4 +115,10 @@ test('resolves an incident with a note that survives a reload', async ({ page })
   await expect(resolution.getByText('Fixed the incorrect API endpoint.')).toBeVisible();
   await expect(resolution.getByText(/^Resolved on /)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit incident' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Reopen incident' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Resolve incident' })).toBeVisible();
+  await expect(resolution).toHaveCount(0);
 });

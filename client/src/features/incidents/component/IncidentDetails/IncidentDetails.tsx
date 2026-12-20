@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text, Actions, ActionButton } from './IncidentDetails.styled';
+import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text, Actions, ActionButton, ReopenButton } from './IncidentDetails.styled';
 import StatusBadge from '../StatusBadge/StatusBadge';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
@@ -17,10 +17,12 @@ interface Props {
   onEdit: () => void;
   onDelete: () => void;
   onResolve: (resolutionNote: string) => void;
+  onReopen: () => void;
 }
 
-const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete, onResolve }: Props) => {
+const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete, onResolve, onReopen }: Props) => {
   const [isResolving, setIsResolving] = useState(false);
+  const isResolved = incident.status === 'resolved';
   const canResolve = canChangeStatus(incident.status, 'resolved');
   const { stepsToReproduce, expectedBehavior, actualBehavior, affectedUrl, severity } = incident;
   const environment = environments.find((item) => item.id === incident.environmentId);
@@ -34,6 +36,7 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
         <Badge $color={theme.severity[severity].text} $background={theme.severity[severity].background}>{`${severity} severity`}</Badge>
         <StatusBadge status={incident.status} />
         <Badge $color={theme.TextSecondary}>Manual</Badge>
+        {isResolved && <ReopenButton type="button" onClick={onReopen}>Reopen incident</ReopenButton>}
       </Badges>
       <Card aria-labelledby="incident-description">
         <h3 id="incident-description">Description</h3>
@@ -96,14 +99,14 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
           )}
         </Card>
       )}
-      {incident.status === 'resolved' && (
+      {isResolved && (
         <ResolutionCard resolutionNote={incident.resolutionNote} resolvedAt={incident.resolvedAt} />
       )}
       <Actions>
         {canResolve && (
           <ActionButton type="button" data-success="true" onClick={() => setIsResolving(true)}>Resolve incident</ActionButton>
         )}
-        <ActionButton type="button" onClick={onEdit}>Edit incident</ActionButton>
+        {!isResolved && <ActionButton type="button" onClick={onEdit}>Edit incident</ActionButton>}
         <ActionButton type="button" data-danger="true" onClick={onDelete}>Delete incident</ActionButton>
       </Actions>
       {canResolve && isResolving && (

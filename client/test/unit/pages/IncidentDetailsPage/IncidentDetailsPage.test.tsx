@@ -203,12 +203,42 @@ test('the resolution note is limited to 1000 characters', () => {
   expect(screen.getByText('0/1000')).toBeInTheDocument();
 });
 
-test('a resolved incident keeps its resolution after an edit', () => {
-  storeIncident({ status: 'resolved', resolutionNote: 'Patched.', resolvedAt: '2026-12-20T10:30:00.000Z' });
-  renderApp(path);
-  click('Edit incident');
-  click('Save changes');
-  click('Confirm');
+const resolved = { status: 'resolved', resolutionNote: 'Patched.', resolvedAt: '2026-12-20T10:30:00.000Z' };
 
-  expect(within(screen.getByRole('region', { name: 'Resolution' })).getByText('Patched.')).toBeInTheDocument();
+test('a resolved incident offers Reopen instead of Edit and Resolve', () => {
+  storeIncident(resolved);
+  renderApp(path);
+
+  expect(screen.getByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit incident' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resolve incident' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Delete incident' })).toBeInTheDocument();
+});
+
+test.each(['open', 'investigating'])('an %s incident cannot be reopened', (status) => {
+  storeIncident({ status });
+  renderApp(path);
+
+  expect(screen.queryByRole('button', { name: 'Reopen incident' })).not.toBeInTheDocument();
+});
+
+test('reopening sets the status to open and removes the resolution', () => {
+  storeIncident(resolved);
+  renderApp(path);
+  click('Reopen incident');
+
+  expect(screen.getByText(/^open$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reopen incident' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Edit incident' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resolve incident' })).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(stored()).toEqual([
+    expect.objectContaining({
+      status: 'open',
+      statusHistory: [expect.objectContaining({ previousStatus: 'resolved', newStatus: 'open' })],
+    }),
+  ]);
+  expect(stored()[0]).not.toHaveProperty('resolutionNote');
+  expect(stored()[0]).not.toHaveProperty('resolvedAt');
 });

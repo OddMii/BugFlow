@@ -17,6 +17,7 @@ export const Title = styled.h2`
 export const Badges = styled.div`
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   margin-bottom: 16px;
 
@@ -133,4 +134,8 @@ export const ActionButton = styled.button`
   &[data-danger='true'] {
     color: ${theme.danger};
   }
+`;
+
+export const ReopenButton = styled(ActionButton)`
+  margin-left: auto;
 `;

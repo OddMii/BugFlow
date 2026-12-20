@@ -242,3 +242,30 @@ test('reopening sets the status to open and removes the resolution', () => {
   expect(stored()[0]).not.toHaveProperty('resolutionNote');
   expect(stored()[0]).not.toHaveProperty('resolvedAt');
 });
+
+test('the status can be changed to investigating and back, and is saved', () => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Status: open');
+  userEvent.click(screen.getByRole('menuitemradio', { name: 'investigating' }));
+  click('Status: investigating');
+  userEvent.click(screen.getByRole('menuitemradio', { name: 'open' }));
+
+  expect(screen.getByRole('button', { name: 'Status: open' })).toBeInTheDocument();
+  expect(stored()).toEqual([
+    expect.objectContaining({
+      status: 'open',
+      statusHistory: [
+        expect.objectContaining({ previousStatus: 'open', newStatus: 'investigating' }),
+        expect.objectContaining({ previousStatus: 'investigating', newStatus: 'open' }),
+      ],
+    }),
+  ]);
+});
+
+test('a resolved incident has no status dropdown', () => {
+  storeIncident(resolved);
+  renderApp(path);
+
+  expect(screen.queryByRole('button', { name: /^Status:/ })).not.toBeInTheDocument();
+});

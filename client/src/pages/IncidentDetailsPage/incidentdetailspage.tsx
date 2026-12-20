@@ -49,6 +49,7 @@ const IncidentDetailsPage = () => {
           onDelete={() => setIsDeleting(true)}
           onResolve={(resolutionNote) => updateIncidentStatus(incident.id, 'resolved', resolutionNote)}
           onReopen={() => updateIncidentStatus(incident.id, 'open')}
+          onStatusChange={(status) => updateIncidentStatus(incident.id, status)}
         />
       ) : (
         success?.action !== 'deleted' && <p>Incident not found.</p>

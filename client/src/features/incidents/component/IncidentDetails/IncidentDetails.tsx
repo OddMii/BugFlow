@@ -1,6 +1,21 @@
 import { useState } from 'react';
-import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text, Actions, ActionButton, ReopenButton } from './IncidentDetails.styled';
+import { 
+  Code, 
+  Title, 
+  Badges, 
+  Badge, 
+  Card, 
+  Description, 
+  Facts, 
+  Section, 
+  Label, 
+  Text, 
+  Actions, 
+  ActionButton, 
+  ReopenButton 
+} from './IncidentDetails.styled';
 import StatusBadge from '../StatusBadge/StatusBadge';
+import StatusDropdown from '../StatusDropdown/StatusDropdown';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
@@ -8,6 +23,7 @@ import { theme } from '../../../../styles/theme';
 import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import { isValidUrl } from '../../../../utils/isValidUrl';
 import type { NumberedIncident } from '../../utils/getProjectIncidents';
+import type { IncidentStatus } from '../../types/incident.types';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
@@ -18,9 +34,10 @@ interface Props {
   onDelete: () => void;
   onResolve: (resolutionNote: string) => void;
   onReopen: () => void;
+  onStatusChange: (status: IncidentStatus) => void;
 }
 
-const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete, onResolve, onReopen }: Props) => {
+const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete, onResolve, onReopen, onStatusChange }: Props) => {
   const [isResolving, setIsResolving] = useState(false);
   const isResolved = incident.status === 'resolved';
   const canResolve = canChangeStatus(incident.status, 'resolved');
@@ -34,7 +51,11 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
       <Title id="incident-title">{incident.title}</Title>
       <Badges>
         <Badge $color={theme.severity[severity].text} $background={theme.severity[severity].background}>{`${severity} severity`}</Badge>
-        <StatusBadge status={incident.status} />
+        {isResolved ? (
+          <StatusBadge status={incident.status} />
+        ) : (
+          <StatusDropdown status={incident.status} onChange={onStatusChange} />
+        )}
         <Badge $color={theme.TextSecondary}>Manual</Badge>
         {isResolved && <ReopenButton type="button" onClick={onReopen}>Reopen incident</ReopenButton>}
       </Badges>

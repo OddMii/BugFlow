@@ -122,3 +122,14 @@ test('resolves an incident with a note that survives a reload', async ({ page })
   await expect(page.getByRole('button', { name: 'Resolve incident' })).toBeVisible();
   await expect(resolution).toHaveCount(0);
 });
+
+test('a status picked in the dropdown survives a reload', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: /^Status:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'investigating' }).click();
+  await page.reload();
+
+  await expect(page.getByRole('button', { name: 'Status: investigating' })).toBeVisible();
+});

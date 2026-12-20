@@ -55,6 +55,13 @@ export const Main = styled.span`
   overflow-wrap: anywhere;
 `;
 
+export const Heading = styled.span`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+`;
+
 export const Code = styled.span`
   color: ${theme.TextSecondary};
   font-size: 13px;
@@ -79,17 +86,7 @@ export const Aside = styled.span`
   gap: 8px;
 `;
 
-export const SeverityRow = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`;
-
 export const Severity = styled.span<{ $severity: BugSeverity }>`
-  padding: 3px 8px;
-  border: 1px solid ${({ $severity }: { $severity: BugSeverity }) => `${SEVERITY_COLORS[$severity]}66`};
-  border-radius: 6px;
-  background: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_BACKGROUNDS[$severity]};
   color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
   font-size: 13px;
   font-weight: 600;

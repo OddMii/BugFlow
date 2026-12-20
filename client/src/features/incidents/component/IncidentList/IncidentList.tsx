@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { List, Item, Main, Heading, Code, Name, Meta, Aside, Severity, Chevron, Time, Count, Empty } from './IncidentList.styled';
+import { List, Item, Main, Heading, Code, Name, Meta, Aside, StatusRow, Severity, Chevron, Time, Count, Empty } from './IncidentList.styled';
+import StatusBadge from '../StatusBadge/StatusBadge';
 import { getIncidentDetailsPath } from '../../../../routes/paths';
 import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import type { NumberedIncident } from '../../utils/getProjectIncidents';
@@ -30,7 +31,10 @@ const IncidentList = ({ incidents }: Props) => {
                   </Meta>
                 </Main>
                 <Aside>
-                  <Chevron aria-hidden="true">›</Chevron>
+                  <StatusRow>
+                    <StatusBadge status={incident.status} />
+                    <Chevron aria-hidden="true">›</Chevron>
+                  </StatusRow>
                   <Time>
                     {isUpdated ? 'Updated' : 'Created'} {formatRelativeTime(isUpdated ? incident.updatedAt : incident.createdAt)}
                   </Time>

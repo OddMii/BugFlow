@@ -21,4 +21,5 @@ test('shows the severity once, first in the category line', () => {
 
   expect(screen.getByRole('link').textContent).toMatch(/^BUG-001Checkout failsHigh · Functional · Manual/);
   expect(screen.getAllByText('High')).toHaveLength(1);
+  expect(screen.getByText('open')).toBeInTheDocument();
 });

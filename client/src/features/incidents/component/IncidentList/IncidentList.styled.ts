@@ -72,6 +72,12 @@ export const Aside = styled.span`
   gap: 8px;
 `;
 
+export const StatusRow = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+`;
+
 export const Severity = styled.span<{ $severity: BugSeverity }>`
   color: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].text};
   font-size: 13px;

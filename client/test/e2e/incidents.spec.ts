@@ -191,3 +191,64 @@ test('the actions and resolve card stay in the main column, and history notes sh
   await expect(history.getByText(/^The endpoint was wrong/)).toHaveCSS('-webkit-line-clamp', '2');
   await expect(history.getByRole('button', { name: 'Show more' })).toBeVisible();
 });
+
+test('searches and filters the incidents of a project', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const stats = page.getByRole('definition');
+  await expect(stats).toHaveText(['2', '2', '0', '0']);
+
+  await page.getByRole('searchbox', { name: 'Search incidents' }).fill('checkout');
+  await expect(page.getByText('Showing 1 incident')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Severity' }).click();
+  await page.getByRole('option', { name: 'Low' }).click();
+  await expect(page.getByText('No incidents found')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByText('Showing 2 incidents')).toBeVisible();
+});
+
+test('the menu of a row changes the status, and is not clipped by the list', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('button', { name: 'Actions for BUG-001' }).click();
+  // A trial click fails if something hides the last item of the menu.
+  await page.getByRole('menuitem', { name: 'Delete incident' }).click({ trial: true });
+  await page.getByRole('menuitem', { name: 'Start investigation' }).click();
+  await page.reload();
+
+  await expect(page.getByRole('link', { name: /BUG-001.*investigating/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/project-001\/incidents$/);
+});
+
+test('a long environment name is cut with an ellipsis in its filter', async ({ page }) => {
+  await page.goto('/project-001/settings');
+  const name = 'x'.repeat(50);
+  await page.getByLabel('New environment name').fill(name);
+  await page.getByLabel('New environment name').press('Enter');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.goto('/project-001/incidents');
+
+  const trigger = page.getByRole('button', { name: 'Environment' });
+  const height = (await trigger.boundingBox())?.height;
+  await trigger.click();
+  await page.getByRole('option').filter({ hasText: 'xxx' }).click();
+
+  const selected = page.getByRole('button', { name: /^Environment:/ });
+  const text = selected.getByText(/^Environment:/);
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis');
+  expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect((await selected.boundingBox())?.height).toBe(height);
+});
+
+test('the time of an incident sits at the right edge of its row', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const link = page.getByRole('link', { name: /BUG-001/ });
+  const row = await link.boundingBox();
+  const time = await link.getByText(/^(Created|Updated) /).boundingBox();
+  const menu = await page.getByRole('button', { name: 'Actions for BUG-001' }).boundingBox();
+
+  expect((row?.x ?? 0) + (row?.width ?? 0) - ((time?.x ?? 0) + (time?.width ?? 0))).toBeCloseTo(16, 0);
+  // The menu button must stay above the time and not cover it.
+  expect((menu?.y ?? 0) + (menu?.height ?? 0)).toBeLessThanOrEqual(time?.y ?? 0);
+});

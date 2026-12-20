@@ -1,9 +1,9 @@
 import styled from 'styled-components';
-import { theme } from '../../../../styles/theme';
+import { theme } from '../../styles/theme';
 
-export const Wrapper = styled.div`
+export const Wrapper = styled.div<{ $width: string }>`
   position: relative;
-  width: 220px;
+  width: ${({ $width }: { $width: string }) => $width};
 `;
 
 export const Trigger = styled.button`
@@ -23,7 +23,15 @@ export const Trigger = styled.button`
   cursor: pointer;
 `;
 
+export const Text = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
 export const Chevron = styled.svg`
+  flex-shrink: 0;
   margin-left: auto;
   color: ${theme.tag};
 `;

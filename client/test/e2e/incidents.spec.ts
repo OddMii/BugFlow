@@ -240,3 +240,15 @@ test('a long environment name is cut with an ellipsis in its filter', async ({ p
   expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   expect((await selected.boundingBox())?.height).toBe(height);
 });
+
+test('the time of an incident sits at the right edge of its row', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const link = page.getByRole('link', { name: /BUG-001/ });
+  const row = await link.boundingBox();
+  const time = await link.getByText(/^(Created|Updated) /).boundingBox();
+  const menu = await page.getByRole('button', { name: 'Actions for BUG-001' }).boundingBox();
+
+  expect((row?.x ?? 0) + (row?.width ?? 0) - ((time?.x ?? 0) + (time?.width ?? 0))).toBeCloseTo(16, 0);
+  // The menu button must stay above the time and not cover it.
+  expect((menu?.y ?? 0) + (menu?.height ?? 0)).toBeLessThanOrEqual(time?.y ?? 0);
+});

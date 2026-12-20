@@ -35,7 +35,7 @@ export const Item = styled.li`
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 56px 14px 32px;
+    padding: 14px 16px 14px 32px;
     color: inherit;
     text-decoration: none;
   }
@@ -83,6 +83,10 @@ export const Aside = styled.span`
   flex-shrink: 0;
   align-items: flex-end;
   gap: 8px;
+`;
+
+export const StatusSlot = styled.span`
+  margin-right: 40px;
 `;
 
 export const Severity = styled.span<{ $severity: BugSeverity }>`

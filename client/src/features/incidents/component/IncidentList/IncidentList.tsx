@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { List, Item, Main, Heading, Code, Name, Meta, Aside, Severity, Time, ResolveArea, Count, Empty } from './IncidentList.styled';
+import { List, Item, Main, Heading, Code, Name, Meta, Aside, StatusSlot, Severity, Time, ResolveArea, Count, Empty } from './IncidentList.styled';
 import StatusBadge from '../StatusBadge/StatusBadge';
 import IncidentMenu from '../IncidentMenu/IncidentMenu';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
@@ -46,7 +46,9 @@ const IncidentList = ({ incidents, environments, onEdit, onStatusChange, onDelet
                   </Meta>
                 </Main>
                 <Aside>
-                  <StatusBadge status={incident.status} />
+                  <StatusSlot>
+                    <StatusBadge status={incident.status} />
+                  </StatusSlot>
                   <Time>
                     {isUpdated ? 'Updated' : 'Created'} {formatRelativeTime(isUpdated ? incident.updatedAt : incident.createdAt)}
                   </Time>

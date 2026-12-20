@@ -14,9 +14,24 @@ test.each<[IncidentSortKey, string[]]>([
   ['updated', ['beta', 'gamma', 'Alpha']],
   ['newest', ['gamma', 'Alpha', 'beta']],
   ['oldest', ['beta', 'Alpha', 'gamma']],
-  ['name-asc', ['Alpha', 'beta', 'gamma']],
-  ['name-desc', ['gamma', 'beta', 'Alpha']],
 ])('sorts by %s without changing the input', (sort, expected) => {
   expect(sortIncidents(incidents, sort).map((item) => item.title)).toEqual(expected);
   expect(incidents[0]?.title).toBe('beta');
+});
+
+const withSeverity = (title: string, severity: Incident['severity'], updated: number): Incident => ({ ...make(title, 1, updated), severity });
+const mixed = [
+  withSeverity('medium', 'Medium', 1),
+  withSeverity('older high', 'High', 2),
+  withSeverity('low', 'Low', 3),
+  withSeverity('critical', 'Critical', 4),
+  withSeverity('newer high', 'High', 5),
+];
+
+test.each<[IncidentSortKey, string[]]>([
+  ['severity-desc', ['critical', 'newer high', 'older high', 'medium', 'low']],
+  ['severity-asc', ['low', 'medium', 'newer high', 'older high', 'critical']],
+])('sorts by %s, last updated first within a severity', (sort, expected) => {
+  expect(sortIncidents(mixed, sort).map((item) => item.title)).toEqual(expected);
+  expect(mixed[0]?.title).toBe('medium');
 });

@@ -84,9 +84,11 @@ test('filters by category, and Clear filters resets it', () => {
 test('sorts the list', () => {
   renderPanel();
 
-  choose('Sort by', 'Name: Z–A');
+  choose('Sort by', 'Lowest severity');
+  expect(titles()).toEqual(['Slow search', 'Checkout fails', 'Login loop']);
 
-  expect(titles()).toEqual(['Slow search', 'Login loop', 'Checkout fails']);
+  choose('Sort by: Lowest severity', 'Highest severity');
+  expect(titles()).toEqual(['Checkout fails', 'Login loop', 'Slow search']);
 });
 
 test('no match offers to clear the filters', () => {

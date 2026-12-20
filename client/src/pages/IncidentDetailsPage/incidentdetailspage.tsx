@@ -19,7 +19,7 @@ const IncidentDetailsPage = () => {
   const { projectId = '', incidentId } = useParams();
   const { projects } = useProjects(initialProjects);
   const navigate = useNavigate();
-  const { incidents, editIncident, deleteIncident } = useIncidents(projectId);
+  const { incidents, editIncident, updateIncidentStatus, deleteIncident } = useIncidents(projectId);
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [success, setSuccess] = useState<{ title: string; action: SuccessAction }>();
@@ -41,11 +41,13 @@ const IncidentDetailsPage = () => {
       </BackLink>
       {incident ? (
         <IncidentDetails
+          key={incident.id}
           incident={incident}
           projectName={project.name}
           environments={project.environments}
           onEdit={() => setIsEditing(true)}
           onDelete={() => setIsDeleting(true)}
+          onResolve={(resolutionNote) => updateIncidentStatus(incident.id, 'resolved', resolutionNote)}
         />
       ) : (
         success?.action !== 'deleted' && <p>Incident not found.</p>

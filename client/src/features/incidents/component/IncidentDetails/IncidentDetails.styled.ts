@@ -124,6 +124,12 @@ export const ActionButton = styled.button`
     background: ${theme.background};
   }
 
+  &[data-success='true'] {
+    border-color: ${theme.success};
+    background: ${theme.success};
+    color: white;
+  }
+
   &[data-danger='true'] {
     color: ${theme.danger};
   }

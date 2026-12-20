@@ -1,5 +1,9 @@
+import { useState } from 'react';
 import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text, Actions, ActionButton } from './IncidentDetails.styled';
 import StatusBadge from '../StatusBadge/StatusBadge';
+import ResolutionCard from '../ResolutionCard/ResolutionCard';
+import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
+import { canChangeStatus } from '../../utils/statusTransitions';
 import { theme } from '../../../../styles/theme';
 import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import { isValidUrl } from '../../../../utils/isValidUrl';
@@ -12,9 +16,12 @@ interface Props {
   environments: Environment[];
   onEdit: () => void;
   onDelete: () => void;
+  onResolve: (resolutionNote: string) => void;
 }
 
-const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete }: Props) => {
+const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete, onResolve }: Props) => {
+  const [isResolving, setIsResolving] = useState(false);
+  const canResolve = canChangeStatus(incident.status, 'resolved');
   const { stepsToReproduce, expectedBehavior, actualBehavior, affectedUrl, severity } = incident;
   const environment = environments.find((item) => item.id === incident.environmentId);
   const hasResult = Boolean(expectedBehavior || actualBehavior || affectedUrl);
@@ -89,10 +96,25 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
           )}
         </Card>
       )}
+      {incident.status === 'resolved' && (
+        <ResolutionCard resolutionNote={incident.resolutionNote} resolvedAt={incident.resolvedAt} />
+      )}
       <Actions>
+        {canResolve && (
+          <ActionButton type="button" data-success="true" onClick={() => setIsResolving(true)}>Resolve incident</ActionButton>
+        )}
         <ActionButton type="button" onClick={onEdit}>Edit incident</ActionButton>
         <ActionButton type="button" data-danger="true" onClick={onDelete}>Delete incident</ActionButton>
       </Actions>
+      {canResolve && isResolving && (
+        <ResolveIncidentForm
+          onCancel={() => setIsResolving(false)}
+          onConfirm={(resolutionNote) => {
+            setIsResolving(false);
+            onResolve(resolutionNote);
+          }}
+        />
+      )}
     </article>
   );
 };

@@ -101,3 +101,18 @@ test('edits an incident and then deletes it', async ({ page }) => {
   await expect(page).toHaveURL(/\/project-001\/incidents$/);
   await expect(page.getByRole('link', { name: /Renamed bug/ })).toHaveCount(0);
 });
+
+test('resolves an incident with a note that survives a reload', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: 'Resolve incident' }).click();
+  await page.getByLabel('Resolution note (optional)').fill('Fixed the incorrect API endpoint.');
+  await page.getByRole('form', { name: 'Resolve incident' }).getByRole('button', { name: 'Resolve incident' }).click();
+  await page.reload();
+
+  const resolution = page.getByRole('region', { name: 'Resolution' });
+  await expect(resolution.getByText('Fixed the incorrect API endpoint.')).toBeVisible();
+  await expect(resolution.getByText(/^Resolved on /)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0);
+});

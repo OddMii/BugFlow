@@ -140,3 +140,75 @@ test.each(['open', 'investigating', 'resolved'])('shows the current status %s on
   expect(screen.getByText(new RegExp(`^${status}$`, 'i'))).toHaveTextContent(status);
   if (status !== 'open') expect(screen.queryByText(/^open$/i)).not.toBeInTheDocument();
 });
+
+const storeIncident = (changes: object) =>
+  window.localStorage.setItem('bugflow.incidents', JSON.stringify([{ ...incident, ...changes }]));
+
+test.each(['open', 'investigating'])('resolving an %s incident with a note shows the resolution', (status) => {
+  storeIncident({ status });
+  renderApp(path);
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+
+  click('Resolve incident');
+  const form = screen.getByRole('form', { name: 'Resolve incident' });
+  const note = within(form).getByRole('textbox', { name: 'Resolution note (optional)' });
+  expect(note).toHaveFocus();
+  userEvent.type(note, '  Fixed the endpoint.  ');
+  userEvent.click(within(form).getByRole('button', { name: 'Resolve incident' }));
+
+  const resolution = screen.getByRole('region', { name: 'Resolution' });
+  expect(within(resolution).getByText('Fixed the endpoint.')).toBeInTheDocument();
+  expect(within(resolution).getByText(/^Resolved on /)).toBeInTheDocument();
+  expect(screen.getByText(/^resolved$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resolve incident' })).not.toBeInTheDocument();
+  expect(stored()).toEqual([
+    expect.objectContaining({
+      status: 'resolved',
+      resolutionNote: 'Fixed the endpoint.',
+      statusHistory: expect.arrayContaining([expect.objectContaining({ previousStatus: status, newStatus: 'resolved' })]),
+    }),
+  ]);
+});
+
+test('an incident can be resolved without a note', () => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  expect(screen.getByRole('region', { name: 'Resolution' })).toBeInTheDocument();
+  expect(screen.queryByText('Resolution note')).not.toBeInTheDocument();
+});
+
+test.each(['Cancel', 'Close'])('%s on the resolve card changes nothing and drops the note', (button) => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Resolve incident');
+  userEvent.type(screen.getByRole('textbox', { name: 'Resolution note (optional)' }), 'Draft');
+  click(button);
+
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(stored()).toEqual([expect.objectContaining({ status: 'open' })]);
+  click('Resolve incident');
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveValue('');
+});
+
+test('the resolution note is limited to 1000 characters', () => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Resolve incident');
+
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveAttribute('maxlength', '1000');
+  expect(screen.getByText('0/1000')).toBeInTheDocument();
+});
+
+test('a resolved incident keeps its resolution after an edit', () => {
+  storeIncident({ status: 'resolved', resolutionNote: 'Patched.', resolvedAt: '2026-12-20T10:30:00.000Z' });
+  renderApp(path);
+  click('Edit incident');
+  click('Save changes');
+  click('Confirm');
+
+  expect(within(screen.getByRole('region', { name: 'Resolution' })).getByText('Patched.')).toBeInTheDocument();
+});

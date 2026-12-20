@@ -1,14 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
 import useIncidents from '../../../../../src/features/incidents/hooks/useIncidents';
-import { INCIDENTS_STORAGE_KEY } from '../../../../../src/features/incidents/hooks/useStoredIncidents';
+import { INCIDENTS_STORAGE_KEY } from '../../../../../src/features/incidents/store/incidentAtoms';
 
 beforeEach(() => localStorage.clear());
 
 test('a status change is stored with its history and survives a reload', () => {
   const first = renderHook(() => useIncidents('project-001'));
-  act(() => first.result.current.changeStatus('incident-001', 'investigating'));
-  act(() => first.result.current.changeStatus('incident-001', 'resolved'));
+  act(() => first.result.current.updateIncidentStatus('incident-001', 'investigating'));
+  act(() => first.result.current.updateIncidentStatus('incident-001', 'resolved'));
   first.unmount();
 
   const { result } = renderHook(() => useIncidents('project-001'));

@@ -4,7 +4,7 @@ import useProjectIncidentsCleanup from '../../../../../src/features/incidents/ho
 import {
   INCIDENTS_STORAGE_KEY,
   INCIDENT_COUNTERS_STORAGE_KEY,
-} from '../../../../../src/features/incidents/hooks/useStoredIncidents';
+} from '../../../../../src/features/incidents/store/incidentAtoms';
 import incidents from '../../../../../src/features/incidents/data/incidents.json';
 
 const countOf = (projectId: string) => incidents.filter((incident) => incident.projectId === projectId).length;

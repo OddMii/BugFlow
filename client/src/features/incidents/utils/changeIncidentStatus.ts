@@ -1,7 +1,12 @@
 import { canChangeStatus } from './statusTransitions';
 import type { Incident, IncidentStatus } from '../types/incident.types';
 
-export const changeIncidentStatus = (incident: Incident, newStatus: IncidentStatus, now = new Date()): Incident => {
+export const changeIncidentStatus = (
+  incident: Incident,
+  newStatus: IncidentStatus,
+  now = new Date(),
+  resolutionNote?: string,
+): Incident => {
   if (!canChangeStatus(incident.status, newStatus)) return incident;
 
   const history = incident.statusHistory ?? [];
@@ -12,6 +17,7 @@ export const changeIncidentStatus = (incident: Incident, newStatus: IncidentStat
     status: newStatus,
     updatedAt: changedAt,
     resolvedAt: newStatus === 'resolved' ? changedAt : undefined,
+    resolutionNote: newStatus === 'resolved' ? resolutionNote?.trim() || undefined : undefined,
     statusHistory: [
       ...history,
       {

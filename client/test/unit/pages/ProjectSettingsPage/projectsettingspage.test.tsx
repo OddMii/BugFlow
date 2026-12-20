@@ -1,4 +1,4 @@
-import { INCIDENTS_STORAGE_KEY } from '../../../../src/features/incidents/hooks/useStoredIncidents';
+import { INCIDENTS_STORAGE_KEY } from '../../../../src/features/incidents/store/incidentAtoms';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';

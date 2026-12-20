@@ -132,3 +132,156 @@ test('an incident of a deleted environment shows Unknown and is saved without on
 
   expect(stored()).toEqual([expect.objectContaining({ id: incident.id, environmentId: null })]);
 });
+
+test.each(['open', 'investigating', 'resolved'])('shows the current status %s once', (status) => {
+  window.localStorage.setItem('bugflow.incidents', JSON.stringify([{ ...incident, status }]));
+  renderApp(path);
+
+  expect(screen.getByText(new RegExp(`^${status}$`, 'i'))).toHaveTextContent(status);
+  if (status !== 'open') expect(screen.queryByText(/^open$/i)).not.toBeInTheDocument();
+});
+
+const storeIncident = (changes: object) =>
+  window.localStorage.setItem('bugflow.incidents', JSON.stringify([{ ...incident, ...changes }]));
+
+test.each(['open', 'investigating'])('resolving an %s incident with a note shows the resolution', (status) => {
+  storeIncident({ status });
+  renderApp(path);
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+
+  click('Resolve incident');
+  const form = screen.getByRole('form', { name: 'Resolve incident' });
+  const note = within(form).getByRole('textbox', { name: 'Resolution note (optional)' });
+  expect(note).toHaveFocus();
+  userEvent.type(note, '  Fixed the endpoint.  ');
+  userEvent.click(within(form).getByRole('button', { name: 'Resolve incident' }));
+
+  const resolution = screen.getByRole('region', { name: 'Resolution' });
+  expect(within(resolution).getByText('Fixed the endpoint.')).toBeInTheDocument();
+  expect(within(resolution).getByText(/^Resolved on /)).toBeInTheDocument();
+  expect(screen.getByText(/^resolved$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resolve incident' })).not.toBeInTheDocument();
+  expect(stored()).toEqual([
+    expect.objectContaining({
+      status: 'resolved',
+      resolutionNote: 'Fixed the endpoint.',
+      statusHistory: expect.arrayContaining([expect.objectContaining({ previousStatus: status, newStatus: 'resolved' })]),
+    }),
+  ]);
+});
+
+test('an incident can be resolved without a note', () => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  expect(screen.getByRole('region', { name: 'Resolution' })).toBeInTheDocument();
+  expect(screen.queryByText('Resolution note')).not.toBeInTheDocument();
+});
+
+test.each(['Cancel', 'Close'])('%s on the resolve card changes nothing and drops the note', (button) => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Resolve incident');
+  userEvent.type(screen.getByRole('textbox', { name: 'Resolution note (optional)' }), 'Draft');
+  click(button);
+
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(stored()).toEqual([expect.objectContaining({ status: 'open' })]);
+  click('Resolve incident');
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveValue('');
+});
+
+test('the resolution note is limited to 500 characters', () => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Resolve incident');
+
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveAttribute('maxlength', '500');
+  expect(screen.getByText('0/500')).toBeInTheDocument();
+});
+
+const resolved = { status: 'resolved', resolutionNote: 'Patched.', resolvedAt: '2026-12-20T10:30:00.000Z' };
+
+test('a resolved incident offers Reopen instead of Edit and Resolve', () => {
+  storeIncident(resolved);
+  renderApp(path);
+
+  expect(screen.getByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit incident' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resolve incident' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Delete incident' })).toBeInTheDocument();
+});
+
+test.each(['open', 'investigating'])('an %s incident cannot be reopened', (status) => {
+  storeIncident({ status });
+  renderApp(path);
+
+  expect(screen.queryByRole('button', { name: 'Reopen incident' })).not.toBeInTheDocument();
+});
+
+test('reopening sets the status to open and removes the resolution', () => {
+  storeIncident(resolved);
+  renderApp(path);
+  click('Reopen incident');
+
+  expect(screen.getByText(/^open$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reopen incident' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Edit incident' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resolve incident' })).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(stored()).toEqual([
+    expect.objectContaining({
+      status: 'open',
+      statusHistory: [expect.objectContaining({ previousStatus: 'resolved', newStatus: 'open' })],
+    }),
+  ]);
+  expect(stored()[0]).not.toHaveProperty('resolutionNote');
+  expect(stored()[0]).not.toHaveProperty('resolvedAt');
+});
+
+test('the status can be changed to investigating and back, and is saved', () => {
+  storeIncident({ status: 'open' });
+  renderApp(path);
+  click('Status: open');
+  userEvent.click(screen.getByRole('menuitemradio', { name: 'investigating' }));
+  click('Status: investigating');
+  userEvent.click(screen.getByRole('menuitemradio', { name: 'open' }));
+
+  expect(screen.getByRole('button', { name: 'Status: open' })).toBeInTheDocument();
+  expect(stored()).toEqual([
+    expect.objectContaining({
+      status: 'open',
+      statusHistory: [
+        expect.objectContaining({ previousStatus: 'open', newStatus: 'investigating' }),
+        expect.objectContaining({ previousStatus: 'investigating', newStatus: 'open' }),
+      ],
+    }),
+  ]);
+});
+
+test('a resolved incident has no status dropdown', () => {
+  storeIncident(resolved);
+  renderApp(path);
+
+  expect(screen.queryByRole('button', { name: /^Status:/ })).not.toBeInTheDocument();
+});
+
+test('the breadcrumb leads from the projects through the project and its incidents to the bug number', () => {
+  renderApp(path);
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(breadcrumb).getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/');
+  expect(within(breadcrumb).getAllByRole('link')[1]).toHaveAttribute('href', `/${incident.projectId}`);
+  expect(within(breadcrumb).getByRole('link', { name: 'Incidents' })).toHaveAttribute('href', `/${incident.projectId}/incidents`);
+  expect(within(breadcrumb).getByText(/^BUG-\d{3}$/)).toHaveAttribute('aria-current', 'page');
+});
+
+test('the breadcrumb of a missing incident ends at the incidents list', () => {
+  renderApp(`/${incident.projectId}/incidents/missing`);
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(breadcrumb).getAllByRole('link')).toHaveLength(3);
+  expect(within(breadcrumb).queryByText(/BUG-/)).not.toBeInTheDocument();
+});

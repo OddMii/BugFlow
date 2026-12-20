@@ -59,3 +59,38 @@ test.each([
 test('one invalid incident rejects the whole list', () => {
   expect(isIncidentList([valid, { ...valid, severity: 'Urgent' }])).toBe(false);
 });
+
+test.each(['open', 'investigating', 'resolved'])('accepts the status %s', (status) => {
+  expect(isValidWith({ status })).toBe(true);
+});
+
+const change = { id: 'history-001', previousStatus: 'open', newStatus: 'investigating', changedAt: '2026-12-15T10:00:00Z' };
+
+test('accepts resolution details and a status history', () => {
+  expect(
+    isValidWith({
+      status: 'resolved',
+      resolvedAt: '2026-12-16T10:00:00Z',
+      resolutionNote: 'Fixed the click handler.',
+      statusHistory: [change, { ...change, previousStatus: 'investigating', newStatus: 'resolved' }],
+    }),
+  ).toBe(true);
+  expect(isValidWith({ statusHistory: [] })).toBe(true);
+});
+
+test.each(['resolvedAt', 'resolutionNote'])('rejects %s that is not a string', (key) => {
+  expect(isValidWith({ [key]: 1 })).toBe(false);
+  expect(isValidWith({ [key]: null })).toBe(false);
+});
+
+test.each([
+  null,
+  'text',
+  [null],
+  [{ ...change, id: undefined }],
+  [{ ...change, previousStatus: 'closed' }],
+  [{ ...change, newStatus: undefined }],
+  [{ ...change, changedAt: 1 }],
+])('rejects the status history %j', (statusHistory) => {
+  expect(isValidWith({ statusHistory })).toBe(false);
+});

@@ -101,3 +101,93 @@ test('edits an incident and then deletes it', async ({ page }) => {
   await expect(page).toHaveURL(/\/project-001\/incidents$/);
   await expect(page.getByRole('link', { name: /Renamed bug/ })).toHaveCount(0);
 });
+
+test('resolves an incident with a note that survives a reload', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: 'Resolve incident' }).click();
+  await page.getByLabel('Resolution note (optional)').fill('Fixed the incorrect API endpoint.');
+  await page.getByRole('form', { name: 'Resolve incident' }).getByRole('button', { name: 'Resolve incident' }).click();
+  await page.reload();
+
+  const resolution = page.getByRole('region', { name: 'Resolution' });
+  await expect(resolution.getByText('Fixed the incorrect API endpoint.')).toBeVisible();
+  await expect(resolution.getByText(/^Resolved on /)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit incident' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Reopen incident' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Resolve incident' })).toBeVisible();
+  await expect(resolution).toHaveCount(0);
+});
+
+test('a status picked in the dropdown survives a reload', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: /^Status:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'investigating' }).click();
+  await page.reload();
+
+  await expect(page.getByRole('button', { name: 'Status: investigating' })).toBeVisible();
+});
+
+test('a very long description can be expanded, a short one has no toggle', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+  const description = page.getByRole('region', { name: 'Description' });
+  await expect(description.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Edit incident' }).click();
+  await page.getByLabel('Description *').fill('The checkout button stops responding. '.repeat(25));
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+
+  const text = description.locator('p');
+  const collapsed = (await text.boundingBox())?.height ?? 0;
+  await description.getByRole('button', { name: 'Show more' }).click();
+  expect((await text.boundingBox())?.height).toBeGreaterThan(collapsed);
+  await description.getByRole('button', { name: 'Show less' }).click();
+  expect((await text.boundingBox())?.height).toBe(collapsed);
+});
+
+test('activity history keeps resolve notes and shows older events on demand', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+  const history = page.getByRole('region', { name: 'Activity History' });
+
+  for (let round = 1; round <= 3; round += 1) {
+    await page.getByRole('button', { name: 'Resolve incident' }).click();
+    await page.getByLabel('Resolution note (optional)').fill(`Fix number ${round}`);
+    await page.getByRole('form', { name: 'Resolve incident' }).getByRole('button', { name: 'Resolve incident' }).click();
+    await page.getByRole('button', { name: 'Reopen incident' }).click();
+  }
+  await page.reload();
+
+  await expect(history.getByRole('listitem')).toHaveCount(3);
+  await history.getByRole('button', { name: 'Show more' }).click();
+  await expect(history.getByRole('listitem')).toHaveCount(7);
+  await expect(history.getByText('Fix number 1')).toBeVisible();
+});
+
+test('the actions and resolve card stay in the main column, and history notes show 2 lines', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+  const reproduction = page.getByRole('region', { name: 'Reproduction details' });
+  await page.getByRole('button', { name: 'Resolve incident' }).click();
+  const form = page.getByRole('form', { name: 'Resolve incident' });
+  // Read after the click: boxes are relative to the viewport, which the click may scroll.
+  const column = await reproduction.boundingBox();
+  expect((await form.boundingBox())?.width).toBe(column?.width);
+  const button = await page.getByRole('button', { name: 'Delete incident' }).boundingBox();
+  expect(button?.y).toBeGreaterThan((column?.y ?? 0) + (column?.height ?? 0));
+
+  await page.getByLabel('Resolution note (optional)').fill('The endpoint was wrong. '.repeat(15));
+  await form.getByRole('button', { name: 'Resolve incident' }).click();
+
+  const history = page.getByRole('region', { name: 'Activity History' });
+  await expect(history.getByText(/^The endpoint was wrong/)).toHaveCSS('-webkit-line-clamp', '2');
+  await expect(history.getByRole('button', { name: 'Show more' })).toBeVisible();
+});

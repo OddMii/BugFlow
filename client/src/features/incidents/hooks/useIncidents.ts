@@ -1,12 +1,15 @@
+import { useSetAtom } from 'jotai';
 import useStoredIncidents from './useStoredIncidents';
 import { createIncident, type IncidentDraft } from '../utils/createIncident';
 import { getProjectIncidents } from '../utils/getProjectIncidents';
 import { assignIncidentNumbers, getNextIncidentNumber } from '../utils/assignIncidentNumbers';
 import { updateIncident } from '../utils/updateIncident';
+import { updateIncidentStatusAtom } from '../store/incidentAtoms';
 import type { Incident } from '../types/incident.types';
 
 const useIncidents = (projectId: string) => {
   const { allIncidents, setIncidents, counters, setCounters } = useStoredIncidents();
+  const updateIncidentStatus = useSetAtom(updateIncidentStatusAtom);
   const allNumbered = assignIncidentNumbers(allIncidents);
 
   const change = (update: (current: Incident[]) => Incident[]) => {
@@ -31,7 +34,7 @@ const useIncidents = (projectId: string) => {
     change((current) => current.filter((item) => item.id !== id));
   };
 
-  return { incidents: getProjectIncidents(allNumbered, projectId), addIncident, editIncident, deleteIncident };
+  return { incidents: getProjectIncidents(allNumbered, projectId), addIncident, editIncident, updateIncidentStatus, deleteIncident };
 };
 
 export default useIncidents;

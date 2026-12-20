@@ -1,0 +1,101 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, test } from 'vitest';
+import IncidentsPanel from '../../../../../../src/features/incidents/component/IncidentsPanel/IncidentsPanel';
+
+const base = {
+  projectId: 'p', description: 'Broken.', category: 'Logic', source: 'manual',
+  createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+};
+
+beforeEach(() => {
+  window.localStorage.setItem('bugflow.incidents', JSON.stringify([
+    { ...base, id: 'a', number: 1, title: 'Checkout fails', severity: 'High', status: 'open', environmentId: 'prod' },
+    { ...base, id: 'b', number: 2, title: 'Slow search', category: 'Performance', severity: 'Low', status: 'resolved', environmentId: null },
+    { ...base, id: 'c', number: 3, title: 'Login loop', severity: 'High', status: 'investigating', environmentId: 'prod' },
+    { ...base, id: 'd', number: 1, projectId: 'other', title: 'Elsewhere', severity: 'High', status: 'open', environmentId: null },
+  ]));
+});
+
+const renderPanel = (projectId = 'p') =>
+  render(
+    <MemoryRouter>
+      <IncidentsPanel projectId={projectId} environments={[{ id: 'prod', name: 'Production' }]} />
+    </MemoryRouter>,
+  );
+
+const titles = () => screen.queryAllByRole('listitem').map((item) => item.textContent?.match(/Checkout fails|Slow search|Login loop/)?.[0]);
+const counts = () => screen.getAllByRole('definition').map((item) => item.textContent);
+const choose = (button: string, option: string) => {
+  userEvent.click(screen.getByRole('button', { name: new RegExp(`^${button}`) }));
+  userEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }));
+};
+const search = () => screen.getByRole('searchbox', { name: 'Search incidents' });
+
+test('counts the total and each status of this project, regardless of filters', () => {
+  renderPanel();
+  expect(screen.getAllByRole('term').map((item) => item.textContent)).toEqual(['Total', 'Open', 'Investigating', 'Resolved']);
+  expect(counts()).toEqual(['3', '1', '1', '1']);
+
+  userEvent.type(search(), 'login');
+
+  expect(counts()).toEqual(['3', '1', '1', '1']);
+});
+
+test('a project without incidents shows zeros', () => {
+  renderPanel('empty');
+
+  expect(counts()).toEqual(['0', '0', '0', '0']);
+  expect(screen.getByText('No incidents yet.')).toBeInTheDocument();
+});
+
+test('searches by name and filters by status, severity and environment', () => {
+  renderPanel();
+
+  userEvent.type(search(), 'LOG');
+  expect(titles()).toEqual(['Login loop']);
+  userEvent.clear(search());
+
+  choose('Status', 'Resolved');
+  expect(titles()).toEqual(['Slow search']);
+  choose('Status', 'All statuses');
+
+  choose('Severity', 'High');
+  choose('Environment', 'Production');
+  expect(titles()).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Environment: Production' })).toBeInTheDocument();
+  expect(screen.getByText('Showing 2 incidents')).toBeInTheDocument();
+});
+
+test('filters by category, and Clear filters resets it', () => {
+  renderPanel();
+
+  choose('Category', 'Performance');
+  expect(titles()).toEqual(['Slow search']);
+
+  choose('Category: Performance', 'Security');
+  userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+  expect(titles()).toHaveLength(3);
+  expect(screen.getByRole('button', { name: 'Category' })).toBeInTheDocument();
+});
+
+test('sorts the list', () => {
+  renderPanel();
+
+  choose('Sort by', 'Name: Z–A');
+
+  expect(titles()).toEqual(['Slow search', 'Login loop', 'Checkout fails']);
+});
+
+test('no match offers to clear the filters', () => {
+  renderPanel();
+  choose('Severity', 'Critical');
+  expect(screen.getByRole('status')).toHaveTextContent('No incidents found');
+
+  userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+  expect(titles()).toHaveLength(3);
+  expect(screen.getByRole('button', { name: 'Severity' })).toBeInTheDocument();
+});

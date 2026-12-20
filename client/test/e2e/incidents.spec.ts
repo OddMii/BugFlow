@@ -191,3 +191,19 @@ test('the actions and resolve card stay in the main column, and history notes sh
   await expect(history.getByText(/^The endpoint was wrong/)).toHaveCSS('-webkit-line-clamp', '2');
   await expect(history.getByRole('button', { name: 'Show more' })).toBeVisible();
 });
+
+test('searches and filters the incidents of a project', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const stats = page.getByRole('definition');
+  await expect(stats).toHaveText(['2', '2', '0', '0']);
+
+  await page.getByRole('searchbox', { name: 'Search incidents' }).fill('checkout');
+  await expect(page.getByText('Showing 1 incident')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Severity' }).click();
+  await page.getByRole('option', { name: 'Low' }).click();
+  await expect(page.getByText('No incidents found')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByText('Showing 2 incidents')).toBeVisible();
+});

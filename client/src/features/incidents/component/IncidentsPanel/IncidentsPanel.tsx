@@ -2,8 +2,12 @@ import { useState } from 'react';
 import { Header, Title, Subtitle, ReportButton } from './IncidentsPanel.styled';
 import BugReportForm from '../BugReportForm/BugReportForm';
 import IncidentList from '../IncidentList/IncidentList';
+import IncidentStats from '../IncidentStats/IncidentStats';
+import IncidentToolbar from '../IncidentToolbar/IncidentToolbar';
+import IncidentsEmpty from '../IncidentsEmpty/IncidentsEmpty';
 import SuccessDialog from '../../../../components/SuccessDialog/SuccessDialog';
 import useIncidents from '../../hooks/useIncidents';
+import useIncidentFilters from '../../hooks/useIncidentFilters';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
@@ -13,6 +17,7 @@ interface Props {
 
 const IncidentsPanel = ({ projectId, environments }: Props) => {
   const { incidents, addIncident } = useIncidents(projectId);
+  const { filters, changeFilters, clearFilters, sort, setSort, visibleIncidents } = useIncidentFilters(incidents, environments);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [createdTitle, setCreatedTitle] = useState<string | null>(null);
 
@@ -25,7 +30,13 @@ const IncidentsPanel = ({ projectId, environments }: Props) => {
         </div>
         <ReportButton type="button" onClick={() => setIsFormOpen(true)}>Report Bug +</ReportButton>
       </Header>
-      <IncidentList incidents={incidents} />
+      <IncidentStats incidents={incidents} />
+      <IncidentToolbar filters={filters} onFiltersChange={changeFilters} sort={sort} onSortChange={setSort} environments={environments} />
+      {incidents.length > 0 && visibleIncidents.length === 0 ? (
+        <IncidentsEmpty onClear={clearFilters} />
+      ) : (
+        <IncidentList incidents={visibleIncidents} />
+      )}
       {isFormOpen && (
         <BugReportForm
           environments={environments}

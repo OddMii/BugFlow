@@ -1,9 +1,9 @@
 import styled from 'styled-components';
-import { theme } from '../../../../styles/theme';
+import { theme } from '../../styles/theme';
 
-export const Wrapper = styled.div`
+export const Wrapper = styled.div<{ $width: string }>`
   position: relative;
-  width: 220px;
+  width: ${({ $width }: { $width: string }) => $width};
 `;
 
 export const Trigger = styled.button`

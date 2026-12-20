@@ -132,3 +132,11 @@ test('an incident of a deleted environment shows Unknown and is saved without on
 
   expect(stored()).toEqual([expect.objectContaining({ id: incident.id, environmentId: null })]);
 });
+
+test.each(['open', 'investigating', 'resolved'])('shows the current status %s once', (status) => {
+  window.localStorage.setItem('bugflow.incidents', JSON.stringify([{ ...incident, status }]));
+  renderApp(path);
+
+  expect(screen.getByText(new RegExp(`^${status}$`, 'i'))).toHaveTextContent(status);
+  if (status !== 'open') expect(screen.queryByText(/^open$/i)).not.toBeInTheDocument();
+});

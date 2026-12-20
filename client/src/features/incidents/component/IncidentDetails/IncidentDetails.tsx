@@ -1,4 +1,5 @@
 import { Code, Title, Badges, Badge, Card, Description, Facts, Section, Label, Text, Actions, ActionButton } from './IncidentDetails.styled';
+import StatusBadge from '../StatusBadge/StatusBadge';
 import { theme } from '../../../../styles/theme';
 import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import { isValidUrl } from '../../../../utils/isValidUrl';
@@ -24,7 +25,7 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
       <Title id="incident-title">{incident.title}</Title>
       <Badges>
         <Badge $color={theme.severity[severity].text} $background={theme.severity[severity].background}>{`${severity} severity`}</Badge>
-        <Badge $color={theme.confirm}>Open</Badge>
+        <StatusBadge status={incident.status} />
         <Badge $color={theme.TextSecondary}>Manual</Badge>
       </Badges>
       <Card aria-labelledby="incident-description">

@@ -19,14 +19,18 @@ export const Badges = styled.div`
   flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 16px;
+
+  > span {
+    padding: 3px 4px;
+    font-size: 12px;
+  }
 `;
 
 export const Badge = styled.span<{ $color: string; $background?: string }>`
-  padding: 3px 4px;
+  border: 1px solid ${({ $color }) => `${$color}66`};
   border-radius: 6px;
   background: ${({ $color, $background }) => $background ?? `${$color}1F`};
   color: ${({ $color }) => $color};
-  font-size: 12px;
 `;
 
 export const Card = styled.section`

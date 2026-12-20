@@ -1,3 +1,4 @@
 import app from "./app";
+import { env } from "./env";
 
-app.listen(5000, () => console.log("Server on http://localhost:5000"));
+app.listen(env.PORT, () => console.log(`Server on http://localhost:${env.PORT}`));

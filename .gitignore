@@ -24,6 +24,7 @@ yarn-error.log*
 # server secrets (client/.env is tracked on purpose: it only holds the app version)
 /server/.env
 /server/.env.*
+!/server/.env.example
 
 # end-to-end test output
 test-results/

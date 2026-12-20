@@ -47,6 +47,8 @@ For a compiled run, use `npm run build` and then `npm start`. Run the server tes
 
 The server runs on http://localhost:5000. `GET /api/health` returns `{ "ok": true }`.
 
+To change the settings, copy `server/.env.example` to `server/.env` and edit it. Restart the server after a change.
+
 ## Commands
 
 Run the client commands inside `client/`.

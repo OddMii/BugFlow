@@ -2,20 +2,6 @@ import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
 import type { BugSeverity } from '../../types/bugReport.types';
 
-export const SEVERITY_COLORS: Record<BugSeverity, string> = {
-  Low: '#64748B',
-  Medium: '#B45309',
-  High: '#DC2626',
-  Critical: '#991B1B',
-};
-
-export const SEVERITY_BACKGROUNDS: Record<BugSeverity, string> = {
-  Low: '#F1F5F9',
-  Medium: '#FEF3C7',
-  High: '#FEE2E2',
-  Critical: '#FECACA',
-};
-
 export const List = styled.ul`
   margin: 20px 0 0;
   padding: 0;
@@ -87,7 +73,7 @@ export const Aside = styled.span`
 `;
 
 export const Severity = styled.span<{ $severity: BugSeverity }>`
-  color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
+  color: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].text};
   font-size: 13px;
   font-weight: 600;
 `;

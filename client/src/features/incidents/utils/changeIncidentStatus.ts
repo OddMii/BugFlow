@@ -11,13 +11,14 @@ export const changeIncidentStatus = (
 
   const history = incident.statusHistory ?? [];
   const changedAt = now.toISOString();
+  const note = newStatus === 'resolved' ? resolutionNote?.trim() || undefined : undefined;
 
   return {
     ...incident,
     status: newStatus,
     updatedAt: changedAt,
     resolvedAt: newStatus === 'resolved' ? changedAt : undefined,
-    resolutionNote: newStatus === 'resolved' ? resolutionNote?.trim() || undefined : undefined,
+    resolutionNote: note,
     statusHistory: [
       ...history,
       {
@@ -25,6 +26,7 @@ export const changeIncidentStatus = (
         previousStatus: incident.status,
         newStatus,
         changedAt,
+        ...(note && { note }),
       },
     ],
   };

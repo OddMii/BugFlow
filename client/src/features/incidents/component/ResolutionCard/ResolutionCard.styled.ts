@@ -28,13 +28,6 @@ export const Note = styled.div`
     font-size: 13px;
     font-weight: normal;
   }
-
-  p {
-    margin: 0;
-    color: ${theme.TextPrimary};
-    font-size: 14px;
-    white-space: pre-wrap;
-  }
 `;
 
 export const ResolvedOn = styled.p`

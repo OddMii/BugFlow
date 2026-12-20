@@ -10,7 +10,8 @@ const isStatusChange = (value: unknown) => {
     typeof change.id === 'string' &&
     isOneOf(STATUS_OPTIONS, change.previousStatus) &&
     isOneOf(STATUS_OPTIONS, change.newStatus) &&
-    typeof change.changedAt === 'string'
+    typeof change.changedAt === 'string' &&
+    (change.note === undefined || typeof change.note === 'string')
   );
 };
 

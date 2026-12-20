@@ -194,13 +194,13 @@ test.each(['Cancel', 'Close'])('%s on the resolve card changes nothing and drops
   expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveValue('');
 });
 
-test('the resolution note is limited to 1000 characters', () => {
+test('the resolution note is limited to 500 characters', () => {
   storeIncident({ status: 'open' });
   renderApp(path);
   click('Resolve incident');
 
-  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveAttribute('maxlength', '1000');
-  expect(screen.getByText('0/1000')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveAttribute('maxlength', '500');
+  expect(screen.getByText('0/500')).toBeInTheDocument();
 });
 
 const resolved = { status: 'resolved', resolutionNote: 'Patched.', resolvedAt: '2026-12-20T10:30:00.000Z' };

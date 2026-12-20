@@ -10,6 +10,7 @@ export interface IncidentStatusChange {
   previousStatus: IncidentStatus;
   newStatus: IncidentStatus;
   changedAt: string;
+  note?: string;
 }
 
 export interface Incident {

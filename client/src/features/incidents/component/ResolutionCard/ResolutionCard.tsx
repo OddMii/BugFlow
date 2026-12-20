@@ -1,4 +1,6 @@
 import { Card, Note, ResolvedOn } from './ResolutionCard.styled';
+import ExpandableText from '../ExpandableText/ExpandableText';
+import { theme } from '../../../../styles/theme';
 import { formatResolvedDate } from '../../utils/formatResolvedDate';
 
 interface Props {
@@ -15,7 +17,7 @@ const ResolutionCard = ({ resolutionNote, resolvedAt }: Props) => {
       {resolutionNote && (
         <Note>
           <h4>Resolution note</h4>
-          <p>{resolutionNote}</p>
+          <ExpandableText text={resolutionNote} color={theme.TextPrimary} />
         </Note>
       )}
       {resolvedDate && <ResolvedOn>{`Resolved on ${resolvedDate}`}</ResolvedOn>}

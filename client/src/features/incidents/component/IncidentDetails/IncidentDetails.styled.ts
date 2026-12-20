@@ -49,31 +49,14 @@ export const Card = styled.section`
   }
 `;
 
-export const Description = styled.p`
-  margin: 0;
-  padding-bottom: 20px;
-  border-bottom: 1px solid ${theme.border};
-  color: ${theme.TextSecondary};
-  font-size: 14px;
-  white-space: pre-wrap;
-`;
-
-export const Facts = styled.dl`
+export const Columns = styled.div`
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 16px 0 0;
-  font-size: 13px;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 12px;
 
-  dt {
-    margin-bottom: 4px;
-    color: ${theme.TextSecondary};
-  }
-
-  dd {
-    margin: 0;
-    color: ${theme.TextPrimary};
-    font-weight: 600;
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
@@ -96,17 +79,16 @@ export const Label = styled.h4`
   }
 `;
 
-export const Text = styled.p<{ $color?: string }>`
+export const Text = styled.p`
   margin: 0;
-  color: ${({ $color }) => $color ?? theme.TextSecondary};
+  color: ${theme.TextSecondary};
   font-size: 14px;
-  white-space: pre-wrap;
 `;
 
 export const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 12px;
   margin-top: 16px;
 `;

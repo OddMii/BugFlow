@@ -5,8 +5,7 @@ import {
   Badges, 
   Badge, 
   Card, 
-  Description, 
-  Facts, 
+  Columns, 
   Section, 
   Label, 
   Text, 
@@ -16,11 +15,13 @@ import {
 } from './IncidentDetails.styled';
 import StatusBadge from '../StatusBadge/StatusBadge';
 import StatusDropdown from '../StatusDropdown/StatusDropdown';
+import ActivityHistory from '../ActivityHistory/ActivityHistory';
+import ExpandableText from '../ExpandableText/ExpandableText';
+import GeneralInformation from '../GeneralInformation/GeneralInformation';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
 import { theme } from '../../../../styles/theme';
-import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import { isValidUrl } from '../../../../utils/isValidUrl';
 import type { NumberedIncident } from '../../utils/getProjectIncidents';
 import type { IncidentStatus } from '../../types/incident.types';
@@ -59,86 +60,76 @@ const IncidentDetails = ({ incident, projectName, environments, onEdit, onDelete
         <Badge $color={theme.TextSecondary}>Manual</Badge>
         {isResolved && <ReopenButton type="button" onClick={onReopen}>Reopen incident</ReopenButton>}
       </Badges>
-      <Card aria-labelledby="incident-description">
-        <h3 id="incident-description">Description</h3>
-        <Description>{incident.description}</Description>
-        <Facts>
-          <div>
-            <dt>Category</dt>
-            <dd>{incident.category}</dd>
-          </div>
-          <div>
-            <dt>Environment</dt>
-            <dd>{environment?.name ?? 'Unknown / Not specified'}</dd>
-          </div>
-          <div>
-            <dt>Source</dt>
-            <dd>Manual report</dd>
-          </div>
-          <div>
-            <dt>Reported</dt>
-            <dd>{formatRelativeTime(incident.createdAt)}</dd>
-          </div>
-        </Facts>
-      </Card>
-      {(stepsToReproduce || hasResult) && (
-        <Card aria-labelledby="incident-reproduction">
-          <h3 id="incident-reproduction">Reproduction details</h3>
-          {stepsToReproduce && (
-            <Section>
-              <Label>Steps to reproduce</Label>
-              <Text>{stepsToReproduce}</Text>
-            </Section>
+      <Columns>
+        <div>
+          <Card aria-labelledby="incident-description">
+            <h3 id="incident-description">Description</h3>
+            <ExpandableText text={incident.description} />
+          </Card>
+          {(stepsToReproduce || hasResult) && (
+            <Card aria-labelledby="incident-reproduction">
+              <h3 id="incident-reproduction">Reproduction details</h3>
+              {stepsToReproduce && (
+                <Section>
+                  <Label>Steps to reproduce</Label>
+                  <ExpandableText text={stepsToReproduce} />
+                </Section>
+              )}
+              {hasResult && (
+                <Section>
+                  {expectedBehavior && (
+                    <>
+                      <Label>Expected behavior</Label>
+                      <ExpandableText text={expectedBehavior} color={theme.success} />
+                    </>
+                  )}
+                  {actualBehavior && (
+                    <>
+                      <Label>Actual behavior</Label>
+                      <ExpandableText text={actualBehavior} color={theme.danger} />
+                    </>
+                  )}
+                  {affectedUrl && (
+                    <>
+                      <Label>Affected URL</Label>
+                      <Text>
+                        {isValidUrl(affectedUrl) ? (
+                          <a href={affectedUrl} target="_blank" rel="noreferrer">{affectedUrl}</a>
+                        ) : (
+                          affectedUrl
+                        )}
+                      </Text>
+                    </>
+                  )}
+                </Section>
+              )}
+            </Card>
           )}
-          {hasResult && (
-            <Section>
-              {expectedBehavior && (
-                <>
-                  <Label>Expected behavior</Label>
-                  <Text $color={theme.success}>{expectedBehavior}</Text>
-                </>
-              )}
-              {actualBehavior && (
-                <>
-                  <Label>Actual behavior</Label>
-                  <Text $color={theme.danger}>{actualBehavior}</Text>
-                </>
-              )}
-              {affectedUrl && (
-                <>
-                  <Label>Affected URL</Label>
-                  <Text>
-                    {isValidUrl(affectedUrl) ? (
-                      <a href={affectedUrl} target="_blank" rel="noreferrer">{affectedUrl}</a>
-                    ) : (
-                      affectedUrl
-                    )}
-                  </Text>
-                </>
-              )}
-            </Section>
+          {isResolved && (
+            <ResolutionCard resolutionNote={incident.resolutionNote} resolvedAt={incident.resolvedAt} />
           )}
-        </Card>
-      )}
-      {isResolved && (
-        <ResolutionCard resolutionNote={incident.resolutionNote} resolvedAt={incident.resolvedAt} />
-      )}
-      <Actions>
-        {canResolve && (
-          <ActionButton type="button" data-success="true" onClick={() => setIsResolving(true)}>Resolve incident</ActionButton>
-        )}
-        {!isResolved && <ActionButton type="button" onClick={onEdit}>Edit incident</ActionButton>}
-        <ActionButton type="button" data-danger="true" onClick={onDelete}>Delete incident</ActionButton>
-      </Actions>
-      {canResolve && isResolving && (
-        <ResolveIncidentForm
-          onCancel={() => setIsResolving(false)}
-          onConfirm={(resolutionNote) => {
-            setIsResolving(false);
-            onResolve(resolutionNote);
-          }}
-        />
-      )}
+          <Actions>
+            <ActionButton type="button" data-danger="true" onClick={onDelete}>Delete incident</ActionButton>
+            {!isResolved && <ActionButton type="button" onClick={onEdit}>Edit incident</ActionButton>}
+            {canResolve && (
+              <ActionButton type="button" data-success="true" onClick={() => setIsResolving(true)}>Resolve incident</ActionButton>
+            )}
+          </Actions>
+          {canResolve && isResolving && (
+            <ResolveIncidentForm
+              onCancel={() => setIsResolving(false)}
+              onConfirm={(resolutionNote) => {
+                setIsResolving(false);
+                onResolve(resolutionNote);
+              }}
+            />
+          )}
+        </div>
+        <div>
+          <GeneralInformation category={incident.category} environmentName={environment?.name} createdAt={incident.createdAt} />
+          <ActivityHistory incident={incident} />
+        </div>
+      </Columns>
     </article>
   );
 };

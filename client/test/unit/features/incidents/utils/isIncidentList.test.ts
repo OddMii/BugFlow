@@ -64,7 +64,7 @@ test.each(['open', 'investigating', 'resolved'])('accepts the status %s', (statu
   expect(isValidWith({ status })).toBe(true);
 });
 
-const change = { previousStatus: 'open', newStatus: 'investigating', changedAt: '2026-12-15T10:00:00Z' };
+const change = { id: 'history-001', previousStatus: 'open', newStatus: 'investigating', changedAt: '2026-12-15T10:00:00Z' };
 
 test('accepts resolution details and a status history', () => {
   expect(
@@ -87,6 +87,7 @@ test.each([
   null,
   'text',
   [null],
+  [{ ...change, id: undefined }],
   [{ ...change, previousStatus: 'closed' }],
   [{ ...change, newStatus: undefined }],
   [{ ...change, changedAt: 1 }],

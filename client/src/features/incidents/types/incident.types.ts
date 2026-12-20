@@ -6,6 +6,7 @@ export type IncidentStatus = (typeof STATUS_OPTIONS)[number];
 export type IncidentSource = 'manual';
 
 export interface IncidentStatusChange {
+  id: string;
   previousStatus: IncidentStatus;
   newStatus: IncidentStatus;
   changedAt: string;

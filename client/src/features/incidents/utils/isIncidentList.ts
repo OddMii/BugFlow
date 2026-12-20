@@ -7,6 +7,7 @@ const isStatusChange = (value: unknown) => {
   if (typeof value !== 'object' || value === null) return false;
   const change = value as Record<string, unknown>;
   return (
+    typeof change.id === 'string' &&
     isOneOf(STATUS_OPTIONS, change.previousStatus) &&
     isOneOf(STATUS_OPTIONS, change.newStatus) &&
     typeof change.changedAt === 'string'

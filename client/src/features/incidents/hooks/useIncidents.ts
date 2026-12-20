@@ -3,7 +3,8 @@ import { createIncident, type IncidentDraft } from '../utils/createIncident';
 import { getProjectIncidents } from '../utils/getProjectIncidents';
 import { assignIncidentNumbers, getNextIncidentNumber } from '../utils/assignIncidentNumbers';
 import { updateIncident } from '../utils/updateIncident';
-import type { Incident } from '../types/incident.types';
+import { changeIncidentStatus } from '../utils/changeIncidentStatus';
+import type { Incident, IncidentStatus } from '../types/incident.types';
 
 const useIncidents = (projectId: string) => {
   const { allIncidents, setIncidents, counters, setCounters } = useStoredIncidents();
@@ -21,6 +22,10 @@ const useIncidents = (projectId: string) => {
     change((current) => current.map((item) => (item.id === id ? updateIncident(item, draft) : item)));
   };
 
+  const changeStatus = (id: Incident['id'], status: IncidentStatus) => {
+    change((current) => current.map((item) => (item.id === id ? changeIncidentStatus(item, status) : item)));
+  };
+
   const deleteIncident = (id: Incident['id']) => {
     const deleted = allNumbered.find((item) => item.id === id);
     if (!deleted) return;
@@ -31,7 +36,7 @@ const useIncidents = (projectId: string) => {
     change((current) => current.filter((item) => item.id !== id));
   };
 
-  return { incidents: getProjectIncidents(allNumbered, projectId), addIncident, editIncident, deleteIncident };
+  return { incidents: getProjectIncidents(allNumbered, projectId), addIncident, editIncident, changeStatus, deleteIncident };
 };
 
 export default useIncidents;

@@ -43,7 +43,7 @@ npm install
 npm run dev:server
 ```
 
-For a compiled run, use `npm run build` and then `npm start`.
+For a compiled run, use `npm run build` and then `npm start`. Run the server tests with `npm test`.
 
 The server runs on http://localhost:5000. `GET /api/health` returns `{ "ok": true }`.
 

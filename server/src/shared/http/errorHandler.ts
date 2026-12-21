@@ -1,48 +1,28 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
-import AppError from "./AppError";
+import { NotFoundError } from "./httpErrors";
+import { normalizeError } from "./normalizeError";
 
-// Errors that mean the database cannot be reached right now, not that the request was wrong.
-const DATABASE_ERROR_NAMES = new Set([
-  "MongoNetworkError",
-  "MongoNetworkTimeoutError",
-  "MongoNotConnectedError",
-  "MongoServerSelectionError",
-  "MongoTopologyClosedError",
-  "MongooseServerSelectionError",
-]);
-
-const isDatabaseUnavailable = (error: unknown) =>
-  error instanceof Error &&
-  (DATABASE_ERROR_NAMES.has(error.name) || error.message.includes("buffering timed out"));
-
-// express.json() reports a malformed body with this type.
-const isInvalidJson = (error: unknown) =>
-  typeof error === "object" && error !== null && "type" in error && error.type === "entity.parse.failed";
-
-export const notFoundHandler: RequestHandler = (req, res) => {
-  res.status(404).json({ error: "Not found" });
+export const notFoundHandler: RequestHandler = (req, res, next) => {
+  next(new NotFoundError("Route"));
 };
 
-// Express 5 passes errors thrown (or rejected) in async handlers here as well.
+// The one place that answers errors. Express 5 passes errors thrown (or rejected) in async handlers here too.
+// Every answer is { error: { code, message, details? } }, and never holds a stack trace.
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next) => {
   if (res.headersSent) {
     next(error);
     return;
   }
-  if (error instanceof AppError) {
-    res.status(error.status).json({ error: error.message });
-    return;
+
+  const { status, code, message, details } = normalizeError(error);
+
+  // Client mistakes are not worth a log line. Server problems are, with what the client must not see.
+  // Only the path is logged: the query string may hold tokens.
+  if (code === "DATABASE_UNAVAILABLE") {
+    console.error(`${code} on ${req.method} ${req.path}:`, error instanceof Error ? error.message : error);
+  } else if (status >= 500) {
+    console.error(`${code} on ${req.method} ${req.path}:`, error);
   }
-  if (isInvalidJson(error)) {
-    res.status(400).json({ error: "Invalid JSON body" });
-    return;
-  }
-  if (isDatabaseUnavailable(error)) {
-    console.error("Database unavailable:", error instanceof Error ? error.message : error);
-    res.status(503).json({ error: "Database unavailable" });
-    return;
-  }
-  // The details go to the log only, so internals are not shown to the client.
-  console.error("Unhandled error:", error);
-  res.status(500).json({ error: "Internal server error" });
+
+  res.status(status).json({ error: { code, message, ...(details && { details }) } });
 };

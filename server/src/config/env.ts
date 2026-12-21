@@ -12,10 +12,21 @@ const envSchema = z.object({
     emptyAsUnset,
     z.string().regex(/^mongodb(\+srv)?:\/\//, "must start with mongodb:// or mongodb+srv://").optional(),
   ),
+  // One origin or a comma-separated list: the only browser origins CORS allows.
   CLIENT_URL: z.preprocess(
     emptyAsUnset,
-    // Reduced to the origin, because CORS fails on a trailing slash or a path.
-    z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).default("http://localhost:3000"),
+    z
+      .string()
+      .transform((value) => value.split(",").map((item) => item.trim()).filter(Boolean))
+      .pipe(
+        z
+          .array(
+            // Reduced to the origin, because CORS fails on a trailing slash or a path.
+            z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin),
+          )
+          .min(1),
+      )
+      .default(["http://localhost:3000"]),
   ),
   NODE_ENV: z.preprocess(emptyAsUnset, z.enum(["development", "production", "test"]).default("development")),
 });

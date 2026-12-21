@@ -1,0 +1,25 @@
+import AppError from "./AppError";
+import type { ErrorDetail } from "./AppError";
+
+// What a module throws. Anything else a module throws is treated as an internal error.
+
+export class NotFoundError extends AppError {
+  constructor(resource = "Resource") {
+    super(404, "NOT_FOUND", `${resource} not found`);
+    this.name = "NotFoundError";
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message = "Resource already exists", details?: ErrorDetail[]) {
+    super(409, "CONFLICT", message, details);
+    this.name = "ConflictError";
+  }
+}
+
+export class ValidationError extends AppError {
+  constructor(details: ErrorDetail[]) {
+    super(400, "VALIDATION_ERROR", "Invalid request data", details);
+    this.name = "ValidationError";
+  }
+}

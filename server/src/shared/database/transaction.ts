@@ -1,12 +1,16 @@
 import mongoose from "mongoose";
 import type { ClientSession } from "mongoose";
 
-// Only replica sets and sharded clusters have transactions; others refuse the first operation, so nothing was written.
-const isTransactionUnsupported = (error: unknown) =>
+const isTransactionNumbersError = (error: unknown): boolean =>
   error instanceof Error &&
   "code" in error &&
   error.code === 20 &&
   error.message.includes("Transaction numbers are only allowed");
+
+// Only replica sets and sharded clusters have transactions; others refuse the first operation, so nothing was written.
+const isTransactionUnsupported = (error: unknown) =>
+  isTransactionNumbersError(error) ||
+  (error instanceof Error && "originalError" in error && isTransactionNumbersError(error.originalError));
 
 // All or nothing; pass the session to every call in the work (undefined when the server has no transactions).
 export const runInTransaction = async <T>(work: (session?: ClientSession) => Promise<T>): Promise<T> => {

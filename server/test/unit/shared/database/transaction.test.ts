@@ -47,6 +47,21 @@ test("runs the work without a session when the server has no transactions", asyn
   expect(endSession).toHaveBeenCalledOnce();
 });
 
+// What the driver really throws on a standalone server: the code 20 error is wrapped, and only originalError keeps its message.
+test("runs the work without a session when the driver wraps the error as unsupported retryable writes", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const wrapped = Object.assign(
+    new Error("This MongoDB deployment does not support retryable writes. Please add retryWrites=false to your connection string."),
+    { code: 20, originalError: unsupportedError() },
+  );
+  withTransaction.mockRejectedValue(wrapped);
+  const work = vi.fn().mockResolvedValue("done");
+
+  await expect(runInTransaction(work)).resolves.toBe("done");
+
+  expect(work).toHaveBeenCalledWith(undefined);
+});
+
 test("does not hide other database errors behind the fallback", async () => {
   const work = vi.fn();
   withTransaction.mockRejectedValue(Object.assign(new Error("not allowed"), { code: 13 }));

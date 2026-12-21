@@ -1,0 +1,3741 @@
+{
+  "info": {
+    "name": "BugFlow API",
+    "description": "Requests and tests for the BugFlow server: projects, environments, incidents and status changes.\n\nRun the whole collection in order (Collection Runner or newman): later requests use ids saved by earlier ones.\nStart the server first (`npm run dev:server` in `server/`). It writes to the database in MONGODB_URI, and folder 5 deletes everything the run created.\n\nVariables: `baseUrl` (default http://localhost:5000) and `missingId`, a valid id that no document has. The other variables are filled in by the tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Setup",
+      "description": "Checks that the server is up and creates unique names for this run.",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Project names are unique, so every run uses its own suffix.",
+                  "pm.collectionVariables.set(\"runId\", Date.now().toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Projects",
+      "description": "CRUD of /api/projects.",
+      "item": [
+        {
+          "name": "Valid requests",
+          "description": "",
+          "item": [
+            {
+              "name": "Create project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "const project = pm.response.json();",
+                      "pm.test(\"Returns an id\", () => pm.expect(project.id).to.match(/^[0-9a-f]{24}$/));",
+                      "pm.test(\"Keeps the fields\", () => {",
+                      "  pm.expect(project.name).to.eql(\"Postman Project \" + pm.collectionVariables.get(\"runId\"));",
+                      "  pm.expect(project.icon).to.eql(\"globe\");",
+                      "  pm.expect(project.environments.map((e) => e.name)).to.eql([\"Development\", \"Staging\"]);",
+                      "});",
+                      "pm.test(\"Each environment has its own id\", () => project.environments.forEach((e) => pm.expect(e.id).to.match(/^[0-9a-f]{24}$/)));",
+                      "pm.test(\"Counter starts at 0\", () => pm.expect(project.incidentCounter).to.eql(0));",
+                      "pm.collectionVariables.set(\"projectId\", project.id);",
+                      "pm.collectionVariables.set(\"projectName\", project.name);",
+                      "pm.collectionVariables.set(\"devEnvironmentId\", project.environments[0].id);",
+                      "pm.collectionVariables.set(\"stagingEnvironmentId\", project.environments[1].id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman Project {{runId}}\",\n  \"description\": \"Project created by the Postman collection\",\n  \"technologies\": [\n    \"React\",\n    \"Node.js\"\n  ],\n  \"websiteUrl\": \"https://example.com\",\n  \"icon\": \"globe\",\n  \"environments\": [\n    {\n      \"name\": \"Development\"\n    },\n    {\n      \"name\": \"Staging\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create second project (minimal)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "const project = pm.response.json();",
+                      "pm.test(\"Optional fields get defaults\", () => {",
+                      "  pm.expect(project.technologies).to.eql([]);",
+                      "  pm.expect(project.environments).to.eql([]);",
+                      "});",
+                      "pm.collectionVariables.set(\"otherProjectId\", project.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman Other {{runId}}\",\n  \"description\": \"Only the required fields\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List projects with search",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const names = pm.response.json().map((p) => p.name);",
+                      "const runId = pm.collectionVariables.get(\"runId\");",
+                      "pm.test(\"Finds both projects of this run, sorted by name\", () =>",
+                      "  pm.expect(names).to.eql([\"Postman Other \" + runId, \"Postman Project \" + runId]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects?search={{runId}}&sort=name-asc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": "{{runId}}"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "name-asc"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get project by id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Returns the right project\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"projectId\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const project = pm.response.json();",
+                      "pm.test(\"Changes the sent fields\", () => {",
+                      "  pm.expect(project.description).to.eql(\"Updated by Postman\");",
+                      "  pm.expect(project.technologies).to.have.lengthOf(3);",
+                      "});",
+                      "pm.test(\"Keeps the other fields\", () => pm.expect(project.name).to.eql(pm.collectionVariables.get(\"projectName\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Updated by Postman\",\n  \"technologies\": [\n    \"React\",\n    \"Node.js\",\n    \"MongoDB\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update project - server fields are ignored",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const project = pm.response.json();",
+                      "pm.test(\"Icon changes\", () => pm.expect(project.icon).to.eql(\"server\"));",
+                      "pm.test(\"incidentCounter is not changed by the client\", () => pm.expect(project.incidentCounter).to.eql(0));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"icon\": \"server\",\n  \"incidentCounter\": 999\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid data",
+          "description": "",
+          "item": [
+            {
+              "name": "Create - missing required fields",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.name\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.name\"));",
+                      "pm.test(\"Detail names body.description\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.description\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - values out of range",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.name\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.name\"));",
+                      "pm.test(\"Detail names body.websiteUrl\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.websiteUrl\"));",
+                      "pm.test(\"Detail names body.icon\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.icon\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"A\",\n  \"description\": \"Valid description\",\n  \"websiteUrl\": \"ftp://example.com\",\n  \"icon\": \"rocket\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - more than 5 environments",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.environments\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.environments\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Too Many Envs {{runId}}\",\n  \"description\": \"Six environments\",\n  \"environments\": [\n    {\n      \"name\": \"Env 1\"\n    },\n    {\n      \"name\": \"Env 2\"\n    },\n    {\n      \"name\": \"Env 3\"\n    },\n    {\n      \"name\": \"Env 4\"\n    },\n    {\n      \"name\": \"Env 5\"\n    },\n    {\n      \"name\": \"Env 6\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - duplicate name (other case)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));",
+                      "pm.test(\"Detail names name\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"POSTMAN PROJECT {{runId}}\",\n  \"description\": \"Same name in capitals\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - malformed JSON",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is BAD_REQUEST\", () => pm.expect(error.code).to.eql(\"BAD_REQUEST\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"name\": \"broken\", ",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Update - empty body",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List - unknown sort",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names query.sort\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"query.sort\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects?sort=random",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "random"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDs that do not exist",
+          "description": "",
+          "item": [
+            {
+              "name": "Get - malformed id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names params.id\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"params.id\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/not-an-id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "not-an-id"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Nobody is here\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Delete - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Unknown route",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/nothing-here",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "nothing-here"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Environments",
+      "description": "Environments of a project at /api/projects/:id/environments (max 5, unique names without case).",
+      "item": [
+        {
+          "name": "Valid requests",
+          "description": "",
+          "item": [
+            {
+              "name": "List environments",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  pm.test(\"Lists the two environments\", () => pm.expect(pm.response.json().map((e) => e.name)).to.eql([\"Development\", \"Staging\"]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Add environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "  const env = pm.response.json();",
+                      "  pm.test(\"Name is trimmed\", () => pm.expect(env.name).to.eql(\"QA\"));",
+                      "  pm.collectionVariables.set(\"qaEnvironmentId\", env.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"  QA  \"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Rename environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const env = pm.response.json();",
+                      "  pm.test(\"Name changes\", () => pm.expect(env.name).to.eql(\"Testing\"));",
+                      "  pm.test(\"Id stays the same\", () => pm.expect(env.id).to.eql(pm.collectionVariables.get(\"qaEnvironmentId\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Testing\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{qaEnvironmentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{qaEnvironmentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Rename environment - same name, other case",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  pm.test(\"Its own name is not a conflict\", () => pm.expect(pm.response.json().name).to.eql(\"TESTING\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"TESTING\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{qaEnvironmentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{qaEnvironmentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Add 4th environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Env 4\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Add 5th environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "  pm.collectionVariables.set(\"env5Id\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Env 5\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid data",
+          "description": "",
+          "item": [
+            {
+              "name": "Add - 6th environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Env 6\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Add - empty name",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.name\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"   \"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Add - name too long",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.name\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Rename - name used by another environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));",
+                      "pm.test(\"Detail names name\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"development\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{qaEnvironmentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{qaEnvironmentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Rename - reserved name",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Unknown\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{qaEnvironmentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{qaEnvironmentId}}"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDs that do not exist",
+          "description": "",
+          "item": [
+            {
+              "name": "List - unknown project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Add - unknown project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"QA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}",
+                    "environments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Rename - unknown environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));",
+                      "",
+                      "pm.test(\"Says the environment is missing\", () => pm.expect(error.message).to.eql(\"Environment not found\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nothing\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Rename - malformed environment id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names params.environmentId\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"params.environmentId\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nothing\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/abc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "abc"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Delete - unknown environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete",
+          "description": "",
+          "item": [
+            {
+              "name": "Delete environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                      "pm.test(\"Body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{env5Id}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{env5Id}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Delete environment - again",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{env5Id}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments",
+                    "{{env5Id}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List environments after delete",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const ids = pm.response.json().map((e) => e.id);",
+                      "  pm.test(\"Four are left\", () => pm.expect(ids).to.have.lengthOf(4));",
+                      "  pm.test(\"The deleted one is gone\", () => pm.expect(ids).to.not.include(pm.collectionVariables.get(\"env5Id\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "environments"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Incidents",
+      "description": "CRUD of /api/incidents. The server sets number, status (open) and source (manual).",
+      "item": [
+        {
+          "name": "Valid requests",
+          "description": "",
+          "item": [
+            {
+              "name": "Create incident",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "  const incident = pm.response.json();",
+                      "  pm.test(\"Server sets number, status and source\", () => {",
+                      "    pm.expect(incident.number).to.eql(1);",
+                      "    pm.expect(incident.status).to.eql(\"open\");",
+                      "    pm.expect(incident.source).to.eql(\"manual\");",
+                      "  });",
+                      "  pm.test(\"History starts empty\", () => pm.expect(incident.statusHistory).to.eql([]));",
+                      "  pm.test(\"Keeps the environment\", () => pm.expect(incident.environmentId).to.eql(pm.collectionVariables.get(\"stagingEnvironmentId\")));",
+                      "  pm.collectionVariables.set(\"incidentId\", incident.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"Login button does nothing\",\n  \"description\": \"Clicking Login on the home page has no effect\",\n  \"category\": \"Functional\",\n  \"severity\": \"High\",\n  \"environmentId\": \"{{stagingEnvironmentId}}\",\n  \"stepsToReproduce\": \"1. Open the home page\\n2. Click Login\",\n  \"expectedBehavior\": \"The login form opens\",\n  \"actualBehavior\": \"Nothing happens\",\n  \"affectedUrl\": \"https://example.com/\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create incident - server fields are ignored",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "  const incident = pm.response.json();",
+                      "  pm.test(\"Gets the next number, not the sent one\", () => pm.expect(incident.number).to.eql(2));",
+                      "  pm.test(\"Starts open, not resolved\", () => pm.expect(incident.status).to.eql(\"open\"));",
+                      "  pm.test(\"Source stays manual\", () => pm.expect(incident.source).to.eql(\"manual\"));",
+                      "  pm.test(\"No environment means null\", () => pm.expect(incident.environmentId).to.eql(null));",
+                      "  pm.collectionVariables.set(\"secondIncidentId\", incident.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"Slow dashboard\",\n  \"description\": \"The dashboard takes 10 seconds to load\",\n  \"category\": \"Performance\",\n  \"severity\": \"Low\",\n  \"status\": \"resolved\",\n  \"number\": 99,\n  \"source\": \"ai\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List incidents of the project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  pm.test(\"Returns both incidents\", () => pm.expect(pm.response.json()).to.have.lengthOf(2));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List with filters",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const ids = pm.response.json().map((i) => i.id);",
+                      "  pm.test(\"Returns only the matching incident\", () => pm.expect(ids).to.eql([pm.collectionVariables.get(\"incidentId\")]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents?projectId={{projectId}}&status=open&severity=High&category=Functional&search=login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    },
+                    {
+                      "key": "status",
+                      "value": "open"
+                    },
+                    {
+                      "key": "severity",
+                      "value": "High"
+                    },
+                    {
+                      "key": "category",
+                      "value": "Functional"
+                    },
+                    {
+                      "key": "search",
+                      "value": "login"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List with unknown environment, by severity",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const ids = pm.response.json().map((i) => i.id);",
+                      "  pm.test(\"Returns only the incident with no environment\", () => pm.expect(ids).to.eql([pm.collectionVariables.get(\"secondIncidentId\")]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents?projectId={{projectId}}&environment=unknown&sort=severity-desc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    },
+                    {
+                      "key": "environment",
+                      "value": "unknown"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "severity-desc"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get incident by id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  pm.test(\"Returns the right incident\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"incidentId\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update incident",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const incident = pm.response.json();",
+                      "  pm.test(\"Changes the sent fields\", () => {",
+                      "    pm.expect(incident.severity).to.eql(\"Critical\");",
+                      "    pm.expect(incident.environmentId).to.eql(pm.collectionVariables.get(\"devEnvironmentId\"));",
+                      "  });",
+                      "  pm.test(\"Keeps the title\", () => pm.expect(incident.title).to.eql(\"Login button does nothing\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"severity\": \"Critical\",\n  \"environmentId\": \"{{devEnvironmentId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid data",
+          "description": "",
+          "item": [
+            {
+              "name": "Create - missing required fields",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.projectId\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.projectId\"));",
+                      "pm.test(\"Detail names body.title\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.title\"));",
+                      "pm.test(\"Detail names body.description\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.description\"));",
+                      "pm.test(\"Detail names body.category\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.category\"));",
+                      "pm.test(\"Detail names body.severity\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.severity\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - bad values",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.title\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.title\"));",
+                      "pm.test(\"Detail names body.category\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.category\"));",
+                      "pm.test(\"Detail names body.severity\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.severity\"));",
+                      "pm.test(\"Detail names body.affectedUrl\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.affectedUrl\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"X\",\n  \"description\": \"Valid description\",\n  \"category\": \"Typo\",\n  \"severity\": \"Urgent\",\n  \"affectedUrl\": \"not a url\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - environment of another project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names environmentId\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"environmentId\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{otherProjectId}}\",\n  \"title\": \"Wrong environment\",\n  \"description\": \"The environment belongs to the first project\",\n  \"category\": \"Other\",\n  \"severity\": \"Low\",\n  \"environmentId\": \"{{stagingEnvironmentId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update - empty body",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update - project cannot be changed",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{otherProjectId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}"
+                  ]
+                },
+                "description": "projectId is not an edit field, so it is dropped and nothing is left to change."
+              }
+            },
+            {
+              "name": "List - without projectId",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names query.projectId\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"query.projectId\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List - bad filters",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names query.status\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"query.status\"));",
+                      "pm.test(\"Detail names query.environment\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"query.environment\"));",
+                      "pm.test(\"Detail names query.sort\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"query.sort\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents?projectId={{projectId}}&status=closed&environment=staging&sort=random",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    },
+                    {
+                      "key": "status",
+                      "value": "closed"
+                    },
+                    {
+                      "key": "environment",
+                      "value": "staging"
+                    },
+                    {
+                      "key": "sort",
+                      "value": "random"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDs that do not exist",
+          "description": "",
+          "item": [
+            {
+              "name": "Create - unknown project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));",
+                      "",
+                      "pm.test(\"Says the project is missing\", () => pm.expect(error.message).to.eql(\"Project not found\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{missingId}}\",\n  \"title\": \"Orphan\",\n  \"description\": \"No such project\",\n  \"category\": \"Other\",\n  \"severity\": \"Low\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create - unknown environment",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names environmentId\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"environmentId\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"Unknown env\",\n  \"description\": \"No such environment\",\n  \"category\": \"Other\",\n  \"severity\": \"Low\",\n  \"environmentId\": \"{{missingId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get - malformed id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names params.id\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"params.id\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/123",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "123"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Get - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Nobody\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Delete - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{missingId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List - unknown project gives an empty list",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  pm.test(\"List is empty\", () => pm.expect(pm.response.json()).to.eql([]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents?projectId={{missingId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{missingId}}"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Status Management",
+      "description": "POST /api/incidents/:id/status. Allowed: open ↔ investigating, open/investigating → resolved, resolved → open.",
+      "item": [
+        {
+          "name": "Allowed transitions",
+          "description": "",
+          "item": [
+            {
+              "name": "open → investigating",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const incident = pm.response.json(); const history = incident.statusHistory; const last = history[history.length - 1];",
+                      "  pm.test(\"Status changes\", () => pm.expect(incident.status).to.eql(\"investigating\"));",
+                      "  pm.test(\"History gets one record\", () => {",
+                      "    pm.expect(history).to.have.lengthOf(1);",
+                      "    pm.expect(last.previousStatus).to.eql(\"open\");",
+                      "    pm.expect(last.newStatus).to.eql(\"investigating\");",
+                      "  });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"investigating\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "investigating → open",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const incident = pm.response.json();",
+                      "  pm.test(\"Status changes\", () => pm.expect(incident.status).to.eql(\"open\"));",
+                      "  pm.test(\"History has two records\", () => pm.expect(incident.statusHistory).to.have.lengthOf(2));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"open\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "open → resolved with a note",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const incident = pm.response.json(); const history = incident.statusHistory; const last = history[history.length - 1];",
+                      "  pm.test(\"Status is resolved\", () => pm.expect(incident.status).to.eql(\"resolved\"));",
+                      "  pm.test(\"Sets resolvedAt and the note\", () => {",
+                      "    pm.expect(incident.resolvedAt).to.be.a(\"string\");",
+                      "    pm.expect(incident.resolutionNote).to.eql(\"Fixed the click handler\");",
+                      "  });",
+                      "  pm.test(\"The history record keeps the note\", () => pm.expect(last.note).to.eql(\"Fixed the click handler\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"resolved\",\n  \"resolutionNote\": \"Fixed the click handler\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forbidden transitions",
+          "description": "",
+          "item": [
+            {
+              "name": "resolved → investigating",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"investigating\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "resolved → resolved",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"resolved\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Edit a resolved incident",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Cannot edit now\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Check that nothing changed",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const incident = pm.response.json();",
+                      "  pm.test(\"Still resolved\", () => pm.expect(incident.status).to.eql(\"resolved\"));",
+                      "  pm.test(\"No history record was added\", () => pm.expect(incident.statusHistory).to.have.lengthOf(3));",
+                      "  pm.test(\"Title was not edited\", () => pm.expect(incident.title).to.eql(\"Login button does nothing\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "resolved → open (reopen)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "  const incident = pm.response.json();",
+                      "  pm.test(\"Status is open\", () => pm.expect(incident.status).to.eql(\"open\"));",
+                      "  pm.test(\"Clears the resolution\", () => {",
+                      "    pm.expect(incident).to.not.have.property(\"resolvedAt\");",
+                      "    pm.expect(incident).to.not.have.property(\"resolutionNote\");",
+                      "  });",
+                      "  pm.test(\"History has four records\", () => pm.expect(incident.statusHistory).to.have.lengthOf(4));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"open\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "open → open",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is CONFLICT\", () => pm.expect(error.code).to.eql(\"CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"open\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid data",
+          "description": "",
+          "item": [
+            {
+              "name": "Unknown status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.status\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.status\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"closed\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Missing status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.status\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.status\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Note without resolving",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.resolutionNote\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.resolutionNote\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"investigating\",\n  \"resolutionNote\": \"Not allowed here\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Note too long",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names body.resolutionNote\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"body.resolutionNote\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"resolved\",\n  \"resolutionNote\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{incidentId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{incidentId}}",
+                    "status"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDs that do not exist",
+          "description": "",
+          "item": [
+            {
+              "name": "Change status - unknown id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"investigating\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{missingId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{missingId}}",
+                    "status"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Change status - malformed id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "const { error } = pm.response.json();",
+                      "pm.test(\"Error code is VALIDATION_ERROR\", () => pm.expect(error.code).to.eql(\"VALIDATION_ERROR\"));",
+                      "pm.test(\"Detail names params.id\", () => pm.expect((error.details || []).map((d) => d.field)).to.include(\"params.id\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"investigating\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/xyz/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "xyz",
+                    "status"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Delete Resources",
+      "description": "Deletes what the run created and checks the side effects. Run last.",
+      "item": [
+        {
+          "name": "Delete environment used by an incident",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"Body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{projectId}}/environments/{{devEnvironmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{projectId}}",
+                "environments",
+                "{{devEnvironmentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Incident environment becomes unknown",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"environmentId is null\", () => pm.expect(pm.response.json().environmentId).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents",
+                "{{incidentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete incident",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"Body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents/{{secondIncidentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents",
+                "{{secondIncidentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get deleted incident",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents/{{secondIncidentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents",
+                "{{secondIncidentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete incident - again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents/{{secondIncidentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents",
+                "{{secondIncidentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create incident after a delete gets a new number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Number 2 is not reused\", () => pm.expect(pm.response.json().number).to.eql(3));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"Third bug\",\n  \"description\": \"Numbers are never reused\",\n  \"category\": \"Logic\",\n  \"severity\": \"Medium\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"Body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{projectId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get deleted project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{projectId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Incidents of the deleted project are gone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents/{{incidentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents",
+                "{{incidentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List incidents of the deleted project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"List is empty\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/incidents?projectId={{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "incidents"
+              ],
+              "query": [
+                {
+                  "key": "projectId",
+                  "value": "{{projectId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete project - again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const { error } = pm.response.json();",
+                  "pm.test(\"Error code is NOT_FOUND\", () => pm.expect(error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{projectId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete second project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"Body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{otherProjectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "projects",
+                "{{otherProjectId}}"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "missingId",
+      "value": "000000000000000000000000"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "projectId",
+      "value": ""
+    },
+    {
+      "key": "projectName",
+      "value": ""
+    },
+    {
+      "key": "otherProjectId",
+      "value": ""
+    },
+    {
+      "key": "devEnvironmentId",
+      "value": ""
+    },
+    {
+      "key": "stagingEnvironmentId",
+      "value": ""
+    },
+    {
+      "key": "qaEnvironmentId",
+      "value": ""
+    },
+    {
+      "key": "env5Id",
+      "value": ""
+    },
+    {
+      "key": "incidentId",
+      "value": ""
+    },
+    {
+      "key": "secondIncidentId",
+      "value": ""
+    }
+  ]
+}

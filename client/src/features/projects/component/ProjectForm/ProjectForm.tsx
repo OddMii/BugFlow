@@ -19,8 +19,7 @@ import {
   SubmitButton, 
   ErrorMessage 
 } from './ProjectForm.styled';
-import type { Project, ProjectIconName } from '../../../../pages/types/project.types';
-import { DEFAULT_ENVIRONMENTS } from '../../constants/environments';
+import type { Project, ProjectDraft, ProjectIconName } from '../../../../pages/types/project.types';
 import Techlist from '../../constants/technologieslist';
 import ProjectIcon, { iconNames } from '../../constants/ProjectIcon/ProjectIcon';
 import {
@@ -34,7 +33,8 @@ import {
 interface Props {
   onClose: () => void;
   existingNames: Project['name'][];
-  onSave: (project: Project) => void;
+  // Resolves to true when the project was saved; the form stays open (with its input) when it was not.
+  onSave: (draft: ProjectDraft) => Promise<boolean>;
   project?: Project;
 }
 
@@ -82,7 +82,9 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
     setCustomTechnology('');
   };
 
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsNameTouched(true);
     setIsDescriptionTouched(true);
@@ -99,19 +101,17 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
       return;
     }
 
-    const now = new Date().toISOString();
-    onSave({
-      id: project?.id ?? `project-${Date.now()}`,
+    if (isSaving) return;
+    setIsSaving(true);
+    const isSaved = await onSave({
       name: name.trim(),
       icon,
       description: description.trim(),
       technologies,
       websiteUrl: url || undefined,
-      environments: project?.environments ?? DEFAULT_ENVIRONMENTS,
-      createdAt: project?.createdAt ?? now,
-      updatedAt: now,
     });
-    onClose();
+    setIsSaving(false);
+    if (isSaved) onClose();
   };
 
   useEffect(() => {
@@ -257,7 +257,7 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
             )}
           </Field>
           <FormActions>
-            <SubmitButton type="submit">{isEditing ? 'Save project' : 'Create project'}</SubmitButton>
+            <SubmitButton type="submit" disabled={isSaving}>{isEditing ? 'Save project' : 'Create project'}</SubmitButton>
           </FormActions>
         </Form>
       </Drawer>

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('reports a bug and opens its details', async ({ page }) => {
   await page.goto('/project-001');
@@ -31,7 +31,7 @@ test('reports a bug and opens its details', async ({ page }) => {
   await expect(success).toBeHidden();
 
   await page.getByRole('link', { name: /BUG-003 Checkout button not responding/ }).click();
-  await expect(page).toHaveURL(/\/project-001\/incidents\/incident-\d+$/);
+  await expect(page).toHaveURL(/\/project-001\/incidents\/incident-new-\d+$/);
 
   // The report must survive a reload of its own address.
   await page.reload();

@@ -1,17 +1,21 @@
-import { INCIDENTS_STORAGE_KEY } from '../../../../src/features/incidents/store/incidentAtoms';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import { renderApp } from '../../../renderApp';
-import { PROJECTS_STORAGE_KEY } from '../../../../src/features/projects/hooks/useProjects';
+import { installFakeApi } from '../../../fakeApi';
 
-const renderSettings = () => renderApp('/project-001/settings');
+// Opens the settings page and waits until the (fake) server has sent the project.
+const renderSettings = async (api = installFakeApi()) => {
+  renderApp('/project-001/settings');
+  await screen.findByLabelText('Project name');
+  return api;
+};
 
 const nameField = () => screen.getByLabelText('Project name');
 const save = () => userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-test('shows the settings form filled with the project, without a danger zone', () => {
-  renderSettings();
+test('shows the settings form filled with the project, without a danger zone', async () => {
+  await renderSettings();
 
   expect(nameField()).toHaveValue('ShopSphere');
   expect(screen.getByLabelText('Description')).toHaveValue(
@@ -22,40 +26,41 @@ test('shows the settings form filled with the project, without a danger zone', (
   expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('ShopSphere');
 });
 
-test('the Delete project button is red', () => {
-  renderSettings();
+test('the Delete project button is red', async () => {
+  await renderSettings();
 
   expect(screen.getByRole('button', { name: 'Delete project' })).toHaveStyle({ color: 'rgb(220, 38, 38)' });
   expect(screen.getByText('Permanently delete this project and its associated data.')).toBeInTheDocument();
 });
 
-test('saving shows a success message and updates the project everywhere', () => {
-  renderSettings();
+test('saving shows a success message and updates the project everywhere', async () => {
+  const api = await renderSettings();
 
   userEvent.clear(nameField());
   userEvent.type(nameField(), 'ShopSphere 2');
   save();
 
-  expect(screen.getByRole('alertdialog', { name: 'The project "ShopSphere 2" has been edited successfully' })).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog', { name: 'The project "ShopSphere 2" has been edited successfully' })).toBeInTheDocument();
   userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'ShopSphere 2' })).toBeInTheDocument();
-  expect(window.localStorage.getItem(PROJECTS_STORAGE_KEY)).toContain('ShopSphere 2');
+  expect(api.state.projects[0].name).toBe('ShopSphere 2');
 });
 
-test('clearing the website removes it from the project', () => {
-  renderSettings();
+test('clearing the website removes it from the project', async () => {
+  const api = await renderSettings();
 
   userEvent.clear(screen.getByLabelText('Website URL'));
   save();
-  userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
   expect(screen.getByLabelText('Website URL')).toHaveValue('');
+  expect(api.state.projects[0].websiteUrl).toBeUndefined();
 });
 
-test('a too short name is rejected and nothing is saved', () => {
-  renderSettings();
+test('a too short name is rejected and nothing is saved', async () => {
+  await renderSettings();
 
   userEvent.clear(nameField());
   userEvent.type(nameField(), 'a');
@@ -66,8 +71,8 @@ test('a too short name is rejected and nothing is saved', () => {
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });
 
-test('a name used by another project is rejected', () => {
-  renderSettings();
+test('a name used by another project is rejected', async () => {
+  await renderSettings();
 
   userEvent.clear(nameField());
   userEvent.type(nameField(), 'taskflow');
@@ -77,8 +82,8 @@ test('a name used by another project is rejected', () => {
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });
 
-test('an empty description and an invalid website are rejected', () => {
-  renderSettings();
+test('an empty description and an invalid website are rejected', async () => {
+  await renderSettings();
 
   userEvent.clear(screen.getByLabelText('Description'));
   userEvent.clear(screen.getByLabelText('Website URL'));
@@ -90,42 +95,44 @@ test('an empty description and an invalid website are rejected', () => {
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });
 
-test('cancelling the delete confirmation keeps the project', () => {
-  renderSettings();
+test('cancelling the delete confirmation keeps the project', async () => {
+  await renderSettings();
 
   userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-  expect(screen.getByRole('alertdialog', { name: /^Do you want to delete ShopSphere\? Its \d+ incidents will also be deleted\.$/ })).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog', { name: /^Do you want to delete ShopSphere\? Its \d+ incidents will also be deleted\.$/ })).toBeInTheDocument();
   userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(nameField()).toHaveValue('ShopSphere');
 });
 
-test('deleting asks for confirmation, shows a success message and returns to the projects page', () => {
-  renderSettings();
+test('deleting asks for confirmation, shows a success message and returns to the projects page', async () => {
+  await renderSettings();
 
   userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-  userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+  userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
 
-  expect(screen.getByRole('alertdialog', { name: 'The project "ShopSphere" has been deleted successfully' })).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog', { name: 'The project "ShopSphere" has been deleted successfully' })).toBeInTheDocument();
   expect(screen.queryByText(/Project not found/)).not.toBeInTheDocument();
   userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
-  expect(screen.getByRole('heading', { name: 'Projects' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeInTheDocument());
   expect(screen.queryByRole('heading', { name: 'ShopSphere' })).not.toBeInTheDocument();
 });
 
-test('an unknown project id shows the not found message', () => {
+test('an unknown project id shows the not found message', async () => {
+  installFakeApi();
   renderApp('/nope/settings');
 
-  expect(screen.getByText(/Project not found/)).toBeInTheDocument();
+  expect(await screen.findByText(/Project not found/)).toBeInTheDocument();
 });
 
 const warning = 'Unsaved changes will be lost. Are you sure you want to continue?';
 const openIncidents = () => userEvent.click(screen.getByRole('link', { name: 'Incidents' }));
 
 test('leaving with unsaved changes asks first, and Cancel keeps them', async () => {
-  renderSettings();
+  await renderSettings();
   userEvent.type(nameField(), ' 2');
 
   openIncidents();
@@ -137,7 +144,7 @@ test('leaving with unsaved changes asks first, and Cancel keeps them', async () 
 });
 
 test('OK drops the changes and continues to the chosen page', async () => {
-  renderSettings();
+  await renderSettings();
   userEvent.type(nameField(), ' 2');
 
   openIncidents();
@@ -148,10 +155,10 @@ test('OK drops the changes and continues to the chosen page', async () => {
 });
 
 test('leaving without changes, or after saving, does not ask', async () => {
-  renderSettings();
+  await renderSettings();
   userEvent.type(nameField(), ' 2');
   save();
-  userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
   openIncidents();
 
@@ -160,10 +167,10 @@ test('leaving without changes, or after saving, does not ask', async () => {
 });
 
 test('a typed environment name that was not added survives saving and still warns on leaving', async () => {
-  renderSettings();
+  await renderSettings();
   userEvent.type(screen.getByRole('textbox', { name: 'New environment name' }), 'QA');
   save();
-  userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
   expect(screen.getByRole('textbox', { name: 'New environment name' })).toHaveValue('QA');
   openIncidents();
@@ -176,24 +183,66 @@ const deleteEnvironment = (name: string) => {
   userEvent.click(screen.getByRole('button', { name: 'Delete' }));
 };
 
-test('an environment is deleted only on Save changes, without a deletion message', () => {
-  renderSettings();
+test('an environment is deleted only on Save changes, without a deletion message', async () => {
+  const api = await renderSettings();
 
   deleteEnvironment('Staging');
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-  expect(window.localStorage.getItem(PROJECTS_STORAGE_KEY)).toBeNull();
+  expect(api.requests.filter((request) => request.method !== 'GET')).toEqual([]);
 
   save();
   expect(
-    screen.getByRole('alertdialog', { name: 'The project "ShopSphere" has been edited successfully' }),
+    await screen.findByRole('alertdialog', { name: 'The project "ShopSphere" has been edited successfully' }),
   ).toBeInTheDocument();
   userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
   expect(screen.queryByRole('button', { name: 'Delete Staging' })).not.toBeInTheDocument();
+  expect(api.state.projects[0].environments.map((environment) => environment.name)).toEqual(['Development', 'Production']);
 });
 
-test('reloading or closing the tab is blocked only while there are unsaved changes', () => {
-  renderSettings();
+test('a new environment is sent without an id, and the saved form shows the id the server gave it', async () => {
+  // The real server gives environments ids like these (24 hex characters); only those are sent back.
+  const api = installFakeApi();
+  api.state.projects[0].environments = [
+    { id: '64b000000000000000000001', name: 'Development' },
+    { id: '64b000000000000000000002', name: 'Staging' },
+    { id: '64b000000000000000000003', name: 'Production' },
+  ];
+  await renderSettings(api);
+
+  userEvent.type(screen.getByRole('textbox', { name: 'New environment name' }), 'QA');
+  userEvent.click(screen.getByRole('button', { name: 'Add +' }));
+  save();
+  userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+
+  const sent = api.requests.find((request) => request.method === 'PATCH')?.body?.environments;
+  expect(sent).toEqual([
+    { id: '64b000000000000000000001', name: 'Development' },
+    { id: '64b000000000000000000002', name: 'Staging' },
+    { id: '64b000000000000000000003', name: 'Production' },
+    { name: 'QA' },
+  ]);
+  expect(screen.getByRole('textbox', { name: 'Environment 4 name' })).toHaveValue('QA');
+  // The form matches the stored project again, so leaving does not warn.
+  openIncidents();
+  expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+});
+
+test('when the server refuses the changes, the reason is shown and the form keeps what was typed', async () => {
+  const api = await renderSettings();
+  api.failNextChange(409, 'A project with this name already exists.');
+
+  userEvent.type(nameField(), ' 2');
+  save();
+
+  const alert = await screen.findByRole('alertdialog');
+  expect(alert).toHaveTextContent('A project with this name already exists.');
+  userEvent.click(within(alert).getByRole('button', { name: 'Close' }));
+  expect(nameField()).toHaveValue('ShopSphere 2');
+});
+
+test('reloading or closing the tab is blocked only while there are unsaved changes', async () => {
+  await renderSettings();
   const isBlocked = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
   expect(isBlocked()).toBe(false);
 
@@ -202,13 +251,13 @@ test('reloading or closing the tab is blocked only while there are unsaved chang
   expect(isBlocked()).toBe(true);
 });
 
-test('deleting from settings also deletes the project incidents', () => {
-  renderSettings();
+test('deleting from settings also deletes the project incidents', async () => {
+  const api = await renderSettings();
 
   userEvent.click(screen.getByRole('button', { name: 'Delete project' }));
-  userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+  userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
 
-  const stored = window.localStorage.getItem(INCIDENTS_STORAGE_KEY);
-  expect(stored).not.toContain('"project-001"');
-  expect(stored).toContain('"project-002"');
+  await screen.findByRole('alertdialog', { name: /has been deleted/ });
+  expect(api.state.incidents.some((incident) => incident.projectId === 'project-001')).toBe(false);
+  expect(api.state.incidents.some((incident) => incident.projectId === 'project-002')).toBe(true);
 });

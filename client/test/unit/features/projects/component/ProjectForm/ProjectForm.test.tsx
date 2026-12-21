@@ -1,19 +1,19 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import type { Project } from '../../../../../../src/pages/types/project.types';
+import type { Project, ProjectDraft } from '../../../../../../src/pages/types/project.types';
 import ProjectForm from '../../../../../../src/features/projects/component/ProjectForm/ProjectForm';
 
 const renderForm = (existingNames: string[] = []) => {
   const onClose = vi.fn();
-  const onSave = vi.fn();
+  const onSave = vi.fn(async () => true);
   render(<ProjectForm onClose={onClose} existingNames={existingNames} onSave={onSave} />);
   return { onClose, onSave };
 };
 
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'Create project' }));
 
-test('creates a project with trimmed values and closes', () => {
+test('creates a project with trimmed values and closes', async () => {
   const { onClose, onSave } = renderForm();
 
   userEvent.type(screen.getByLabelText('Name *'), '  Orbit  ');
@@ -21,11 +21,41 @@ test('creates a project with trimmed values and closes', () => {
   userEvent.click(screen.getByRole('button', { name: 'React' }));
   submit();
 
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(onSave).toHaveBeenCalledWith(
     expect.objectContaining({ name: 'Orbit', description: 'Tracks satellites', technologies: ['React'] }),
   );
-  expect(onClose).toHaveBeenCalledTimes(1);
+  // The server gives the id, the dates and the environments.
+  expect(onSave.mock.calls[0]).not.toContainEqual(expect.objectContaining({ id: expect.anything() }));
+});
+
+test('stays open with its input when the project was not saved', async () => {
+  const onClose = vi.fn();
+  const onSave = vi.fn(async () => false);
+  render(<ProjectForm onClose={onClose} existingNames={[]} onSave={onSave} />);
+
+  userEvent.type(screen.getByLabelText('Name *'), 'Orbit');
+  userEvent.type(screen.getByLabelText('Description *'), 'Tracks satellites');
+  userEvent.click(screen.getByRole('button', { name: 'React' }));
+  submit();
+
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled());
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Name *')).toHaveValue('Orbit');
+});
+
+test('a double click sends the project only once', async () => {
+  const { onClose, onSave } = renderForm();
+
+  userEvent.type(screen.getByLabelText('Name *'), 'Orbit');
+  userEvent.type(screen.getByLabelText('Description *'), 'Tracks satellites');
+  userEvent.click(screen.getByRole('button', { name: 'React' }));
+  userEvent.dblClick(screen.getByRole('button', { name: 'Create project' }));
+
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(onSave).toHaveBeenCalledTimes(1);
 });
 
 test('shows the required field errors and does not create a project', () => {
@@ -61,7 +91,7 @@ const existing: Project = {
 };
 
 const renderEditForm = () => {
-  const onSave = vi.fn();
+  const onSave = vi.fn(async (_draft: ProjectDraft) => true);
   render(<ProjectForm project={existing} onClose={vi.fn()} existingNames={[]} onSave={onSave} />);
   return { onSave };
 };
@@ -78,17 +108,21 @@ test('opens an existing project with all of its details', () => {
   expect(screen.queryByRole('button', { name: 'Create project' })).not.toBeInTheDocument();
 });
 
-test('saves changes while keeping the id and creation date', () => {
+test('saves the changed details', async () => {
   const { onSave } = renderEditForm();
 
   userEvent.clear(screen.getByLabelText('Name *'));
   userEvent.type(screen.getByLabelText('Name *'), 'Comet');
   userEvent.click(screen.getByRole('button', { name: 'Save project' }));
 
-  expect(onSave).toHaveBeenCalledWith(
-    expect.objectContaining({ id: existing.id, createdAt: existing.createdAt, name: 'Comet' }),
-  );
-  expect(onSave.mock.calls[0][0].updatedAt).not.toBe(existing.updatedAt);
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  expect(onSave).toHaveBeenCalledWith({
+    name: 'Comet',
+    icon: 'globe',
+    description: 'Tracks satellites',
+    technologies: ['React'],
+    websiteUrl: 'https://orbit.example.com',
+  });
 });
 
 test('keeps the full text of a long custom technology available as a tooltip', () => {

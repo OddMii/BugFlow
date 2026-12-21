@@ -6,20 +6,21 @@ import ProjectSettings from '../../features/projects/component/ProjectSettings/P
 import DeleteProject from '../../features/projects/component/DeleteProject/DeleteProject';
 import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
 import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
+import ErrorDialog from '../../components/ErrorDialog/ErrorDialog';
+import PageStatus from '../../components/PageStatus/PageStatus';
 import useProjects from '../../features/projects/hooks/useProjects';
-import useProjectIncidentsCleanup from '../../features/incidents/hooks/useProjectIncidentsCleanup';
-import projectsData from '../data/projects.json';
+import useProjectIncidentCount from '../../features/incidents/hooks/useProjectIncidentCount';
+import useApiError from '../../hooks/useApiError';
 import type { Project } from '../types/project.types';
 import { PATHS } from '../../routes/paths';
-
-const initialProjects = projectsData as Project[];
 
 const ProjectSettingsPage = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const { projects, updateProject, deleteProject } = useProjects(initialProjects);
-  const { countProjectIncidents, deleteProjectIncidents } = useProjectIncidentsCleanup();
-  const [isDeleting, setIsDeleting] = useState(false);
+  const { projects, status, error: loadError, reload, updateProject, deleteProject } = useProjects();
+  const { countProjectIncidents } = useProjectIncidentCount();
+  const { error, attempt, clearError } = useApiError();
+  const [incidentCountToDelete, setIncidentCountToDelete] = useState<number>();
   const [success, setSuccess] = useState<{ projectName: Project['name']; action: SuccessAction }>();
   const project = projects.find((item) => item.id === projectId);
 
@@ -32,8 +33,31 @@ const ProjectSettingsPage = () => {
   const successDialog = success && (
     <SuccessDialog subject="project" name={success.projectName} action={success.action} onClose={closeSuccess} />
   );
+  const errorDialog = error && <ErrorDialog message={error} onClose={clearError} />;
 
+  if (status !== 'ready') return <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} />;
   if (!project) return successDialog || <ProjectNotFound />;
+
+  // Resolves to the project the server stored (new environments get their real ids), or to undefined when saving failed.
+  const saveProject = async (updated: Project) => {
+    const saved = await attempt(() => updateProject(updated));
+    if (saved) setSuccess({ projectName: saved.name, action: 'edited' });
+    return saved;
+  };
+
+  const askToDelete = async () => {
+    const count = await attempt(() => countProjectIncidents(project.id));
+    if (count !== undefined) setIncidentCountToDelete(count);
+  };
+
+  const confirmDelete = async () => {
+    const isDeleted = await attempt(async () => {
+      await deleteProject(project.id);
+      return true;
+    });
+    setIncidentCountToDelete(undefined);
+    if (isDeleted) setSuccess({ projectName: project.name, action: 'deleted' });
+  };
 
   return (
     <ProjectPageLayout project={project}>
@@ -41,26 +65,19 @@ const ProjectSettingsPage = () => {
         key={project.id}
         project={project}
         existingNames={projects.filter((item) => item.id !== project.id).map((item) => item.name)}
-        onSave={(updated) => {
-          updateProject(updated);
-          setSuccess({ projectName: updated.name, action: 'edited' });
-        }}
-        onDelete={() => setIsDeleting(true)}
+        onSave={saveProject}
+        onDelete={askToDelete}
       />
-      {isDeleting && (
+      {incidentCountToDelete !== undefined && (
         <DeleteProject
           projectName={project.name}
-          incidentCount={countProjectIncidents(project.id)}
-          onCancel={() => setIsDeleting(false)}
-          onConfirm={() => {
-            deleteProject(project.id);
-            deleteProjectIncidents(project.id);
-            setIsDeleting(false);
-            setSuccess({ projectName: project.name, action: 'deleted' });
-          }}
+          incidentCount={incidentCountToDelete}
+          onCancel={() => setIncidentCountToDelete(undefined)}
+          onConfirm={confirmDelete}
         />
       )}
       {successDialog}
+      {errorDialog}
     </ProjectPageLayout>
   );
 };

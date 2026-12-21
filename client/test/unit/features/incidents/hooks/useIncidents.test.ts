@@ -1,22 +1,85 @@
-import { act, renderHook } from '@testing-library/react';
-import { beforeEach, expect, test } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
 import useIncidents from '../../../../../src/features/incidents/hooks/useIncidents';
-import { INCIDENTS_STORAGE_KEY } from '../../../../../src/features/incidents/store/incidentAtoms';
+import { installFakeApi } from '../../../../fakeApi';
 
-beforeEach(() => localStorage.clear());
+const load = async (projectId = 'project-001') => {
+  const api = installFakeApi();
+  const view = renderHook(() => useIncidents(projectId));
+  await waitFor(() => expect(view.result.current.status).toBe('ready'));
+  return { api, ...view };
+};
 
-test('a status change is stored with its history and survives a reload', () => {
-  const first = renderHook(() => useIncidents('project-001'));
-  act(() => first.result.current.updateIncidentStatus('incident-001', 'investigating'));
-  act(() => first.result.current.updateIncidentStatus('incident-001', 'resolved'));
-  first.unmount();
+test('loads only the incidents of the project, newest first, with their BUG codes', async () => {
+  const { result } = await load();
 
-  const { result } = renderHook(() => useIncidents('project-001'));
+  expect(result.current.incidents.length).toBeGreaterThan(0);
+  expect(result.current.incidents.every((item) => item.projectId === 'project-001')).toBe(true);
+  expect(result.current.incidents.map((item) => item.code)).toEqual(['BUG-002', 'BUG-001']);
+});
+
+test('a status change is stored by the server with its history and does not touch the other incidents', async () => {
+  const { api, result } = await load();
+
+  await act(async () => {
+    await result.current.updateIncidentStatus('incident-001', 'investigating');
+  });
+  await act(async () => {
+    await result.current.updateIncidentStatus('incident-001', 'resolved', ' Fixed. ');
+  });
+
   const changed = result.current.incidents.find((item) => item.id === 'incident-001');
   const other = result.current.incidents.find((item) => item.id === 'incident-002');
-
   expect(changed?.status).toBe('resolved');
+  expect(changed?.resolutionNote).toBe('Fixed.');
   expect(changed?.statusHistory?.map((item) => item.newStatus)).toEqual(['investigating', 'resolved']);
   expect(other?.statusHistory).toBeUndefined();
-  expect(localStorage.getItem(INCIDENTS_STORAGE_KEY)).toContain('history-002');
+  expect(api.requests.filter((request) => request.path.endsWith('/status')).map((request) => request.body)).toEqual([
+    { status: 'investigating' },
+    { status: 'resolved', resolutionNote: 'Fixed.' },
+  ]);
+});
+
+test('a note is never sent with a status other than resolved', async () => {
+  const { api, result } = await load();
+
+  await act(async () => {
+    await result.current.updateIncidentStatus('incident-001', 'investigating', 'Looking into it');
+  });
+
+  expect(api.requests.find((request) => request.path.endsWith('/status'))?.body).toEqual({ status: 'investigating' });
+});
+
+test('adding, editing and deleting go through the server and update the list', async () => {
+  const { api, result } = await load();
+  const draft = { title: 'New bug', description: 'It broke.', category: 'Logic', severity: 'Low', environmentId: null } as const;
+
+  await act(async () => {
+    await result.current.addIncident(draft);
+  });
+  expect(result.current.incidents[0]).toMatchObject({ title: 'New bug', code: 'BUG-003', status: 'open' });
+  expect(api.requests.find((request) => request.method === 'POST')?.body).toMatchObject({ projectId: 'project-001', title: 'New bug' });
+
+  const id = result.current.incidents[0].id;
+  await act(async () => {
+    await result.current.editIncident(id, { ...draft, title: 'Renamed' });
+  });
+  expect(result.current.incidents[0].title).toBe('Renamed');
+
+  await act(async () => {
+    await result.current.deleteIncident(id);
+  });
+  expect(result.current.incidents.map((item) => item.code)).toEqual(['BUG-002', 'BUG-001']);
+  expect(api.state.incidents.some((item) => item.id === id)).toBe(false);
+});
+
+test('a refused status change rejects and keeps the incident as it was', async () => {
+  const { api, result } = await load();
+  api.failNextChange(409, 'This status change is not allowed.');
+
+  await act(async () => {
+    await expect(result.current.updateIncidentStatus('incident-001', 'resolved')).rejects.toThrow('not allowed');
+  });
+
+  expect(result.current.incidents.find((item) => item.id === 'incident-001')?.status).toBe('open');
 });

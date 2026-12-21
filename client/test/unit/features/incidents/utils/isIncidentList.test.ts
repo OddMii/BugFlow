@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import incidents from '../../../../../src/features/incidents/data/incidents.json';
+import incidents from '../../../../fixtures/incidents.json';
 import { isIncidentList } from '../../../../../src/features/incidents/utils/isIncidentList';
 
 const [valid] = incidents;
@@ -10,10 +10,9 @@ test('accepts an empty list and the mock incidents', () => {
   expect(isIncidentList(incidents)).toBe(true);
 });
 
-test('accepts a missing number, optional details and an unknown environment', () => {
+test('accepts missing optional details and an unknown environment', () => {
   expect(
     isValidWith({
-      number: undefined,
       environmentId: null,
       stepsToReproduce: undefined,
       expectedBehavior: undefined,

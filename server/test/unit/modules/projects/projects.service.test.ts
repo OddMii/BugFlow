@@ -1,13 +1,21 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import ProjectModel from "../../../../src/modules/projects/projects.model";
 import {
+  addEnvironment,
+  assertProjectEnvironment,
   createProject,
+  deleteEnvironment,
   deleteProject,
   getProject,
+  listEnvironments,
   listProjects,
+  onEnvironmentsDeleted,
+  onProjectDeleted,
+  reserveIncidentNumber,
+  renameEnvironment,
   updateProject,
 } from "../../../../src/modules/projects/projects.service";
-import { NotFoundError } from "../../../../src/shared/http/httpErrors";
+import { ConflictError, NotFoundError, ValidationError } from "../../../../src/shared/http/httpErrors";
 
 // There is no test database, so the model's database calls are replaced.
 afterEach(() => vi.restoreAllMocks());
@@ -159,5 +167,252 @@ describe("deleteProject", () => {
     vi.spyOn(ProjectModel, "findByIdAndDelete").mockResolvedValue(null);
 
     await expect(deleteProject(ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("environments", () => {
+  const loadProject = (project = existingProject()) => {
+    const save = vi.spyOn(project, "save").mockResolvedValue(project);
+    vi.spyOn(ProjectModel, "findById").mockResolvedValue(project);
+    return { project, save };
+  };
+
+  test("lists the environments", async () => {
+    const { project } = loadProject();
+
+    expect(await listEnvironments(ID)).toBe(project.environments);
+  });
+
+  test("adds an environment, saves, and returns the new one", async () => {
+    const { project, save } = loadProject();
+
+    const added = await addEnvironment(ID, { name: "QA" });
+
+    expect(added.name).toBe("QA");
+    expect(String(added._id)).toBe(String(project.environments[1]._id));
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  test("refuses a name that is used, ignoring case", async () => {
+    const { save } = loadProject();
+
+    await expect(addEnvironment(ID, { name: "staging" })).rejects.toBeInstanceOf(ConflictError);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test("refuses a sixth environment", async () => {
+    const project = existingProject();
+    ["A", "B", "C", "D"].forEach((name) => project.environments.push({ name }));
+    const { save } = loadProject(project);
+
+    await expect(addEnvironment(ID, { name: "F" })).rejects.toBeInstanceOf(ConflictError);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test("renames an environment and keeps its id", async () => {
+    const { project, save } = loadProject();
+
+    await renameEnvironment(ID, ENV_ID, { name: "Pre-production" });
+
+    expect(project.environments[0].name).toBe("Pre-production");
+    expect(String(project.environments[0]._id)).toBe(ENV_ID);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  test("lets an environment change only the case of its own name", async () => {
+    const { project } = loadProject();
+
+    await renameEnvironment(ID, ENV_ID, { name: "STAGING" });
+
+    expect(project.environments[0].name).toBe("STAGING");
+  });
+
+  test("refuses to rename to the name of another environment", async () => {
+    const project = existingProject();
+    project.environments.push({ name: "QA" });
+    loadProject(project);
+
+    await expect(renameEnvironment(ID, ENV_ID, { name: "qa" })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  test("answers not found for an environment that does not exist", async () => {
+    loadProject();
+    const other = "64b7f0c2a1b2c3d4e5f60799";
+
+    await expect(renameEnvironment(ID, other, { name: "QA" })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(deleteEnvironment(ID, other)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("deletes an environment and saves", async () => {
+    const { project, save } = loadProject();
+
+    await deleteEnvironment(ID, ENV_ID);
+
+    expect(project.environments).toHaveLength(0);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  test("answers not found when the project does not exist", async () => {
+    vi.spyOn(ProjectModel, "findById").mockResolvedValue(null);
+
+    await expect(listEnvironments(ID)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(addEnvironment(ID, { name: "QA" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("reserveIncidentNumber", () => {
+  test("adds one to the counter in one database step and returns the new number", async () => {
+    const update = vi
+      .spyOn(ProjectModel, "findByIdAndUpdate")
+      .mockResolvedValue({ incidentCounter: 4 } as never);
+
+    expect(await reserveIncidentNumber(ID)).toBe(4);
+    expect(update).toHaveBeenCalledWith(
+      ID,
+      { $inc: { incidentCounter: 1 } },
+      { new: true, timestamps: false },
+    );
+  });
+
+  test("throws NotFoundError when there is no such project", async () => {
+    vi.spyOn(ProjectModel, "findByIdAndUpdate").mockResolvedValue(null);
+
+    await expect(reserveIncidentNumber(ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("assertProjectEnvironment", () => {
+  test("accepts an environment of the project", async () => {
+    vi.spyOn(ProjectModel, "findById").mockResolvedValue(existingProject());
+
+    await expect(assertProjectEnvironment(ID, ENV_ID)).resolves.toBeUndefined();
+  });
+
+  test("refuses an environment of another project", async () => {
+    vi.spyOn(ProjectModel, "findById").mockResolvedValue(existingProject());
+
+    await expect(assertProjectEnvironment(ID, "64b7f0c2a1b2c3d4e5f60799")).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test("throws NotFoundError when there is no such project", async () => {
+    vi.spyOn(ProjectModel, "findById").mockResolvedValue(null);
+
+    await expect(assertProjectEnvironment(ID, ENV_ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("onProjectDeleted", () => {
+  test("calls the listeners with the id after the project is deleted", async () => {
+    const calls: string[] = [];
+    const remove = vi.spyOn(ProjectModel, "findByIdAndDelete").mockImplementation((() => {
+      calls.push("deleted");
+      return Promise.resolve(existingProject());
+    }) as never);
+    const stop = onProjectDeleted(async (id) => {
+      calls.push(`listener ${id}`);
+    });
+
+    await deleteProject(ID);
+    stop();
+
+    expect(remove).toHaveBeenCalledWith(ID);
+    expect(calls).toEqual(["deleted", `listener ${ID}`]);
+  });
+
+  test("does not call them when the project does not exist", async () => {
+    vi.spyOn(ProjectModel, "findByIdAndDelete").mockResolvedValue(null);
+    const listener = vi.fn().mockResolvedValue(undefined);
+    const stop = onProjectDeleted(listener);
+
+    await expect(deleteProject(ID)).rejects.toBeInstanceOf(NotFoundError);
+    stop();
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test("stops calling a listener that was removed", async () => {
+    vi.spyOn(ProjectModel, "findByIdAndDelete").mockResolvedValue(existingProject());
+    const listener = vi.fn().mockResolvedValue(undefined);
+    onProjectDeleted(listener)();
+
+    await deleteProject(ID);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test("passes on an error from a listener", async () => {
+    vi.spyOn(ProjectModel, "findByIdAndDelete").mockResolvedValue(existingProject());
+    const stop = onProjectDeleted(() => Promise.reject(new Error("boom")));
+
+    await expect(deleteProject(ID)).rejects.toThrow("boom");
+    stop();
+  });
+});
+
+describe("onEnvironmentsDeleted", () => {
+  const OTHER_ID = "64b7f0c2a1b2c3d4e5f60720";
+
+  const listen = () => {
+    const listener = vi.fn().mockResolvedValue(undefined);
+    return { listener, stop: onEnvironmentsDeleted(listener) };
+  };
+  const loadProject = () => {
+    const project = existingProject();
+    project.environments.push({ _id: OTHER_ID, name: "QA" });
+    vi.spyOn(project, "save").mockResolvedValue(project);
+    vi.spyOn(ProjectModel, "findById").mockResolvedValue(project);
+    return project;
+  };
+
+  test("tells the listeners when one environment is deleted", async () => {
+    loadProject();
+    const { listener, stop } = listen();
+
+    await deleteEnvironment(ID, ENV_ID);
+    stop();
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith(ID, [ENV_ID]);
+  });
+
+  test("does not tell them when the environment does not exist", async () => {
+    loadProject();
+    const { listener, stop } = listen();
+
+    await expect(deleteEnvironment(ID, "64b7f0c2a1b2c3d4e5f60799")).rejects.toBeInstanceOf(NotFoundError);
+    stop();
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test("does not tell them when saving fails", async () => {
+    const project = loadProject();
+    vi.spyOn(project, "save").mockRejectedValue(new Error("refused"));
+    const { listener, stop } = listen();
+
+    await expect(deleteEnvironment(ID, ENV_ID)).rejects.toThrow("refused");
+    stop();
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test("tells them about environments that a project update leaves out", async () => {
+    loadProject();
+    const { listener, stop } = listen();
+
+    await updateProject(ID, { environments: [{ id: OTHER_ID, name: "QA" }, { name: "New one" }] });
+    stop();
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith(ID, [ENV_ID]);
+  });
+
+  test("does not tell them when a project update keeps or renames every environment", async () => {
+    loadProject();
+    const { listener, stop } = listen();
+
+    await updateProject(ID, { environments: [{ id: ENV_ID, name: "Renamed" }, { id: OTHER_ID, name: "QA" }] });
+    await updateProject(ID, { description: "New text" });
+    stop();
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });

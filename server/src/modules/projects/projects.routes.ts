@@ -1,7 +1,24 @@
 import { Router } from "express";
 import { validate } from "../../shared/http/validate";
-import { createProjectBody, listProjectsQuery, projectIdParams, updateProjectBody } from "./projects.schemas";
-import { createProject, deleteProject, getProject, listProjects, updateProject } from "./projects.service";
+import {
+  createProjectBody,
+  environmentBody,
+  environmentParams,
+  listProjectsQuery,
+  projectIdParams,
+  updateProjectBody,
+} from "./projects.schemas";
+import {
+  addEnvironment,
+  createProject,
+  deleteEnvironment,
+  deleteProject,
+  getProject,
+  listEnvironments,
+  listProjects,
+  renameEnvironment,
+  updateProject,
+} from "./projects.service";
 
 const projectsRouter = Router();
 
@@ -23,6 +40,27 @@ projectsRouter.patch("/:id", validate({ params: projectIdParams, body: updatePro
 
 projectsRouter.delete("/:id", validate({ params: projectIdParams }), async (req, res) => {
   await deleteProject(req.params.id);
+  res.status(204).end();
+});
+
+projectsRouter.get("/:id/environments", validate({ params: projectIdParams }), async (req, res) => {
+  res.json(await listEnvironments(req.params.id));
+});
+
+projectsRouter.post("/:id/environments", validate({ params: projectIdParams, body: environmentBody }), async (req, res) => {
+  res.status(201).json(await addEnvironment(req.params.id, req.body));
+});
+
+projectsRouter.patch(
+  "/:id/environments/:environmentId",
+  validate({ params: environmentParams, body: environmentBody }),
+  async (req, res) => {
+    res.json(await renameEnvironment(req.params.id, req.params.environmentId, req.body));
+  },
+);
+
+projectsRouter.delete("/:id/environments/:environmentId", validate({ params: environmentParams }), async (req, res) => {
+  await deleteEnvironment(req.params.id, req.params.environmentId);
   res.status(204).end();
 });
 

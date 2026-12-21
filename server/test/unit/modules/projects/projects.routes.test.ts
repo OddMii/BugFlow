@@ -2,7 +2,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import app from "../../../../src/app";
 import * as service from "../../../../src/modules/projects/projects.service";
-import { NotFoundError } from "../../../../src/shared/http/httpErrors";
+import { ConflictError, NotFoundError } from "../../../../src/shared/http/httpErrors";
 
 // The service is replaced, so these tests check only the HTTP side: validation, status codes and answers.
 vi.mock("../../../../src/modules/projects/projects.service");
@@ -181,5 +181,84 @@ describe("DELETE /api/projects/:id", () => {
 
   test("answers 400 when the id is not valid", async () => {
     expect((await request(app).delete("/api/projects/123")).status).toBe(400);
+  });
+});
+
+describe("environments", () => {
+  const ENV_ID = "64b7f0c2a1b2c3d4e5f60719";
+  const environment = { id: ENV_ID, name: "Staging" };
+  const url = `/api/projects/${ID}/environments`;
+
+  test("GET lists them", async () => {
+    vi.mocked(service.listEnvironments).mockResolvedValue([environment] as never);
+
+    const response = await request(app).get(url);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([environment]);
+  });
+
+  test("POST adds one, trims the name and answers 201", async () => {
+    vi.mocked(service.addEnvironment).mockResolvedValue(environment as never);
+
+    const response = await request(app).post(url).send({ name: "  Staging  " });
+
+    expect(response.status).toBe(201);
+    expect(service.addEnvironment).toHaveBeenCalledWith(ID, { name: "Staging" });
+  });
+
+  test("POST rejects an empty or too long name", async () => {
+    for (const name of ["   ", "x".repeat(51)]) {
+      const response = await request(app).post(url).send({ name });
+      expect(response.status).toBe(400);
+      expect(response.body.error.details[0].field).toBe("body.name");
+    }
+    expect(service.addEnvironment).not.toHaveBeenCalled();
+  });
+
+  test("POST answers 409 when the service reports a conflict", async () => {
+    vi.mocked(service.addEnvironment).mockRejectedValue(new ConflictError("Environment name is already in use"));
+
+    expect((await request(app).post(url).send({ name: "QA" })).status).toBe(409);
+  });
+
+  test("POST answers 404 when there is no such project", async () => {
+    vi.mocked(service.addEnvironment).mockRejectedValue(new NotFoundError("Project"));
+
+    expect((await request(app).post(url).send({ name: "QA" })).status).toBe(404);
+  });
+
+  test("PATCH renames one", async () => {
+    vi.mocked(service.renameEnvironment).mockResolvedValue(environment as never);
+
+    const response = await request(app).patch(`${url}/${ENV_ID}`).send({ name: "Pre-production" });
+
+    expect(response.status).toBe(200);
+    expect(service.renameEnvironment).toHaveBeenCalledWith(ID, ENV_ID, { name: "Pre-production" });
+  });
+
+  test("PATCH answers 404 for an unknown environment", async () => {
+    vi.mocked(service.renameEnvironment).mockRejectedValue(new NotFoundError("Environment"));
+
+    expect((await request(app).patch(`${url}/${ENV_ID}`).send({ name: "QA" })).status).toBe(404);
+  });
+
+  test("PATCH and DELETE reject an id that is not valid", async () => {
+    const patch = await request(app).patch(`${url}/abc`).send({ name: "QA" });
+    const remove = await request(app).delete(`${url}/abc`);
+
+    expect(patch.status).toBe(400);
+    expect(patch.body.error.details[0].field).toBe("params.environmentId");
+    expect(remove.status).toBe(400);
+  });
+
+  test("DELETE removes one and answers 204 with no body", async () => {
+    vi.mocked(service.deleteEnvironment).mockResolvedValue(undefined);
+
+    const response = await request(app).delete(`${url}/${ENV_ID}`);
+
+    expect(response.status).toBe(204);
+    expect(response.text).toBe("");
+    expect(service.deleteEnvironment).toHaveBeenCalledWith(ID, ENV_ID);
   });
 });

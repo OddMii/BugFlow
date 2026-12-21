@@ -2,7 +2,8 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env";
 import { healthRouter } from "./modules/health";
-import { projectsRouter } from "./modules/projects";
+import { clearDeletedEnvironments, deleteIncidentsOfProject, incidentsRouter } from "./modules/incidents";
+import { onEnvironmentsDeleted, onProjectDeleted, projectsRouter } from "./modules/projects";
 import { createCorsOptions } from "./shared/http/corsOptions";
 import { errorHandler, notFoundHandler } from "./shared/http/errorHandler";
 
@@ -11,8 +12,13 @@ const app = express();
 app.use(cors(createCorsOptions(env.CLIENT_URL)));
 app.use(express.json());
 
+// Modules do not import each other here, so this is where deleting a project or an environment is connected to its incidents.
+onProjectDeleted(deleteIncidentsOfProject);
+onEnvironmentsDeleted(clearDeletedEnvironments);
+
 app.use("/api/health", healthRouter);
 app.use("/api/projects", projectsRouter);
+app.use("/api/incidents", incidentsRouter);
 
 // These two must stay last.
 app.use(notFoundHandler);

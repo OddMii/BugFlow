@@ -24,6 +24,11 @@ const environmentInput = z.object({
   name: z.string().trim().min(1).max(ENVIRONMENT_NAME_MAX_LENGTH),
 });
 
+export const environmentParams = z.object({ id: objectId, environmentId: objectId });
+
+// The same name rules as inside a project, for the routes that change one environment.
+export const environmentBody = z.object({ name: z.string().trim().min(1).max(ENVIRONMENT_NAME_MAX_LENGTH) });
+
 const projectFields = z.object({
   name: z.string().trim().min(NAME_MIN_LENGTH).max(NAME_MAX_LENGTH),
   description: z.string().trim().min(DESCRIPTION_MIN_LENGTH).max(DESCRIPTION_MAX_LENGTH),
@@ -55,4 +60,5 @@ export const listProjectsQuery = z.object({
 
 export type CreateProjectInput = z.infer<typeof createProjectBody>;
 export type UpdateProjectInput = z.infer<typeof updateProjectBody>;
+export type EnvironmentBody = z.infer<typeof environmentBody>;
 export type ListProjectsQuery = z.infer<typeof listProjectsQuery>;

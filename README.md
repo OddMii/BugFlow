@@ -43,7 +43,11 @@ npm install
 npm run dev:server
 ```
 
+For a compiled run, use `npm run build` and then `npm start`. Run the server tests with `npm test`.
+
 The server runs on http://localhost:5000. `GET /api/health` returns `{ "ok": true }`.
+
+To change the settings, copy `server/.env.example` to `server/.env` and edit it. Set `MONGODB_URI` to your own MongoDB (Atlas or local); the server will not start without it. Restart the server after a change.
 
 ## Commands
 

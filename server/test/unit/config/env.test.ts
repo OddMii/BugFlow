@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseEnv } from "../../src/env";
+import { parseEnv } from "../../../src/config/env";
 
 test("uses defaults when nothing is set", () => {
   expect(parseEnv({})).toEqual({

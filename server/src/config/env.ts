@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
-// MONGODB_URI gives an empty string, which means "not set".
+// MONGODB_URI gives an empty string for now, which means "not set".
 const emptyAsUnset = (value: unknown) => (value === "" ? undefined : value);
 
 const envSchema = z.object({
@@ -28,7 +28,7 @@ export const parseEnv = (source: NodeJS.ProcessEnv) => {
   return result.data;
 };
 
-const envFile = path.resolve(__dirname, "../.env");
+const envFile = path.resolve(__dirname, "../../.env");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export const env = parseEnv(process.env);

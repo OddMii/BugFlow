@@ -6,8 +6,7 @@ export const notFoundHandler: RequestHandler = (req, res, next) => {
   next(new NotFoundError("Route"));
 };
 
-// The one place that answers errors. Express 5 passes errors thrown (or rejected) in async handlers here too.
-// Every answer is { error: { code, message, details? } }, and never holds a stack trace.
+// The one place that answers errors, always as { error: { code, message, details? } } with no stack trace.
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next) => {
   if (res.headersSent) {
     next(error);
@@ -16,8 +15,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next
 
   const { status, code, message, details } = normalizeError(error);
 
-  // Client mistakes are not worth a log line. Server problems are, with what the client must not see.
-  // Only the path is logged: the query string may hold tokens.
+  // Only server problems are logged, and only the path, since the query string may hold tokens.
   if (code === "DATABASE_UNAVAILABLE") {
     console.error(`${code} on ${req.method} ${req.path}:`, error instanceof Error ? error.message : error);
   } else if (status >= 500) {

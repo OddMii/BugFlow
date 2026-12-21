@@ -1,0 +1,28 @@
+import mongoose from "mongoose";
+import type { ClientSession } from "mongoose";
+
+// Only replica sets and sharded clusters have transactions; others refuse the first operation, so nothing was written.
+const isTransactionUnsupported = (error: unknown) =>
+  error instanceof Error &&
+  "code" in error &&
+  error.code === 20 &&
+  error.message.includes("Transaction numbers are only allowed");
+
+// All or nothing; pass the session to every call in the work (undefined when the server has no transactions).
+export const runInTransaction = async <T>(work: (session?: ClientSession) => Promise<T>): Promise<T> => {
+  const session = await mongoose.startSession();
+  try {
+    let result: T | undefined;
+    await session.withTransaction(async () => {
+      result = await work(session);
+    });
+    // withTransaction always runs the callback to the end before it resolves.
+    return result as T;
+  } catch (error) {
+    if (!isTransactionUnsupported(error)) throw error;
+    console.warn("MongoDB transactions are not supported here, running without one");
+    return work(undefined);
+  } finally {
+    await session.endSession();
+  }
+};

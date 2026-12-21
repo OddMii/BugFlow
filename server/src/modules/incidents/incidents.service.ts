@@ -1,4 +1,4 @@
-import type { SortOrder } from "mongoose";
+import type { ClientSession, SortOrder } from "mongoose";
 import { assertProjectEnvironment, reserveIncidentNumber } from "../projects";
 import { ConflictError, NotFoundError } from "../../shared/http/httpErrors";
 import IncidentModel, { INCIDENT_SEVERITIES } from "./incidents.model";
@@ -75,21 +75,32 @@ export const updateIncident = async (id: string, input: UpdateIncidentInput) => 
   return incident.save();
 };
 
-// The only way to change a status. It also keeps the resolution fields and the history in step.
+// The only way to change a status; status, resolution and history are written in one atomic update.
 export const changeIncidentStatus = async (id: string, { status, resolutionNote }: ChangeStatusInput) => {
   const incident = await getIncident(id);
-  if (!STATUS_TRANSITIONS[incident.status].includes(status)) {
-    throw new ConflictError(`An incident cannot change from ${incident.status} to ${status}`);
+  const previousStatus = incident.status;
+  if (!STATUS_TRANSITIONS[previousStatus].includes(status)) {
+    throw new ConflictError(`An incident cannot change from ${previousStatus} to ${status}`);
   }
 
   const now = new Date();
   const note = resolutionNote || undefined;
-  incident.statusHistory.push({ previousStatus: incident.status, newStatus: status, changedAt: now, note });
-  incident.status = status;
-  // Leaving "resolved" clears the resolution. Earlier history records stay as they are.
-  incident.resolvedAt = status === "resolved" ? now : undefined;
-  incident.resolutionNote = status === "resolved" ? note : undefined;
-  return incident.save();
+  const resolving = status === "resolved";
+  // The filter repeats the checked status, so a concurrent change matches nothing and writes nothing.
+  const updated = await IncidentModel.findOneAndUpdate(
+    { _id: id, status: previousStatus },
+    {
+      $set: { status, ...(resolving && { resolvedAt: now, ...(note && { resolutionNote: note }) }) },
+      ...(!resolving && { $unset: { resolvedAt: "", resolutionNote: "" } }),
+      $push: { statusHistory: { previousStatus, newStatus: status, changedAt: now, ...(note && { note }) } },
+    },
+    { new: true },
+  );
+  if (updated) return updated;
+
+  // No match: deleted or changed since we read it.
+  if (!(await IncidentModel.exists({ _id: id }))) throw new NotFoundError("Incident");
+  throw new ConflictError("The incident status was changed by someone else. Reload and try again");
 };
 
 export const deleteIncident = async (id: string) => {
@@ -98,8 +109,8 @@ export const deleteIncident = async (id: string) => {
 };
 
 // Called when a project is deleted: its incidents have nowhere to live anymore.
-export const deleteIncidentsOfProject = async (projectId: string) => {
-  await IncidentModel.deleteMany({ projectId });
+export const deleteIncidentsOfProject = async (projectId: string, session?: ClientSession) => {
+  await IncidentModel.deleteMany({ projectId }, { session });
 };
 
 // Called when environments are removed from a project: their incidents now have an unknown environment.

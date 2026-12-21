@@ -19,10 +19,7 @@ const toDetails = (source: Source, error: z.ZodError): ErrorDetail[] =>
     message: issue.message,
   }));
 
-// Checks req.params, req.body and req.query against Zod schemas before the handler runs. Pass only the
-// sources a route uses. Problems in all three are reported together, as a 400 through the central error handler.
-// On success the handler gets the parsed values: coerced, with defaults applied and, unless the
-// schema is .strict(), with unknown keys removed. The handler's req is typed from the schemas.
+// Checks params, body and query with Zod before the handler; all problems become one 400, else req holds the parsed values.
 export const validate =
   <TParams = Record<string, string>, TBody = unknown, TQuery = Record<string, unknown>>(
     schemas: Schemas<TParams, TBody, TQuery>,
@@ -50,8 +47,7 @@ export const validate =
 
     if ("params" in parsed) req.params = parsed.params as TParams;
     if ("body" in parsed) req.body = parsed.body as TBody;
-    // Express 5 defines req.query as a getter that parses the URL again on every read,
-    // so the parsed value has to be set as a property of the request.
+    // Express 5's req.query is a getter that re-parses the URL, so the parsed value is set as a property.
     if ("query" in parsed) {
       Object.defineProperty(req, "query", { value: parsed.query, configurable: true, enumerable: true, writable: true });
     }

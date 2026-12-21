@@ -1,4 +1,5 @@
-import type { SortOrder } from "mongoose";
+import type { ClientSession, SortOrder } from "mongoose";
+import { runInTransaction } from "../../shared/database/transaction";
 import { ConflictError, NotFoundError, ValidationError } from "../../shared/http/httpErrors";
 import ProjectModel, { MAX_ENVIRONMENTS } from "./projects.model";
 import type { CreateProjectInput, EnvironmentBody, ListProjectsQuery, UpdateProjectInput } from "./projects.schemas";
@@ -41,8 +42,7 @@ export const createProject = (input: CreateProjectInput) => ProjectModel.create(
 type EnvironmentsDeletedListener = (projectId: string, environmentIds: string[]) => Promise<void>;
 const environmentsDeletedListeners: EnvironmentsDeletedListener[] = [];
 
-// Like onProjectDeleted: lets another module clean up when environments are removed from a project.
-// An environment is removed by DELETE on it, or by a PATCH of the project whose list no longer has it.
+// Like onProjectDeleted: lets another module clean up when environments are removed (DELETE or PATCH).
 export const onEnvironmentsDeleted = (listener: EnvironmentsDeletedListener) => {
   environmentsDeletedListeners.push(listener);
   return () => {
@@ -67,11 +67,11 @@ export const updateProject = async (id: string, input: UpdateProjectInput) => {
   return saved;
 };
 
-type ProjectDeletedListener = (projectId: string) => Promise<void>;
+// The session is set when the deletion runs in a transaction: the listener must pass it to its database calls.
+type ProjectDeletedListener = (projectId: string, session?: ClientSession) => Promise<void>;
 const projectDeletedListeners: ProjectDeletedListener[] = [];
 
-// Lets another module clean up its own data when a project is deleted, without projects importing that module
-// (two modules that import each other would be a circle). app.ts connects them. Returns a function that removes the listener.
+// Lets another module clean up when a project is deleted, without a circular import; app.ts connects them.
 export const onProjectDeleted = (listener: ProjectDeletedListener) => {
   projectDeletedListeners.push(listener);
   return () => {
@@ -79,17 +79,17 @@ export const onProjectDeleted = (listener: ProjectDeletedListener) => {
   };
 };
 
-export const deleteProject = async (id: string) => {
-  const project = await ProjectModel.findByIdAndDelete(id);
-  if (!project) throw new NotFoundError("Project");
-  // The project goes first: if it does not exist, nothing else is deleted.
-  for (const listener of projectDeletedListeners) await listener(id);
-};
+// One transaction, so no orphans if a step fails; without transaction support the project goes first.
+export const deleteProject = (id: string) =>
+  runInTransaction(async (session) => {
+    const project = await ProjectModel.findByIdAndDelete(id, { session });
+    if (!project) throw new NotFoundError("Project");
+    for (const listener of projectDeletedListeners) await listener(id, session);
+  });
 
 type LoadedProject = Awaited<ReturnType<typeof getProject>>;
 
-// Environments live inside the project, so each change loads the project, edits it and saves it.
-// save() also runs the schema rules (reserved names, limits) as a last safety net.
+// Environments live inside the project, so each change loads, edits and saves it (save() runs the schema rules).
 const findEnvironment = (project: LoadedProject, environmentId: string) => {
   const environment = project.environments.id(environmentId);
   if (!environment) throw new NotFoundError("Environment");
@@ -137,8 +137,7 @@ export const deleteEnvironment = async (projectId: string, environmentId: string
 
 // The two functions below are used by the incidents module (through index.ts).
 
-// Gives out the next BUG number of a project. The counter only goes up, so a number is never reused.
-// $inc is one step in the database, so two incidents created at the same time never get the same number.
+// Next BUG number of a project; $inc is atomic, so a number is never reused or given twice.
 export const reserveIncidentNumber = async (projectId: string) => {
   const project = await ProjectModel.findByIdAndUpdate(
     projectId,

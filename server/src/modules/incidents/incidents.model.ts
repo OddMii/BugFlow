@@ -55,8 +55,7 @@ const optionalText = (maxlength: number) => ({
   type: String,
   trim: true,
   maxlength,
-  // An empty box in the form means "not filled in", so we save nothing instead of an empty text.
-  // It must also accept undefined: if it throws, Mongoose keeps the old value without telling anyone.
+  // An empty box means "not filled in"; undefined must pass too, or Mongoose silently keeps the old value.
   set: (value?: string) => (value === undefined || value.trim() === "" ? undefined : value),
 });
 

@@ -17,7 +17,10 @@ import {
 } from "../../../../src/modules/projects/projects.service";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../src/shared/http/httpErrors";
 
-// There is no test database, so the model's database calls are replaced.
+// There is no test database, so the model's database calls are replaced, and the transaction just runs the work.
+vi.mock("../../../../src/shared/database/transaction", () => ({
+  runInTransaction: (work: (session?: unknown) => Promise<unknown>) => work(undefined),
+}));
 afterEach(() => vi.restoreAllMocks());
 
 const ID = "64b7f0c2a1b2c3d4e5f60718";
@@ -160,7 +163,7 @@ describe("deleteProject", () => {
 
     await deleteProject(ID);
 
-    expect(remove).toHaveBeenCalledWith(ID);
+    expect(remove).toHaveBeenCalledWith(ID, { session: undefined });
   });
 
   test("throws NotFoundError when there is no such project", async () => {
@@ -315,7 +318,7 @@ describe("onProjectDeleted", () => {
     await deleteProject(ID);
     stop();
 
-    expect(remove).toHaveBeenCalledWith(ID);
+    expect(remove).toHaveBeenCalledWith(ID, { session: undefined });
     expect(calls).toEqual(["deleted", `listener ${ID}`]);
   });
 

@@ -4,7 +4,10 @@ import app from "../../../../src/app";
 import IncidentModel from "../../../../src/modules/incidents/incidents.model";
 import ProjectModel from "../../../../src/modules/projects/projects.model";
 
-// The real app with the real wiring in app.ts. Only the database calls are replaced.
+// The real app with the real wiring in app.ts. Only the database calls are replaced, and the transaction just runs the work.
+vi.mock("../../../../src/shared/database/transaction", () => ({
+  runInTransaction: (work: (session?: unknown) => Promise<unknown>) => work(undefined),
+}));
 afterEach(() => vi.restoreAllMocks());
 
 const ID = "64b7f0c2a1b2c3d4e5f60718";
@@ -17,7 +20,7 @@ describe("DELETE /api/projects/:id", () => {
     const response = await request(app).delete(`/api/projects/${ID}`);
 
     expect(response.status).toBe(204);
-    expect(deleteMany).toHaveBeenCalledWith({ projectId: ID });
+    expect(deleteMany).toHaveBeenCalledWith({ projectId: ID }, { session: undefined });
   });
 
   test("deletes no incidents when the project does not exist", async () => {

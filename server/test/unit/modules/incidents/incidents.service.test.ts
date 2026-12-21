@@ -225,49 +225,74 @@ describe("updateIncident", () => {
 });
 
 describe("changeIncidentStatus", () => {
-  test("switches between open and investigating and writes the history", async () => {
-    const { incident, save } = loadIncident();
+  type UpdateChange = {
+    $set: Record<string, unknown>;
+    $unset?: Record<string, unknown>;
+    $push: { statusHistory: Record<string, unknown> };
+  };
+
+  // The change is one findOneAndUpdate, so the tests look at the filter and the update it receives.
+  const mockUpdate = (from: string = "open", result: unknown = existingIncident()) => {
+    vi.spyOn(IncidentModel, "findById").mockResolvedValue(existingIncident({ status: from }));
+    const update = vi.spyOn(IncidentModel, "findOneAndUpdate").mockResolvedValue(result as never);
+    const sent = () => ({
+      filter: update.mock.calls[0][0] as unknown as Record<string, unknown>,
+      change: update.mock.calls[0][1] as unknown as UpdateChange,
+      options: update.mock.calls[0][2],
+    });
+    return { update, sent };
+  };
+
+  test("switches between open and investigating with one update that writes the history", async () => {
+    const { update, sent } = mockUpdate();
 
     await changeIncidentStatus(ID, { status: "investigating" });
 
-    expect(incident.status).toBe("investigating");
-    expect(incident.statusHistory).toHaveLength(1);
-    expect(incident.statusHistory[0]).toMatchObject({ previousStatus: "open", newStatus: "investigating" });
-    expect(incident.resolvedAt).toBeUndefined();
-    expect(save).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
+    const { filter, change, options } = sent();
+    expect(filter).toEqual({ _id: ID, status: "open" });
+    expect(change.$set).toEqual({ status: "investigating" });
+    expect(change.$unset).toEqual({ resolvedAt: "", resolutionNote: "" });
+    expect(change.$push.statusHistory).toMatchObject({ previousStatus: "open", newStatus: "investigating" });
+    expect(change.$push.statusHistory).not.toHaveProperty("note");
+    expect(options).toEqual({ new: true });
   });
 
   test("resolving sets the date and keeps the note in the incident and the history", async () => {
-    const { incident } = loadIncident();
+    const { sent } = mockUpdate();
 
     await changeIncidentStatus(ID, { status: "resolved", resolutionNote: "Fixed the handler" });
 
-    expect(incident.status).toBe("resolved");
-    expect(incident.resolvedAt).toBeInstanceOf(Date);
-    expect(incident.resolutionNote).toBe("Fixed the handler");
-    expect(incident.statusHistory[0]).toMatchObject({ newStatus: "resolved", note: "Fixed the handler" });
+    const { change } = sent();
+    expect(change.$set).toMatchObject({ status: "resolved", resolutionNote: "Fixed the handler" });
+    expect(change.$set.resolvedAt).toBeInstanceOf(Date);
+    expect(change.$unset).toBeUndefined();
+    expect(change.$push.statusHistory).toMatchObject({ newStatus: "resolved", note: "Fixed the handler" });
+    // The incident and its history record share one date.
+    expect(change.$push.statusHistory.changedAt).toBe(change.$set.resolvedAt);
   });
 
   test("resolving without a note is fine", async () => {
-    const { incident } = loadIncident();
+    const { sent } = mockUpdate();
 
     await changeIncidentStatus(ID, { status: "resolved" });
 
-    expect(incident.resolvedAt).toBeInstanceOf(Date);
-    expect(incident.resolutionNote).toBeUndefined();
+    const { change } = sent();
+    expect(change.$set.resolvedAt).toBeInstanceOf(Date);
+    expect(change.$set).not.toHaveProperty("resolutionNote");
+    expect(change.$push.statusHistory).not.toHaveProperty("note");
   });
 
-  test("reopening clears the resolution but keeps the earlier history", async () => {
-    const { incident } = loadIncident();
-    await changeIncidentStatus(ID, { status: "resolved", resolutionNote: "Done" });
+  test("reopening clears the resolution and only adds to the history", async () => {
+    const { sent } = mockUpdate("resolved");
 
     await changeIncidentStatus(ID, { status: "open" });
 
-    expect(incident.status).toBe("open");
-    expect(incident.resolvedAt).toBeUndefined();
-    expect(incident.resolutionNote).toBeUndefined();
-    expect(incident.statusHistory).toHaveLength(2);
-    expect(incident.statusHistory[0].note).toBe("Done");
+    const { filter, change } = sent();
+    expect(filter.status).toBe("resolved");
+    expect(change.$set).toEqual({ status: "open" });
+    expect(change.$unset).toEqual({ resolvedAt: "", resolutionNote: "" });
+    expect(change.$push.statusHistory).toMatchObject({ previousStatus: "resolved", newStatus: "open" });
   });
 
   test.each([
@@ -275,14 +300,28 @@ describe("changeIncidentStatus", () => {
     ["resolved", "investigating"],
     ["investigating", "investigating"],
   ] as const)("refuses to change from %s to %s", async (from, to) => {
-    const { save } = loadIncident(existingIncident({ status: from }));
+    const { update } = mockUpdate(from);
 
     await expect(changeIncidentStatus(ID, { status: to })).rejects.toBeInstanceOf(ConflictError);
-    expect(save).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
   test("throws NotFoundError when there is no such incident", async () => {
     vi.spyOn(IncidentModel, "findById").mockResolvedValue(null);
+
+    await expect(changeIncidentStatus(ID, { status: "resolved" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("throws ConflictError when the status changed after it was read", async () => {
+    mockUpdate("open", null);
+    vi.spyOn(IncidentModel, "exists").mockResolvedValue({ _id: ID } as never);
+
+    await expect(changeIncidentStatus(ID, { status: "resolved" })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  test("throws NotFoundError when the incident was deleted after it was read", async () => {
+    mockUpdate("open", null);
+    vi.spyOn(IncidentModel, "exists").mockResolvedValue(null);
 
     await expect(changeIncidentStatus(ID, { status: "resolved" })).rejects.toBeInstanceOf(NotFoundError);
   });
@@ -310,7 +349,7 @@ describe("deleteIncidentsOfProject", () => {
 
     await deleteIncidentsOfProject(PROJECT_ID);
 
-    expect(deleteMany).toHaveBeenCalledWith({ projectId: PROJECT_ID });
+    expect(deleteMany).toHaveBeenCalledWith({ projectId: PROJECT_ID }, { session: undefined });
   });
 });
 

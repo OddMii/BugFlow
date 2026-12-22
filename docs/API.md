@@ -12,6 +12,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - [Projects](#projects)
 - [Environments](#environments)
 - [Incidents](#incidents)
+- [API keys](#api-keys)
 - [Error codes](#error-codes)
 
 ## Conventions
@@ -294,6 +295,19 @@ The only way to change a status. The server writes the new status, the history r
 
 - **Response 204:** no body.
 - **Errors:** `400` bad id, `404` unknown incident.
+
+---
+
+## API keys
+
+### POST /api/api-keys
+
+Creates an API key for an existing project.
+
+- **Body:** `projectId` (valid id), `name` (trimmed, 2–50 characters).
+- **Response 201:** `id`, `projectId`, `name`, `keyPrefix`, `createdAt` and `key`, the full key. **The key is shown only here.** The server saves only its hash and cannot show it again.
+- **Errors:** `400` bad `projectId` or `name`; `404` unknown project.
+- Deleting a project (`DELETE /api/projects/:id`) also deletes its API keys.
 
 ---
 

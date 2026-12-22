@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import ApiKeyModel, { API_KEY_PREFIX_LENGTH } from "../../../../src/modules/apiKeys/apiKeys.model";
-import { createApiKey, generateApiKey, hashApiKey } from "../../../../src/modules/apiKeys/apiKeys.service";
+import { createApiKey, deleteApiKeysOfProject, generateApiKey, hashApiKey } from "../../../../src/modules/apiKeys/apiKeys.service";
 import * as projects from "../../../../src/modules/projects";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 
@@ -60,5 +60,16 @@ describe("createApiKey", () => {
     vi.mocked(projects.assertProjectExists).mockRejectedValue(new NotFoundError("Project"));
     await expect(createApiKey(PROJECT_ID, "Production server")).rejects.toBeInstanceOf(NotFoundError);
     expect(ApiKeyModel.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteApiKeysOfProject", () => {
+  test("deletes the keys of that project, inside the given session", async () => {
+    const deleteMany = vi.spyOn(ApiKeyModel, "deleteMany").mockResolvedValue({ deletedCount: 2 } as never);
+    const session = {} as never;
+
+    await deleteApiKeysOfProject("64b7f0c2a1b2c3d4e5f60718", session);
+
+    expect(deleteMany).toHaveBeenCalledWith({ projectId: "64b7f0c2a1b2c3d4e5f60718" }, { session });
   });
 });

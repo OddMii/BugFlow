@@ -1,6 +1,7 @@
 import request from "supertest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import app from "../../../../src/app";
+import ApiKeyModel from "../../../../src/modules/apiKeys/apiKeys.model";
 import IncidentModel from "../../../../src/modules/incidents/incidents.model";
 import ProjectModel from "../../../../src/modules/projects/projects.model";
 
@@ -13,24 +14,28 @@ afterEach(() => vi.restoreAllMocks());
 const ID = "64b7f0c2a1b2c3d4e5f60718";
 
 describe("DELETE /api/projects/:id", () => {
-  test("also deletes the incidents of the project", async () => {
+  test("also deletes the incidents and the API keys of the project", async () => {
     vi.spyOn(ProjectModel, "findByIdAndDelete").mockResolvedValue({} as never);
     const deleteMany = vi.spyOn(IncidentModel, "deleteMany").mockResolvedValue({ deletedCount: 2 } as never);
+    const deleteKeys = vi.spyOn(ApiKeyModel, "deleteMany").mockResolvedValue({ deletedCount: 1 } as never);
 
     const response = await request(app).delete(`/api/projects/${ID}`);
 
     expect(response.status).toBe(204);
     expect(deleteMany).toHaveBeenCalledWith({ projectId: ID }, { session: undefined });
+    expect(deleteKeys).toHaveBeenCalledWith({ projectId: ID }, { session: undefined });
   });
 
-  test("deletes no incidents when the project does not exist", async () => {
+  test("deletes no incidents or API keys when the project does not exist", async () => {
     vi.spyOn(ProjectModel, "findByIdAndDelete").mockResolvedValue(null);
     const deleteMany = vi.spyOn(IncidentModel, "deleteMany");
+    const deleteKeys = vi.spyOn(ApiKeyModel, "deleteMany");
 
     const response = await request(app).delete(`/api/projects/${ID}`);
 
     expect(response.status).toBe(404);
     expect(deleteMany).not.toHaveBeenCalled();
+    expect(deleteKeys).not.toHaveBeenCalled();
   });
 });
 

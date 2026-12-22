@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { ClientSession } from "mongoose";
 import { assertProjectExists } from "../projects";
 import ApiKeyModel, { API_KEY_PREFIX_LENGTH } from "./apiKeys.model";
 
@@ -25,4 +26,9 @@ export const createApiKey = async (projectId: string, name: string) => {
   const { key, keyPrefix, keyHash } = generateApiKey();
   const apiKey = await ApiKeyModel.create({ projectId, name, keyPrefix, keyHash });
   return { apiKey, key };
+};
+
+// Called when a project is deleted: its keys must stop working and cannot be left without a project.
+export const deleteApiKeysOfProject = async (projectId: string, session?: ClientSession) => {
+  await ApiKeyModel.deleteMany({ projectId }, { session });
 };

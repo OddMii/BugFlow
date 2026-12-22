@@ -2,7 +2,7 @@ import { Schema, model } from "mongoose";
 import type { HydratedDocument, InferSchemaType } from "mongoose";
 
 export const API_KEY_NAME_MIN_LENGTH = 2;
-export const API_KEY_NAME_MAX_LENGTH = 60;
+export const API_KEY_NAME_MAX_LENGTH = 50;
 export const API_KEY_PREFIX_LENGTH = 8;
 
 const toPublic = (_doc: unknown, { _id, keyHash: _keyHash, ...rest }: { _id?: unknown; keyHash?: unknown }) => ({

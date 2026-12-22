@@ -300,6 +300,14 @@ The only way to change a status. The server writes the new status, the history r
 
 ## API keys
 
+### GET /api/api-keys?projectId=
+
+Lists the API keys of a project, newest first.
+
+- **Query:** `projectId` (valid id, required).
+- **Response 200:** a list of `id`, `projectId`, `name`, `keyPrefix`, `createdAt` and, when set, `lastUsedAt` and `revokedAt`. Never the full key or its hash: the database read leaves `keyHash` out (projection) and the answer is built field by field (`toApiKeyResponse`).
+- **Errors:** `400` missing or bad `projectId`; `404` unknown project.
+
 ### POST /api/api-keys
 
 Creates an API key for an existing project.

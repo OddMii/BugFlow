@@ -7,3 +7,5 @@ export const createApiKeyBody = z.object({
   projectId: objectId,
   name: z.string().trim().min(API_KEY_NAME_MIN_LENGTH).max(API_KEY_NAME_MAX_LENGTH),
 });
+
+export const listApiKeysQuery = z.object({ projectId: objectId });

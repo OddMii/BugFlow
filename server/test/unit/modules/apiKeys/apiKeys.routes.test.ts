@@ -55,3 +55,28 @@ describe("POST /api/api-keys", () => {
     expect(response.status).toBe(404);
   });
 });
+
+describe("GET /api/api-keys", () => {
+  test("returns the keys of the project", async () => {
+    const keys = [{ ...saved, createdAt: "2026-01-01T00:00:00.000Z" }];
+    vi.mocked(service.listApiKeys).mockResolvedValue(keys);
+
+    const response = await request(app).get(`/api/api-keys?projectId=${PROJECT_ID}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(keys);
+    expect(service.listApiKeys).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  test.each([["a missing", ""], ["a bad", "?projectId=123"]])("rejects %s projectId with 400", async (_l, qs) => {
+    const response = await request(app).get(`/api/api-keys${qs}`);
+    expect(response.status).toBe(400);
+    expect(service.listApiKeys).not.toHaveBeenCalled();
+  });
+
+  test("answers 404 for an unknown project", async () => {
+    vi.mocked(service.listApiKeys).mockRejectedValue(new NotFoundError("Project"));
+    const response = await request(app).get(`/api/api-keys?projectId=${PROJECT_ID}`);
+    expect(response.status).toBe(404);
+  });
+});

@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { ClientSession } from "mongoose";
 import { assertProjectExists } from "../projects";
+import { API_KEY_PUBLIC_PROJECTION, toApiKeyResponse } from "./apiKeys.dto";
 import ApiKeyModel, { API_KEY_PREFIX_LENGTH } from "./apiKeys.model";
+import type { ApiKeyResponse } from "./apiKeys.types";
 
 export const API_KEY_TOKEN = "bf_";
 // 32 random bytes = 256 bits.
@@ -31,4 +33,11 @@ export const createApiKey = async (projectId: string, name: string) => {
 // Called when a project is deleted: its keys must stop working and cannot be left without a project.
 export const deleteApiKeysOfProject = async (projectId: string, session?: ClientSession) => {
   await ApiKeyModel.deleteMany({ projectId }, { session });
+};
+
+// Newest first. The projection keeps keyHash out of the database read, and the DTO filters again.
+export const listApiKeys = async (projectId: string): Promise<ApiKeyResponse[]> => {
+  await assertProjectExists(projectId);
+  const stored = await ApiKeyModel.find({ projectId }, API_KEY_PUBLIC_PROJECTION).sort({ createdAt: -1 }).lean();
+  return stored.map(toApiKeyResponse);
 };

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import ApiKeyModel, { API_KEY_PREFIX_LENGTH } from "../../../../src/modules/apiKeys/apiKeys.model";
-import { createApiKey, deleteApiKeysOfProject, generateApiKey, hashApiKey } from "../../../../src/modules/apiKeys/apiKeys.service";
+import { createApiKey, deleteApiKeysOfProject, generateApiKey, hashApiKey, revokeApiKey } from "../../../../src/modules/apiKeys/apiKeys.service";
 import * as projects from "../../../../src/modules/projects";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 
@@ -60,6 +60,54 @@ describe("createApiKey", () => {
     vi.mocked(projects.assertProjectExists).mockRejectedValue(new NotFoundError("Project"));
     await expect(createApiKey(PROJECT_ID, "Production server")).rejects.toBeInstanceOf(NotFoundError);
     expect(ApiKeyModel.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("revokeApiKey", () => {
+  const PROJECT_ID = "64b7f0c2a1b2c3d4e5f60718";
+  const KEY_ID = "64b7f0c2a1b2c3d4e5f60999";
+  const stored = (revokedAt?: Date) => ({
+    _id: KEY_ID,
+    projectId: PROJECT_ID,
+    name: "CI",
+    keyPrefix: "bf_abcde",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    ...(revokedAt ? { revokedAt } : {}),
+  });
+  const mockLean = (value: unknown) => ({ lean: () => Promise.resolve(value) }) as never;
+
+  beforeEach(() => vi.restoreAllMocks());
+
+  test("sets revokedAt only on an active key of that project", async () => {
+    const update = vi
+      .spyOn(ApiKeyModel, "findOneAndUpdate")
+      .mockReturnValue(mockLean(stored(new Date("2026-02-01T00:00:00.000Z"))));
+
+    const result = await revokeApiKey(PROJECT_ID, KEY_ID);
+
+    expect(update.mock.calls[0]?.[0]).toEqual({ _id: KEY_ID, projectId: PROJECT_ID, revokedAt: null });
+    expect(result.revokedAt).toBe("2026-02-01T00:00:00.000Z");
+  });
+
+  test("an already revoked key keeps its first revokedAt", async () => {
+    vi.spyOn(ApiKeyModel, "findOneAndUpdate").mockReturnValue(mockLean(null));
+    vi.spyOn(ApiKeyModel, "findOne").mockReturnValue(mockLean(stored(new Date("2026-01-05T00:00:00.000Z"))));
+
+    const result = await revokeApiKey(PROJECT_ID, KEY_ID);
+
+    expect(result.revokedAt).toBe("2026-01-05T00:00:00.000Z");
+  });
+
+  test("a key that is not in the project gives 404", async () => {
+    vi.spyOn(ApiKeyModel, "findOneAndUpdate").mockReturnValue(mockLean(null));
+    vi.spyOn(ApiKeyModel, "findOne").mockReturnValue(mockLean(null));
+
+    await expect(revokeApiKey(PROJECT_ID, KEY_ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("never returns the hash", async () => {
+    vi.spyOn(ApiKeyModel, "findOneAndUpdate").mockReturnValue(mockLean({ ...stored(new Date()), keyHash: "secret" }));
+    expect(await revokeApiKey(PROJECT_ID, KEY_ID)).not.toHaveProperty("keyHash");
   });
 });
 

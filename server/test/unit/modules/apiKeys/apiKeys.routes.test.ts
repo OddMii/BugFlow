@@ -56,6 +56,37 @@ describe("POST /api/api-keys", () => {
   });
 });
 
+describe("POST /api/api-keys/:id/revoke", () => {
+  const KEY_ID = "64b7f0c2a1b2c3d4e5f60999";
+  const url = (id = KEY_ID, qs = `?projectId=${PROJECT_ID}`) => `/api/api-keys/${id}/revoke${qs}`;
+
+  test("revokes the key and returns its public data", async () => {
+    const revoked = { ...saved, revokedAt: "2026-01-02T00:00:00.000Z" };
+    vi.mocked(service.revokeApiKey).mockResolvedValue(revoked as never);
+
+    const response = await request(app).post(url());
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(revoked);
+    expect(service.revokeApiKey).toHaveBeenCalledWith(PROJECT_ID, KEY_ID);
+  });
+
+  test.each([
+    ["a bad key id", url("123")],
+    ["a missing projectId", url(KEY_ID, "")],
+    ["a bad projectId", url(KEY_ID, "?projectId=123")],
+  ])("rejects %s with 400", async (_label, path) => {
+    const response = await request(app).post(path);
+    expect(response.status).toBe(400);
+    expect(service.revokeApiKey).not.toHaveBeenCalled();
+  });
+
+  test("answers 404 for an unknown key", async () => {
+    vi.mocked(service.revokeApiKey).mockRejectedValue(new NotFoundError("API key"));
+    expect((await request(app).post(url())).status).toBe(404);
+  });
+});
+
 describe("GET /api/api-keys", () => {
   test("returns the keys of the project", async () => {
     const keys = [{ ...saved, createdAt: "2026-01-01T00:00:00.000Z" }];

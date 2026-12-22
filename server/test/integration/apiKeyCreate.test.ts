@@ -72,6 +72,63 @@ describe("POST /api/api-keys", () => {
   });
 });
 
+describe("POST /api/api-keys/:id/revoke", () => {
+  const create = async (projectId: string, name: string) =>
+    (await request(app).post("/api/api-keys").send({ projectId, name })).body as { id: string; key: string };
+  const revoke = (projectId: string, id: string) => request(app).post(`/api/api-keys/${id}/revoke?projectId=${projectId}`);
+
+  test("sets revokedAt, keeps the key in the database and leaves other keys alone", async () => {
+    const project = await createProject();
+    const target = await create(project.id, "Target");
+    const other = await create(project.id, "Other");
+
+    const response = await revoke(project.id, target.id);
+
+    expect(response.status).toBe(200);
+    expect(typeof response.body.revokedAt).toBe("string");
+    expect(response.body).not.toHaveProperty("keyHash");
+    const stored = await rawKeys();
+    expect(stored).toHaveLength(2);
+    expect(stored.find((k) => String(k._id) === target.id)?.revokedAt).toBeInstanceOf(Date);
+    expect(stored.find((k) => String(k._id) === other.id)?.revokedAt).toBeUndefined();
+  });
+
+  test("a second revoke keeps the original date", async () => {
+    const project = await createProject();
+    const { id } = await create(project.id, "Target");
+
+    const first = await revoke(project.id, id);
+    const second = await revoke(project.id, id);
+
+    expect(second.status).toBe(200);
+    expect(second.body.revokedAt).toBe(first.body.revokedAt);
+  });
+
+  test("a key of another project gives 404 and stays active", async () => {
+    const owner = await createProject({ name: "Owner" });
+    const stranger = await createProject({ name: "Stranger" });
+    const { id } = await create(owner.id, "Target");
+
+    expect((await revoke(stranger.id, id)).status).toBe(404);
+    expect((await rawKeys())[0]?.revokedAt).toBeUndefined();
+  });
+
+  test("an unknown key gives 404", async () => {
+    const project = await createProject();
+    expect((await revoke(project.id, MISSING_ID)).status).toBe(404);
+  });
+
+  test("the list shows revokedAt", async () => {
+    const project = await createProject();
+    const { id } = await create(project.id, "Target");
+    await revoke(project.id, id);
+
+    const list = await request(app).get(`/api/api-keys?projectId=${project.id}`);
+
+    expect(list.body[0].revokedAt).toEqual(expect.any(String));
+  });
+});
+
 describe("deleting a project", () => {
   test("deletes its API keys and keeps the keys of other projects", async () => {
     const doomed = await createProject({ name: "Doomed" });
@@ -94,5 +151,62 @@ describe("deleting a project", () => {
     expect((await request(app).delete(`/api/projects/${MISSING_ID}`)).status).toBe(404);
 
     expect(await rawKeys()).toHaveLength(1);
+  });
+});
+
+describe("using a key", () => {
+  const create = async (projectId: string, name: string) =>
+    (await request(app).post("/api/api-keys").send({ projectId, name })).body as { id: string; key: string };
+  const verify = (key: string) => request(app).get("/api/api-keys/verify").set("Authorization", `Bearer ${key}`);
+
+  test("an active key works, and its use is recorded", async () => {
+    const project = await createProject();
+    const { key, id } = await create(project.id, "CI");
+
+    const response = await verify(key);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ id, projectId: project.id, name: "CI" });
+    expect((await rawKeys())[0]?.lastUsedAt).toBeInstanceOf(Date);
+  });
+
+  test("after revoke the same key gets 401, and its history stays in the database", async () => {
+    const project = await createProject();
+    const { key, id } = await create(project.id, "CI");
+    await verify(key);
+    const usedAt = (await rawKeys())[0]?.lastUsedAt;
+
+    expect((await request(app).post(`/api/api-keys/${id}/revoke?projectId=${project.id}`)).status).toBe(200);
+    const rejected = await verify(key);
+    const viaHeader = await request(app).get("/api/api-keys/verify").set("X-API-Key", key);
+
+    expect(rejected.status).toBe(401);
+    expect(rejected.body.error.code).toBe("UNAUTHORIZED");
+    expect(viaHeader.status).toBe(401);
+    const stored = await rawKeys();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.revokedAt).toBeInstanceOf(Date);
+    // The rejected tries did not count as use.
+    expect(stored[0]?.lastUsedAt).toEqual(usedAt);
+    expect(stored[0]?.name).toBe("CI");
+  });
+
+  test("revoking one key leaves another key of the project working", async () => {
+    const project = await createProject();
+    const first = await create(project.id, "First");
+    const second = await create(project.id, "Second");
+
+    await request(app).post(`/api/api-keys/${first.id}/revoke?projectId=${project.id}`);
+
+    expect((await verify(first.key)).status).toBe(401);
+    expect((await verify(second.key)).status).toBe(200);
+  });
+
+  test.each([
+    ["no key", undefined],
+    ["an unknown key", "Bearer bf_notarealkey"],
+  ])("%s gives 401", async (_label, authorization) => {
+    const req = request(app).get("/api/api-keys/verify");
+    expect((authorization ? await req.set("Authorization", authorization) : await req).status).toBe(401);
   });
 });

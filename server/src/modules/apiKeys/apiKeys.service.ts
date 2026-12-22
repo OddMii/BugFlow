@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { ClientSession } from "mongoose";
+import { NotFoundError } from "../../shared/http/httpErrors";
 import { assertProjectExists } from "../projects";
 import { API_KEY_PUBLIC_PROJECTION, toApiKeyResponse } from "./apiKeys.dto";
 import ApiKeyModel, { API_KEY_PREFIX_LENGTH } from "./apiKeys.model";
@@ -33,6 +34,23 @@ export const createApiKey = async (projectId: string, name: string) => {
 // Called when a project is deleted: its keys must stop working and cannot be left without a project.
 export const deleteApiKeysOfProject = async (projectId: string, session?: ClientSession) => {
   await ApiKeyModel.deleteMany({ projectId }, { session });
+};
+
+// Revoking sets revokedAt and keeps the document, so the key's history stays. It cannot be undone.
+// The update filter needs the project id (a key of another project is "not found") and an empty
+// revokedAt, so a repeated request never moves the original date. Only this one key is touched.
+export const revokeApiKey = async (projectId: string, id: string): Promise<ApiKeyResponse> => {
+  const revoked = await ApiKeyModel.findOneAndUpdate(
+    { _id: id, projectId, revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+    { returnDocument: "after", projection: API_KEY_PUBLIC_PROJECTION },
+  ).lean();
+  if (revoked) return toApiKeyResponse(revoked);
+
+  // Nothing was updated: the key is already revoked, or it is not in this project.
+  const existing = await ApiKeyModel.findOne({ _id: id, projectId }, API_KEY_PUBLIC_PROJECTION).lean();
+  if (!existing) throw new NotFoundError("API key");
+  return toApiKeyResponse(existing);
 };
 
 // Newest first. The projection keeps keyHash out of the database read, and the DTO filters again.

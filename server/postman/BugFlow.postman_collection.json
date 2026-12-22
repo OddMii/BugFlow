@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "BugFlow API",
-    "description": "Requests and tests for the BugFlow server: projects, environments, incidents and status changes.\n\nRun the whole collection in order (Collection Runner or newman): later requests use ids saved by earlier ones.\nStart the server first (`npm run dev:server` in `server/`). It writes to the database in MONGODB_URI, and folder 5 deletes everything the run created.\n\nVariables: `baseUrl` (default http://localhost:5000) and `missingId`, a valid id that no document has. The other variables are filled in by the tests.",
+    "description": "Requests and tests for the BugFlow server: projects, environments, incidents, status changes and API keys.\n\nRun the whole collection in order (Collection Runner or newman): later requests use ids saved by earlier ones.\nStart the server first (`npm run dev:server` in `server/`). It writes to the database in MONGODB_URI, and folder 5 deletes everything the run created.\n\nVariables: `baseUrl` (default http://localhost:5000) and `missingId`, a valid id that no document has. The other variables are filled in by the tests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -3297,7 +3297,782 @@
       ]
     },
     {
-      "name": "5. Delete Resources",
+      "name": "5. API Keys",
+      "description": "",
+      "item": [
+        {
+          "name": "Valid requests",
+          "description": "",
+          "item": [
+            {
+              "name": "Create API key",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Returns the full key once\", () => pm.expect(body.key).to.match(/^bf_[A-Za-z0-9_-]{43}$/));",
+                      "pm.test(\"Returns the public metadata\", () => {",
+                      "  pm.expect(body.id).to.match(/^[0-9a-f]{24}$/);",
+                      "  pm.expect(body.projectId).to.eql(pm.collectionVariables.get(\"projectId\"));",
+                      "  pm.expect(body.name).to.eql(\"Postman key \" + pm.collectionVariables.get(\"runId\"));",
+                      "  pm.expect(body.keyPrefix).to.eql(body.key.slice(0, 8));",
+                      "  pm.expect(body.createdAt).to.be.a(\"string\");",
+                      "});",
+                      "pm.test(\"Never returns the hash\", () => {",
+                      "  pm.expect(body).to.not.have.property(\"keyHash\");",
+                      "  pm.expect(Object.keys(body).sort()).to.eql([\"createdAt\", \"id\", \"key\", \"keyPrefix\", \"name\", \"projectId\"]);",
+                      "});",
+                      "pm.collectionVariables.set(\"apiKey\", body.key);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"name\": \"  Postman key {{runId}}  \"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create a second key - the key is different",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "pm.test(\"A new random key\", () => pm.expect(pm.response.json().key).to.not.eql(pm.collectionVariables.get(\"apiKey\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"name\": \"Second key\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid requests",
+          "description": "",
+          "item": [
+            {
+              "name": "Name too short",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the field\", () => pm.expect(pm.response.json().error.details.map((d) => d.field)).to.include(\"body.name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"name\": \"a\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Name only spaces",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the field\", () => pm.expect(pm.response.json().error.details.map((d) => d.field)).to.include(\"body.name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"name\": \"   \"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Name too long (51)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the field\", () => pm.expect(pm.response.json().error.details.map((d) => d.field)).to.include(\"body.name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Missing name",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the field\", () => pm.expect(pm.response.json().error.details.map((d) => d.field)).to.include(\"body.name\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Bad project id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the field\", () => pm.expect(pm.response.json().error.details.map((d) => d.field)).to.include(\"body.projectId\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"123\",\n  \"name\": \"CI\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Missing project id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the field\", () => pm.expect(pm.response.json().error.details.map((d) => d.field)).to.include(\"body.projectId\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"CI\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Unknown project",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.be.a(\"string\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{missingId}}\",\n  \"name\": \"CI\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Use and revoke a key",
+          "description": "Create a key, use it, check the project and lastUsedAt, revoke it, and get 401.",
+          "item": [
+            {
+              "name": "1. Create a key for the scenario",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"A new key has no lastUsedAt\", () => pm.expect(body).to.not.have.property(\"lastUsedAt\"));",
+                      "pm.collectionVariables.set(\"usageKey\", body.key);",
+                      "pm.collectionVariables.set(\"usageKeyId\", body.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"name\": \"Usage key {{runId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "2. List: the key was never used",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const key = pm.response.json().find((k) => k.id === pm.collectionVariables.get(\"usageKeyId\"));",
+                      "pm.test(\"Never used: no lastUsedAt\", () => {",
+                      "  pm.expect(key).to.be.an(\"object\");",
+                      "  pm.expect(key).to.not.have.property(\"lastUsedAt\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "3. Authenticated request (Bearer): the project is identified",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"The project comes from the key\", () => pm.expect(body.projectId).to.eql(pm.collectionVariables.get(\"projectId\")));",
+                      "pm.test(\"The key is identified\", () => pm.expect(body.id).to.eql(pm.collectionVariables.get(\"usageKeyId\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{usageKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys/verify",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys",
+                    "verify"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "4. List: lastUsedAt is set",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const key = pm.response.json().find((k) => k.id === pm.collectionVariables.get(\"usageKeyId\"));",
+                      "pm.test(\"lastUsedAt is a recent date\", () => {",
+                      "  const age = Date.now() - new Date(key.lastUsedAt).getTime();",
+                      "  pm.expect(age).to.be.within(-5000, 60000);",
+                      "});",
+                      "pm.collectionVariables.set(\"usageFirstUsedAt\", key.lastUsedAt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "5. Second request (X-API-Key): the project comes from the key, not the query",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Still the key's own project\", () => pm.expect(pm.response.json().projectId).to.eql(pm.collectionVariables.get(\"projectId\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-API-Key",
+                    "value": "{{usageKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys/verify?projectId={{otherProjectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys",
+                    "verify"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{otherProjectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "6. List: lastUsedAt did not go back",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const key = pm.response.json().find((k) => k.id === pm.collectionVariables.get(\"usageKeyId\"));",
+                      "pm.test(\"lastUsedAt is the same or later\", () => {",
+                      "  pm.expect(new Date(key.lastUsedAt).getTime()).to.be.at.least(new Date(pm.collectionVariables.get(\"usageFirstUsedAt\")).getTime());",
+                      "});",
+                      "pm.collectionVariables.set(\"usageLastUsedAt\", key.lastUsedAt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "7. Revoke the key",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"revokedAt is set\", () => pm.expect(pm.response.json().revokedAt).to.be.a(\"string\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys/{{usageKeyId}}/revoke?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys",
+                    "{{usageKeyId}}",
+                    "revoke"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "8. The revoked key gets 401",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+                      "pm.test(\"Code is UNAUTHORIZED\", () => pm.expect(pm.response.json().error.code).to.eql(\"UNAUTHORIZED\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{usageKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys/verify",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys",
+                    "verify"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "9. List: the rejected request did not change lastUsedAt",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const key = pm.response.json().find((k) => k.id === pm.collectionVariables.get(\"usageKeyId\"));",
+                      "pm.test(\"lastUsedAt is unchanged\", () => pm.expect(key.lastUsedAt).to.eql(pm.collectionVariables.get(\"usageLastUsedAt\")));",
+                      "pm.test(\"The key stays in the list as revoked\", () => pm.expect(key.revokedAt).to.be.a(\"string\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/api-keys?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "api-keys"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Delete Resources",
       "description": "Deletes what the run created and checks the side effects. Run last.",
       "item": [
         {
@@ -3735,6 +4510,26 @@
     },
     {
       "key": "secondIncidentId",
+      "value": ""
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    },
+    {
+      "key": "usageKey",
+      "value": ""
+    },
+    {
+      "key": "usageKeyId",
+      "value": ""
+    },
+    {
+      "key": "usageFirstUsedAt",
+      "value": ""
+    },
+    {
+      "key": "usageLastUsedAt",
       "value": ""
     }
   ]

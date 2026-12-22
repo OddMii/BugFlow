@@ -155,3 +155,8 @@ export const assertProjectEnvironment = async (projectId: string, environmentId:
     throw new ValidationError([{ field: "environmentId", message: "Is not an environment of this project" }]);
   }
 };
+
+// For modules that own data of a project (API keys): throws NotFoundError when the project does not exist.
+export const assertProjectExists = async (id: string) => {
+  await getProject(id);
+};

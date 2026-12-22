@@ -17,6 +17,13 @@ export class ConflictError extends AppError {
   }
 }
 
+export class UnauthorizedError extends AppError {
+  constructor(message = "Authentication required") {
+    super(401, "UNAUTHORIZED", message);
+    this.name = "UnauthorizedError";
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(details: ErrorDetail[]) {
     super(400, "VALIDATION_ERROR", "Invalid request data", details);

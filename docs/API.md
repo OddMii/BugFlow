@@ -12,6 +12,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - [Projects](#projects)
 - [Environments](#environments)
 - [Incidents](#incidents)
+- [API keys](#api-keys)
 - [Error codes](#error-codes)
 
 ## Conventions
@@ -297,12 +298,51 @@ The only way to change a status. The server writes the new status, the history r
 
 ---
 
+## API keys
+
+### GET /api/api-keys?projectId=
+
+Lists the API keys of a project, newest first.
+
+- **Query:** `projectId` (valid id, required).
+- **Response 200:** a list of `id`, `projectId`, `name`, `keyPrefix`, `createdAt` and, when set, `lastUsedAt` and `revokedAt`. Never the full key or its hash: the database read leaves `keyHash` out (projection) and the answer is built field by field (`toApiKeyResponse`).
+- **Errors:** `400` missing or bad `projectId`; `404` unknown project.
+
+### POST /api/api-keys
+
+Creates an API key for an existing project.
+
+- **Body:** `projectId` (valid id), `name` (trimmed, 2–50 characters).
+- **Response 201:** `id`, `projectId`, `name`, `keyPrefix`, `createdAt` and `key`, the full key. **The key is shown only here.** The server saves only its hash and cannot show it again.
+- **Errors:** `400` bad `projectId` or `name`; `404` unknown project.
+- Deleting a project (`DELETE /api/projects/:id`) also deletes its API keys.
+
+### POST /api/api-keys/:id/revoke?projectId=
+
+Revokes one API key. The key stays in the database with `revokedAt` set; it is not deleted.
+
+- **Query:** `projectId` (valid id, required). The key must belong to this project.
+- **Response 200:** the public data of the key (same fields as in the list) with `revokedAt`.
+- **Rules:** a revoked key cannot be activated again. Revoking never touches other keys. A second revoke of the same key answers 200 and keeps the first `revokedAt`. Events already sent with the key stay.
+- **Errors:** `400` bad `id` or `projectId`; `404` unknown key, or a key of another project.
+
+### GET /api/api-keys/verify
+
+Checks an API key. It is also the pattern for any route that must be called with a key (`requireApiKey` in the apiKeys module).
+
+- **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+- **Response 200:** `id`, `projectId`, `name` of the key. Sets `lastUsedAt`.
+- **Errors:** `401` (`UNAUTHORIZED`) when the key is missing, unknown or revoked. A revoked key always gets 401, with the same message as an unknown key, and is not counted as used.
+
+---
+
 ## Error codes
 
 | HTTP status | `error.code` | When |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | A body, a query parameter or an id is invalid. `details` names the fields (`body.name`, `query.projectId`, `params.id`) |
 | 400 | `BAD_REQUEST` | The body is not valid JSON |
+| 401 | `UNAUTHORIZED` | The API key is missing, unknown or revoked |
 | 404 | `NOT_FOUND` | Unknown route, project, environment or incident |
 | 409 | `CONFLICT` | A used name, a sixth environment, an incident that cannot be edited or moved to that status, or a status changed at the same time |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is too large |

@@ -139,4 +139,6 @@ server/          Express app
 
 The app version shown in the footer comes from `version` in `client/package.json`.
 
-For architecture rules and coding conventions, see [CLAUDE.md](CLAUDE.md).
+For the architecture, data model, status rules and the split between client and server, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+For coding rules and conventions, see [CLAUDE.md](CLAUDE.md). Cursor reads [.cursor/rules/bugflow.mdc](.cursor/rules/bugflow.mdc), a short version of the same rules.

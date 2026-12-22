@@ -71,4 +71,8 @@ export const expectShape = <T>(value: unknown, isValid: (value: unknown) => valu
   return value;
 };
 
+export const isRetryableError = (error: unknown): boolean => error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
+export const isStaleDataError = (error: unknown): boolean => error instanceof ApiError && (error.status === 409 || error.status === 404);
+
 export const getErrorText = (error: unknown): string => (error instanceof ApiError ? error.message : GENERIC_MESSAGE);

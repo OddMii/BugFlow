@@ -292,3 +292,50 @@ test('a server that cannot be reached shows an error and a retry button', async 
   click('Try again');
   expect(await screen.findByRole('heading', { name: incident.title })).toBeInTheDocument();
 });
+
+test('a missing incident says so and links back to the incidents list', async () => {
+  await open({}, `/${incident.projectId}/incidents/missing`);
+
+  expect(screen.getByText(/Incident not found\./)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to incidents' })).toHaveAttribute('href', `/${incident.projectId}/incidents`);
+});
+
+test('a status change that failed on the server offers Try again, and the retry saves it', async () => {
+  const api = await open({ status: 'open' });
+  api.failNextChange(503, 'The database is unavailable.');
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  const alert = await screen.findByRole('alertdialog');
+  expect(alert).toHaveTextContent('The database is unavailable.');
+  userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('region', { name: 'Resolution' })).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(current(api)?.status).toBe('resolved');
+});
+
+test('a delete that failed on the server can be retried and then shows the confirmation', async () => {
+  const api = await open();
+  api.failNextChange(500, 'Something went wrong. Please try again.');
+  click('Delete incident');
+  userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+
+  userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('alertdialog', { name: /has been deleted/ })).toBeInTheDocument();
+  expect(current(api)).toBeUndefined();
+});
+
+test('a refusal has no Try again button, and the page loads the incident again', async () => {
+  const api = await open({ status: 'open' });
+  // Someone resolved it in another tab, so this page is out of date.
+  api.state.incidents = api.state.incidents.map((item) => (item.id === incident.id ? { ...item, status: 'resolved' as const } : item));
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  const alert = await screen.findByRole('alertdialog');
+  expect(within(alert).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  userEvent.click(within(alert).getByRole('button', { name: 'Close' }));
+  expect(await screen.findByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
+});

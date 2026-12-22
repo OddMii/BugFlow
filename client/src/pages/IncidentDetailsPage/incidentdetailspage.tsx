@@ -4,6 +4,7 @@ import { Page } from './incidentdetailspage.styled';
 import ProjectBreadcrumb from '../../features/projects/component/ProjectBreadcrumb/ProjectBreadcrumb';
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
 import IncidentDetails from '../../features/incidents/component/IncidentDetails/IncidentDetails';
+import IncidentNotFound from '../../features/incidents/component/IncidentNotFound/IncidentNotFound';
 import BugReportForm from '../../features/incidents/component/BugReportForm/BugReportForm';
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog';
 import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
@@ -23,9 +24,11 @@ const IncidentDetailsPage = () => {
   const projectState = useProject(projectId);
   const navigate = useNavigate();
   const incidentState = useIncident(incidentId);
-  // Only its changes are used here; they also update the cached copy that useIncident reads.
-  const { editIncident, updateIncidentStatus, deleteIncident } = useIncidents(projectId);
-  const { error, attempt, clearError } = useApiError();
+  const { editIncident, updateIncidentStatus, deleteIncident, reload: reloadIncidents } = useIncidents(projectId);
+  const { error, attempt, clearError, retry } = useApiError(() => {
+    incidentState.reload();
+    reloadIncidents();
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [success, setSuccess] = useState<{ title: string; action: SuccessAction }>();
@@ -39,7 +42,6 @@ const IncidentDetailsPage = () => {
     if (wasDeleted) navigate(getProjectIncidentsPath(projectId));
   };
 
-  // The deleted incident is gone from the cache; show only the confirmation until it is closed.
   if (success?.action === 'deleted') {
     return <SuccessDialog subject="bug" name={success.title} action={success.action} onClose={closeSuccess} />;
   }
@@ -58,7 +60,7 @@ const IncidentDetailsPage = () => {
   }
 
   const changeStatus = (id: string, status: IncidentStatus, resolutionNote?: string) =>
-    attempt(() => updateIncidentStatus(id, status, resolutionNote).then(() => true));
+    attempt(() => updateIncidentStatus(id, status, resolutionNote).then(() => true), { retryable: true });
 
   return (
     <Page>
@@ -75,7 +77,7 @@ const IncidentDetailsPage = () => {
           onStatusChange={(status) => changeStatus(incident.id, status)}
         />
       ) : (
-        <p>Incident not found.</p>
+        <IncidentNotFound projectId={projectId} />
       )}
       {incident && isEditing && (
         <BugReportForm
@@ -95,14 +97,19 @@ const IncidentDetailsPage = () => {
           confirmLabel="Delete"
           onCancel={() => setIsDeleting(false)}
           onConfirm={async () => {
-            const isDeleted = await attempt(() => deleteIncident(incident.id).then(() => true));
+            await attempt(
+              async () => {
+                await deleteIncident(incident.id);
+                setSuccess({ title: incident.title, action: 'deleted' });
+              },
+              { retryable: true },
+            );
             setIsDeleting(false);
-            if (isDeleted) setSuccess({ title: incident.title, action: 'deleted' });
           }}
         />
       )}
       {success && <SuccessDialog subject="bug" name={success.title} action={success.action} onClose={closeSuccess} />}
-      {error && <ErrorDialog message={error} onClose={clearError} />}
+      {error && <ErrorDialog message={error} onClose={clearError} onRetry={retry} />}
     </Page>
   );
 };

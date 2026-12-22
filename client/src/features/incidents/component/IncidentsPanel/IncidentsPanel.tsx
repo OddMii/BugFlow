@@ -24,7 +24,7 @@ interface Props {
 
 const IncidentsPanel = ({ projectId, environments }: Props) => {
   const { incidents, status, error: loadError, reload, addIncident, editIncident, updateIncidentStatus, deleteIncident } = useIncidents(projectId);
-  const { error, attempt, clearError } = useApiError();
+  const { error, attempt, clearError, retry } = useApiError(reload);
   const { filters, changeFilters, clearFilters, sort, setSort, visibleIncidents } = useIncidentFilters(incidents, environments);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editing, setEditing] = useState<NumberedIncident>();
@@ -54,7 +54,7 @@ const IncidentsPanel = ({ projectId, environments }: Props) => {
               environments={environments}
               onEdit={setEditing}
               onStatusChange={(incident, newStatus, resolutionNote) =>
-                attempt(() => updateIncidentStatus(incident.id, newStatus, resolutionNote).then(() => true))
+                attempt(() => updateIncidentStatus(incident.id, newStatus, resolutionNote).then(() => true), { retryable: true })
               }
               onDelete={setDeleting}
             />
@@ -90,14 +90,19 @@ const IncidentsPanel = ({ projectId, environments }: Props) => {
           confirmLabel="Delete"
           onCancel={() => setDeleting(undefined)}
           onConfirm={async () => {
-            const isDeleted = await attempt(() => deleteIncident(deleting.id).then(() => true));
+            await attempt(
+              async () => {
+                await deleteIncident(deleting.id);
+                setSuccess({ title: deleting.title, action: 'deleted' });
+              },
+              { retryable: true },
+            );
             setDeleting(undefined);
-            if (isDeleted) setSuccess({ title: deleting.title, action: 'deleted' });
           }}
         />
       )}
       {success && <SuccessDialog subject="bug" name={success.title} action={success.action} onClose={() => setSuccess(undefined)} />}
-      {error && <ErrorDialog message={error} onClose={clearError} />}
+      {error && <ErrorDialog message={error} onClose={clearError} onRetry={retry} />}
     </section>
   );
 };

@@ -1,0 +1,28 @@
+import { createHash, randomBytes } from "node:crypto";
+import { assertProjectExists } from "../projects";
+import ApiKeyModel, { API_KEY_PREFIX_LENGTH } from "./apiKeys.model";
+
+export const API_KEY_TOKEN = "bf_";
+// 32 random bytes = 256 bits.
+const API_KEY_RANDOM_BYTES = 32;
+
+export interface GeneratedApiKey {
+  key: string;
+  keyPrefix: string;
+  keyHash: string;
+}
+
+export const hashApiKey = (key: string): string => createHash("sha256").update(key).digest("hex");
+
+export const generateApiKey = (): GeneratedApiKey => {
+  const key = `${API_KEY_TOKEN}${randomBytes(API_KEY_RANDOM_BYTES).toString("base64url")}`;
+  return { key, keyPrefix: key.slice(0, API_KEY_PREFIX_LENGTH), keyHash: hashApiKey(key) };
+};
+
+// Saves only the hash and the prefix. The full key is in the answer once and cannot be read again.
+export const createApiKey = async (projectId: string, name: string) => {
+  await assertProjectExists(projectId);
+  const { key, keyPrefix, keyHash } = generateApiKey();
+  const apiKey = await ApiKeyModel.create({ projectId, name, keyPrefix, keyHash });
+  return { apiKey, key };
+};

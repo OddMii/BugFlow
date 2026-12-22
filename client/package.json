@@ -25,7 +25,8 @@
     "test:watch": "node scripts/runVitest.mts",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "test:e2e:real": "playwright test -c playwright.real.config.ts"
   },
   "eslintConfig": {
     "extends": [

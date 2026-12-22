@@ -12,3 +12,5 @@ export const CATEGORY_OPTIONS = [
 
 export const SEVERITY_OPTIONS = ['Low', 'Medium', 'High', 'Critical'] as const;
 
+export const STATUS_OPTIONS = ['open', 'investigating', 'resolved'] as const;
+

@@ -1,14 +1,8 @@
 import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
 
-export const Code = styled.p`
-  margin: 16px 0 4px;
-  color: ${theme.TextSecondary};
-  font-size: 13px;
-`;
-
 export const Title = styled.h2`
-  margin: 0 0 16px;
+  margin: 16px 0;
   color: ${theme.TextPrimary};
   font-size: 18px;
   overflow-wrap: anywhere;
@@ -17,16 +11,21 @@ export const Title = styled.h2`
 export const Badges = styled.div`
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   margin-bottom: 16px;
+
+  > span {
+    padding: 3px 4px;
+    font-size: 12px;
+  }
 `;
 
 export const Badge = styled.span<{ $color: string; $background?: string }>`
-  padding: 3px 4px;
+  border: 1px solid ${({ $color }) => `${$color}66`};
   border-radius: 6px;
   background: ${({ $color, $background }) => $background ?? `${$color}1F`};
   color: ${({ $color }) => $color};
-  font-size: 12px;
 `;
 
 export const Card = styled.section`
@@ -38,37 +37,20 @@ export const Card = styled.section`
   overflow-wrap: anywhere;
 
   h3 {
-    margin: 0 0 16px;
+    margin: 16px 0;
     color: ${theme.TextPrimary};
     font-size: 14px;
   }
 `;
 
-export const Description = styled.p`
-  margin: 0;
-  padding-bottom: 20px;
-  border-bottom: 1px solid ${theme.border};
-  color: ${theme.TextSecondary};
-  font-size: 14px;
-  white-space: pre-wrap;
-`;
-
-export const Facts = styled.dl`
+export const Columns = styled.div`
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 16px 0 0;
-  font-size: 13px;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 12px;
 
-  dt {
-    margin-bottom: 4px;
-    color: ${theme.TextSecondary};
-  }
-
-  dd {
-    margin: 0;
-    color: ${theme.TextPrimary};
-    font-weight: 600;
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
@@ -91,17 +73,16 @@ export const Label = styled.h4`
   }
 `;
 
-export const Text = styled.p<{ $color?: string }>`
+export const Text = styled.p`
   margin: 0;
-  color: ${({ $color }) => $color ?? theme.TextSecondary};
+  color: ${theme.TextSecondary};
   font-size: 14px;
-  white-space: pre-wrap;
 `;
 
 export const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 12px;
   margin-top: 16px;
 `;
@@ -120,7 +101,17 @@ export const ActionButton = styled.button`
     background: ${theme.background};
   }
 
+  &[data-success='true'] {
+    border-color: ${theme.success};
+    background: ${theme.success};
+    color: white;
+  }
+
   &[data-danger='true'] {
     color: ${theme.danger};
   }
+`;
+
+export const ReopenButton = styled(ActionButton)`
+  margin-left: auto;
 `;

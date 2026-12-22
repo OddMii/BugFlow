@@ -4,6 +4,8 @@
   "proxy": "http://localhost:5000",
   "private": true,
   "dependencies": {
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query-devtools": "^5.108.9",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
@@ -23,7 +25,8 @@
     "test:watch": "node scripts/runVitest.mts",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "test:e2e:real": "playwright test -c playwright.real.config.ts"
   },
   "eslintConfig": {
     "extends": [

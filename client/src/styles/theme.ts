@@ -11,4 +11,15 @@ export const theme = {
     danger: '#DC2626',
     confirm: '#2563EB',
     success: '#15803D',
+    status: {
+        open: { text: '#1352DB', background: '#DBEAFE' },
+        investigating: { text: '#BE6018', background: '#FEF3C7' },
+        resolved: { text: '#0D8D3C', background: '#DCFCE7' },
+    },
+    severity: {
+        Low: { text: '#64748B', background: '#F1F5F9' },
+        Medium: { text: '#B45309', background: '#FEF3C7' },
+        High: { text: '#DC2626', background: '#FEE2E2' },
+        Critical: { text: '#991B1B', background: '#FECACA' },
+    },
 }

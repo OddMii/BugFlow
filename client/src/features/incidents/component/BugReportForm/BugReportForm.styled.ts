@@ -1,6 +1,5 @@
 import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
-import { SEVERITY_BACKGROUNDS, SEVERITY_COLORS } from '../IncidentList/IncidentList.styled';
 import type { BugSeverity } from '../../types/bugReport.types';
 
 export const Form = styled.form`
@@ -81,16 +80,21 @@ export const SubmitButton = styled.button`
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+
+  &:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
 `;
 
 export const SeveritySelect = styled.select<{ $severity: BugSeverity }>`
   && {
-    background: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_BACKGROUNDS[$severity]};
-    color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
+    background: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].background};
+    color: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].text};
   }
 `;
 
 export const SeverityOption = styled.option<{ $severity: BugSeverity }>`
-  background: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_BACKGROUNDS[$severity]};
-  color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
+  background: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].background};
+  color: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].text};
 `;

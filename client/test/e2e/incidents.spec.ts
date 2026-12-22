@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('reports a bug and opens its details', async ({ page }) => {
   await page.goto('/project-001');
@@ -31,7 +31,7 @@ test('reports a bug and opens its details', async ({ page }) => {
   await expect(success).toBeHidden();
 
   await page.getByRole('link', { name: /BUG-003 Checkout button not responding/ }).click();
-  await expect(page).toHaveURL(/\/project-001\/incidents\/incident-\d+$/);
+  await expect(page).toHaveURL(/\/project-001\/incidents\/incident-new-\d+$/);
 
   // The report must survive a reload of its own address.
   await page.reload();
@@ -100,4 +100,155 @@ test('edits an incident and then deletes it', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page).toHaveURL(/\/project-001\/incidents$/);
   await expect(page.getByRole('link', { name: /Renamed bug/ })).toHaveCount(0);
+});
+
+test('resolves an incident with a note that survives a reload', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: 'Resolve incident' }).click();
+  await page.getByLabel('Resolution note (optional)').fill('Fixed the incorrect API endpoint.');
+  await page.getByRole('form', { name: 'Resolve incident' }).getByRole('button', { name: 'Resolve incident' }).click();
+  await page.reload();
+
+  const resolution = page.getByRole('region', { name: 'Resolution' });
+  await expect(resolution.getByText('Fixed the incorrect API endpoint.')).toBeVisible();
+  await expect(resolution.getByText(/^Resolved on /)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit incident' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Reopen incident' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Resolve incident' })).toBeVisible();
+  await expect(resolution).toHaveCount(0);
+});
+
+test('a status picked in the dropdown survives a reload', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+
+  await page.getByRole('button', { name: /^Status:/ }).click();
+  await page.getByRole('menuitemradio', { name: 'investigating' }).click();
+  await page.reload();
+
+  await expect(page.getByRole('button', { name: 'Status: investigating' })).toBeVisible();
+});
+
+test('a very long description can be expanded, a short one has no toggle', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+  const description = page.getByRole('region', { name: 'Description' });
+  await expect(description.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Edit incident' }).click();
+  await page.getByLabel('Description *').fill('The checkout button stops responding. '.repeat(25));
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+
+  const text = description.locator('p');
+  const collapsed = (await text.boundingBox())?.height ?? 0;
+  await description.getByRole('button', { name: 'Show more' }).click();
+  expect((await text.boundingBox())?.height).toBeGreaterThan(collapsed);
+  await description.getByRole('button', { name: 'Show less' }).click();
+  expect((await text.boundingBox())?.height).toBe(collapsed);
+});
+
+test('activity history keeps resolve notes and shows older events on demand', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+  const history = page.getByRole('region', { name: 'Activity History' });
+
+  for (let round = 1; round <= 3; round += 1) {
+    await page.getByRole('button', { name: 'Resolve incident' }).click();
+    await page.getByLabel('Resolution note (optional)').fill(`Fix number ${round}`);
+    await page.getByRole('form', { name: 'Resolve incident' }).getByRole('button', { name: 'Resolve incident' }).click();
+    await page.getByRole('button', { name: 'Reopen incident' }).click();
+  }
+  await page.reload();
+
+  await expect(history.getByRole('listitem')).toHaveCount(3);
+  await history.getByRole('button', { name: 'Show more' }).click();
+  await expect(history.getByRole('listitem')).toHaveCount(7);
+  await expect(history.getByText('Fix number 1')).toBeVisible();
+});
+
+test('the actions and resolve card stay in the main column, and history notes show 2 lines', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('link', { name: /BUG-001/ }).click();
+  const reproduction = page.getByRole('region', { name: 'Reproduction details' });
+  await page.getByRole('button', { name: 'Resolve incident' }).click();
+  const form = page.getByRole('form', { name: 'Resolve incident' });
+  // Read after the click: boxes are relative to the viewport, which the click may scroll.
+  const column = await reproduction.boundingBox();
+  expect((await form.boundingBox())?.width).toBe(column?.width);
+  const button = await page.getByRole('button', { name: 'Delete incident' }).boundingBox();
+  expect(button?.y).toBeGreaterThan((column?.y ?? 0) + (column?.height ?? 0));
+
+  await page.getByLabel('Resolution note (optional)').fill('The endpoint was wrong. '.repeat(15));
+  await form.getByRole('button', { name: 'Resolve incident' }).click();
+
+  const history = page.getByRole('region', { name: 'Activity History' });
+  await expect(history.getByText(/^The endpoint was wrong/)).toHaveCSS('-webkit-line-clamp', '2');
+  await expect(history.getByRole('button', { name: 'Show more' })).toBeVisible();
+});
+
+test('searches and filters the incidents of a project', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const stats = page.getByRole('definition');
+  await expect(stats).toHaveText(['2', '2', '0', '0']);
+
+  await page.getByRole('searchbox', { name: 'Search incidents' }).fill('checkout');
+  await expect(page.getByText('Showing 1 incident')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Severity' }).click();
+  await page.getByRole('option', { name: 'Low' }).click();
+  await expect(page.getByText('No incidents found')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByText('Showing 2 incidents')).toBeVisible();
+});
+
+test('the menu of a row changes the status, and is not clipped by the list', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  await page.getByRole('button', { name: 'Actions for BUG-001' }).click();
+  // A trial click fails if something hides the last item of the menu.
+  await page.getByRole('menuitem', { name: 'Delete incident' }).click({ trial: true });
+  await page.getByRole('menuitem', { name: 'Start investigation' }).click();
+  await page.reload();
+
+  await expect(page.getByRole('link', { name: /BUG-001.*investigating/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/project-001\/incidents$/);
+});
+
+test('a long environment name is cut with an ellipsis in its filter', async ({ page }) => {
+  await page.goto('/project-001/settings');
+  const name = 'x'.repeat(50);
+  await page.getByLabel('New environment name').fill(name);
+  await page.getByLabel('New environment name').press('Enter');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.goto('/project-001/incidents');
+
+  const trigger = page.getByRole('button', { name: 'Environment' });
+  const height = (await trigger.boundingBox())?.height;
+  await trigger.click();
+  await page.getByRole('option').filter({ hasText: 'xxx' }).click();
+
+  const selected = page.getByRole('button', { name: /^Environment:/ });
+  const text = selected.getByText(/^Environment:/);
+  await expect(text).toHaveCSS('text-overflow', 'ellipsis');
+  expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect((await selected.boundingBox())?.height).toBe(height);
+});
+
+test('the time of an incident sits at the right edge of its row', async ({ page }) => {
+  await page.goto('/project-001/incidents');
+  const link = page.getByRole('link', { name: /BUG-001/ });
+  const row = await link.boundingBox();
+  const time = await link.getByText(/^(Created|Updated) /).boundingBox();
+  const menu = await page.getByRole('button', { name: 'Actions for BUG-001' }).boundingBox();
+
+  expect((row?.x ?? 0) + (row?.width ?? 0) - ((time?.x ?? 0) + (time?.width ?? 0))).toBeCloseTo(16, 0);
+  // The menu button must stay above the time and not cover it.
+  expect((menu?.y ?? 0) + (menu?.height ?? 0)).toBeLessThanOrEqual(time?.y ?? 0);
 });

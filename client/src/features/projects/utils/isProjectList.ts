@@ -8,7 +8,7 @@ const isEnvironment = (value: unknown) => {
   return typeof environment.id === 'string' && typeof environment.name === 'string';
 };
 
-const isProject = (value: unknown): value is StoredProject => {
+export const isProject = (value: unknown): value is StoredProject => {
   if (typeof value !== 'object' || value === null) return false;
   const project = value as Record<string, unknown>;
   return (

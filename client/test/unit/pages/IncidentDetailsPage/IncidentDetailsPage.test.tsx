@@ -1,19 +1,26 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test } from 'vitest';
-import incidents from '../../../../src/features/incidents/data/incidents.json';
+import { expect, test } from 'vitest';
 import { renderApp } from '../../../renderApp';
+import { installFakeApi, seedIncidents } from '../../../fakeApi';
+import type { Incident } from '../../../../src/features/incidents/types/incident.types';
 
-const [incident] = incidents;
+const [incident] = seedIncidents();
 const path = `/${incident.projectId}/incidents/${incident.id}`;
-const stored = (): { id: string; title: string; createdAt: string }[] =>
-  JSON.parse(window.localStorage.getItem('bugflow.incidents') ?? '[]');
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
-beforeEach(() => window.localStorage.clear());
+// Opens the page and waits until the project and the incident are loaded from the (fake) server.
+const open = async (changes: Partial<Incident> = {}, pagePath = path) => {
+  const api = installFakeApi({ incidents: seedIncidents().map((item) => (item.id === incident.id ? { ...item, ...changes } : item)) });
+  renderApp(pagePath);
+  await screen.findByRole('navigation', { name: 'Breadcrumb' });
+  await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  return api;
+};
+const current = (api: Awaited<ReturnType<typeof open>>) => api.state.incidents.find((item) => item.id === incident.id);
 
-test('editing opens a filled form and saves the changes', () => {
-  renderApp(path);
+test('editing opens a filled form and saves the changes on the server', async () => {
+  const api = await open();
   click('Edit incident');
   const form = screen.getByRole('dialog', { name: 'Edit Bug' });
   const title = within(form).getByRole('textbox', { name: 'Bug title *' });
@@ -25,28 +32,52 @@ test('editing opens a filled form and saves the changes', () => {
   userEvent.type(title, 'Renamed bug');
   click('Save changes');
 
-  expect(screen.getByRole('alertdialog', { name: /"Renamed bug" has been edited/ })).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog', { name: /"Renamed bug" has been edited/ })).toBeInTheDocument();
   click('Confirm');
   expect(screen.getByRole('heading', { name: 'Renamed bug' })).toBeInTheDocument();
-  expect(stored()).toHaveLength(incidents.length);
-  expect(stored().find((item) => item.id === incident.id)).toMatchObject({
-    title: 'Renamed bug',
-    createdAt: incident.createdAt,
-  });
+  expect(api.state.incidents).toHaveLength(seedIncidents().length);
+  expect(current(api)).toMatchObject({ title: 'Renamed bug', createdAt: incident.createdAt });
+  expect(api.requests).toContainEqual(expect.objectContaining({ method: 'PATCH', path: `/api/incidents/${incident.id}` }));
 });
 
-test('an invalid edit shows an error and saves nothing', () => {
-  renderApp(path);
+test('emptying an optional field in an edit sends an empty text, so the server clears it', async () => {
+  const api = await open();
+  click('Edit incident');
+  userEvent.clear(screen.getByRole('textbox', { name: /Steps to reproduce/ }));
+  click('Save changes');
+  await screen.findByRole('alertdialog');
+
+  const sent = api.requests.find((request) => request.method === 'PATCH')?.body;
+  expect(sent).toMatchObject({ stepsToReproduce: '' });
+  expect(sent).not.toHaveProperty('status');
+  expect(current(api)?.stepsToReproduce).toBeUndefined();
+});
+
+test('an invalid edit shows an error and sends nothing', async () => {
+  const api = await open();
   click('Edit incident');
   userEvent.clear(screen.getByRole('textbox', { name: 'Bug title *' }));
   click('Save changes');
 
   expect(screen.getByText('Title must be 2-120 characters.')).toBeInTheDocument();
-  expect(window.localStorage.getItem('bugflow.incidents')).toBeNull();
+  expect(api.requests.filter((request) => request.method !== 'GET')).toEqual([]);
 });
 
-test('closing the edit form keeps the incident as it was', () => {
-  renderApp(path);
+test('when the server refuses the edit, the reason is shown and the form keeps what was typed', async () => {
+  const api = await open();
+  api.failNextChange(409, 'A resolved incident cannot be edited.');
+  click('Edit incident');
+  userEvent.type(screen.getByRole('textbox', { name: 'Bug title *' }), ' changed');
+  click('Save changes');
+
+  const alert = await screen.findByRole('alertdialog');
+  expect(alert).toHaveTextContent('A resolved incident cannot be edited.');
+  userEvent.click(within(alert).getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('textbox', { name: 'Bug title *' })).toHaveValue(`${incident.title} changed`);
+});
+
+test('closing the edit form keeps the incident as it was', async () => {
+  await open();
   click('Edit incident');
   userEvent.type(screen.getByRole('textbox', { name: 'Bug title *' }), ' changed');
   click('Close');
@@ -56,79 +87,255 @@ test('closing the edit form keeps the incident as it was', () => {
   expect(screen.getByRole('textbox', { name: 'Bug title *' })).toHaveValue(incident.title);
 });
 
-test('cancelling a delete keeps the incident', () => {
-  renderApp(path);
+test('cancelling a delete keeps the incident', async () => {
+  const api = await open();
   click('Delete incident');
   click('Cancel');
 
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: incident.title })).toBeInTheDocument();
+  expect(current(api)).toBeDefined();
 });
 
-test('a confirmed delete removes the incident and returns to the list', () => {
-  renderApp(path);
+test('a confirmed delete removes the incident on the server and returns to the list', async () => {
+  const api = await open();
   click('Delete incident');
   click('Delete');
 
-  expect(screen.getByRole('alertdialog', { name: /has been deleted/ })).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog', { name: /has been deleted/ })).toBeInTheDocument();
   expect(screen.queryByText('Incident not found.')).not.toBeInTheDocument();
-  expect(stored().some((item) => item.id === incident.id)).toBe(false);
+  expect(current(api)).toBeUndefined();
 
   click('Confirm');
-  expect(screen.getByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
-  expect(screen.queryByText(incident.title)).not.toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(incident.title)).not.toBeInTheDocument());
 });
 
-test('deleting an incident does not renumber the others', () => {
-  const projectIncidents = incidents.filter((item) => item.projectId === incident.projectId);
-  const oldest = [...projectIncidents].sort((first, second) => first.createdAt.localeCompare(second.createdAt))[0];
-  renderApp(`/${oldest.projectId}/incidents/${oldest.id}`);
+test('deleting an incident does not renumber the others', async () => {
+  await open();
   click('Delete incident');
   click('Delete');
-  click('Confirm');
+  userEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
-  expect(screen.getByRole('link', { name: /BUG-002/ })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: /BUG-002/ })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /BUG-001/ })).not.toBeInTheDocument();
 });
 
-test('incidents saved without a number keep the one they were shown with', () => {
-  const old = incidents.map(({ number, ...item }) => item);
-  window.localStorage.setItem('bugflow.incidents', JSON.stringify(old));
-  renderApp(path);
-  click('Delete incident');
-  click('Delete');
-  click('Confirm');
-
-  expect(screen.getByRole('link', { name: /BUG-002/ })).toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: /BUG-001/ })).not.toBeInTheDocument();
-});
-
-test('the number of a deleted incident is not given to a new one', () => {
-  const newest = incidents.find((item) => item.projectId === incident.projectId && item.number === 2);
-  renderApp(`/${incident.projectId}/incidents/${newest?.id}`);
-  click('Delete incident');
-  click('Delete');
-  click('Confirm');
-
-  click('Report Bug +');
-  userEvent.type(screen.getByRole('textbox', { name: 'Bug title *' }), 'Another bug');
-  userEvent.type(screen.getByRole('textbox', { name: 'Description *' }), 'It broke.');
-  click('Submit report');
-
-  expect(screen.getByRole('link', { name: /BUG-003 Another bug/ })).toBeInTheDocument();
-});
-
-test('an incident of a deleted environment shows Unknown and is saved without one', () => {
-  window.localStorage.setItem(
-    'bugflow.incidents',
-    JSON.stringify([{ ...incident, environmentId: 'env-deleted' }]),
-  );
-  renderApp(path);
+test('an incident of a deleted environment shows Unknown and is saved without one', async () => {
+  const api = await open({ environmentId: 'env-deleted' });
   expect(screen.getByText('Unknown / Not specified')).toBeInTheDocument();
 
   click('Edit incident');
   expect(screen.getByRole('combobox', { name: 'Environment' })).toHaveValue('');
   click('Save changes');
+  await screen.findByRole('alertdialog');
 
-  expect(stored()).toEqual([expect.objectContaining({ id: incident.id, environmentId: null })]);
+  expect(current(api)).toMatchObject({ environmentId: null });
+});
+
+test.each(['open', 'investigating', 'resolved'] as const)('shows the current status %s once', async (status) => {
+  await open({ status });
+
+  expect(screen.getByText(new RegExp(`^${status}$`, 'i'))).toHaveTextContent(status);
+  if (status !== 'open') expect(screen.queryByText(/^open$/i)).not.toBeInTheDocument();
+});
+
+test.each(['open', 'investigating'] as const)('resolving an %s incident with a note shows the resolution', async (status) => {
+  const api = await open({ status });
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+
+  click('Resolve incident');
+  const form = screen.getByRole('form', { name: 'Resolve incident' });
+  const note = within(form).getByRole('textbox', { name: 'Resolution note (optional)' });
+  expect(note).toHaveFocus();
+  userEvent.type(note, '  Fixed the endpoint.  ');
+  userEvent.click(within(form).getByRole('button', { name: 'Resolve incident' }));
+
+  const resolution = await screen.findByRole('region', { name: 'Resolution' });
+  expect(within(resolution).getByText('Fixed the endpoint.')).toBeInTheDocument();
+  expect(within(resolution).getByText(/^Resolved on /)).toBeInTheDocument();
+  expect(screen.getByText(/^resolved$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resolve incident' })).not.toBeInTheDocument();
+  expect(api.requests).toContainEqual(
+    expect.objectContaining({ method: 'POST', path: `/api/incidents/${incident.id}/status`, body: { status: 'resolved', resolutionNote: 'Fixed the endpoint.' } }),
+  );
+  expect(current(api)).toMatchObject({
+    status: 'resolved',
+    resolutionNote: 'Fixed the endpoint.',
+    statusHistory: expect.arrayContaining([expect.objectContaining({ previousStatus: status, newStatus: 'resolved' })]),
+  });
+});
+
+test('an incident can be resolved without a note', async () => {
+  const api = await open({ status: 'open' });
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  expect(await screen.findByRole('region', { name: 'Resolution' })).toBeInTheDocument();
+  expect(screen.queryByText('Resolution note')).not.toBeInTheDocument();
+  expect(api.requests.find((request) => request.path.endsWith('/status'))?.body).toEqual({ status: 'resolved' });
+});
+
+test('when the server refuses a status change, the reason is shown and the status stays', async () => {
+  const api = await open({ status: 'open' });
+  api.failNextChange(409, 'This status change is not allowed.');
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('This status change is not allowed.');
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Status: open' })).toBeInTheDocument();
+});
+
+test.each(['Cancel', 'Close'])('%s on the resolve card changes nothing and drops the note', async (button) => {
+  const api = await open({ status: 'open' });
+  click('Resolve incident');
+  userEvent.type(screen.getByRole('textbox', { name: 'Resolution note (optional)' }), 'Draft');
+  click(button);
+
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(current(api)?.status).toBe('open');
+  click('Resolve incident');
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveValue('');
+});
+
+test('the resolution note is limited to 500 characters', async () => {
+  await open({ status: 'open' });
+  click('Resolve incident');
+
+  expect(screen.getByRole('textbox', { name: 'Resolution note (optional)' })).toHaveAttribute('maxlength', '500');
+  expect(screen.getByText('0/500')).toBeInTheDocument();
+});
+
+const resolved = { status: 'resolved', resolutionNote: 'Patched.', resolvedAt: '2026-12-20T10:30:00.000Z' } as const;
+
+test('a resolved incident offers Reopen instead of Edit and Resolve', async () => {
+  await open(resolved);
+
+  expect(screen.getByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit incident' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Resolve incident' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Delete incident' })).toBeInTheDocument();
+});
+
+test.each(['open', 'investigating'] as const)('an %s incident cannot be reopened', async (status) => {
+  await open({ status });
+
+  expect(screen.queryByRole('button', { name: 'Reopen incident' })).not.toBeInTheDocument();
+});
+
+test('reopening sets the status to open and removes the resolution', async () => {
+  const api = await open(resolved);
+  click('Reopen incident');
+
+  expect(await screen.findByRole('button', { name: 'Edit incident' })).toBeInTheDocument();
+  expect(screen.getByText(/^open$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Resolution' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reopen incident' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resolve incident' })).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  expect(current(api)).toMatchObject({
+    status: 'open',
+    statusHistory: [expect.objectContaining({ previousStatus: 'resolved', newStatus: 'open' })],
+  });
+  expect(current(api)).not.toHaveProperty('resolutionNote', 'Patched.');
+  expect(current(api)?.resolvedAt).toBeUndefined();
+});
+
+test('the status can be changed to investigating and back, and is saved', async () => {
+  const api = await open({ status: 'open' });
+  click('Status: open');
+  userEvent.click(screen.getByRole('menuitemradio', { name: 'investigating' }));
+  userEvent.click(await screen.findByRole('button', { name: 'Status: investigating' }));
+  userEvent.click(screen.getByRole('menuitemradio', { name: 'open' }));
+
+  expect(await screen.findByRole('button', { name: 'Status: open' })).toBeInTheDocument();
+  expect(current(api)).toMatchObject({
+    status: 'open',
+    statusHistory: [
+      expect.objectContaining({ previousStatus: 'open', newStatus: 'investigating' }),
+      expect.objectContaining({ previousStatus: 'investigating', newStatus: 'open' }),
+    ],
+  });
+});
+
+test('a resolved incident has no status dropdown', async () => {
+  await open(resolved);
+
+  expect(screen.queryByRole('button', { name: /^Status:/ })).not.toBeInTheDocument();
+});
+
+test('the breadcrumb leads from the projects through the project and its incidents to the bug number', async () => {
+  await open();
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(breadcrumb).getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/');
+  expect(within(breadcrumb).getAllByRole('link')[1]).toHaveAttribute('href', `/${incident.projectId}`);
+  expect(within(breadcrumb).getByRole('link', { name: 'Incidents' })).toHaveAttribute('href', `/${incident.projectId}/incidents`);
+  expect(within(breadcrumb).getByText(/^BUG-\d{3}$/)).toHaveAttribute('aria-current', 'page');
+});
+
+test('the breadcrumb of a missing incident ends at the incidents list', async () => {
+  await open({}, `/${incident.projectId}/incidents/missing`);
+  const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  expect(within(breadcrumb).getAllByRole('link')).toHaveLength(3);
+  expect(within(breadcrumb).queryByText(/BUG-/)).not.toBeInTheDocument();
+});
+
+test('a server that cannot be reached shows an error and a retry button', async () => {
+  const api = installFakeApi();
+  api.setOffline(true);
+  renderApp(path);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server');
+  api.setOffline(false);
+  click('Try again');
+  expect(await screen.findByRole('heading', { name: incident.title })).toBeInTheDocument();
+});
+
+test('a missing incident says so and links back to the incidents list', async () => {
+  await open({}, `/${incident.projectId}/incidents/missing`);
+
+  expect(screen.getByText(/Incident not found\./)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to incidents' })).toHaveAttribute('href', `/${incident.projectId}/incidents`);
+});
+
+test('a status change that failed on the server offers Try again, and the retry saves it', async () => {
+  const api = await open({ status: 'open' });
+  api.failNextChange(503, 'The database is unavailable.');
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  const alert = await screen.findByRole('alertdialog');
+  expect(alert).toHaveTextContent('The database is unavailable.');
+  userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('region', { name: 'Resolution' })).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(current(api)?.status).toBe('resolved');
+});
+
+test('a delete that failed on the server can be retried and then shows the confirmation', async () => {
+  const api = await open();
+  api.failNextChange(500, 'Something went wrong. Please try again.');
+  click('Delete incident');
+  userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+
+  userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('alertdialog', { name: /has been deleted/ })).toBeInTheDocument();
+  expect(current(api)).toBeUndefined();
+});
+
+test('a refusal has no Try again button, and the page loads the incident again', async () => {
+  const api = await open({ status: 'open' });
+  // Someone resolved it in another tab, so this page is out of date.
+  api.state.incidents = api.state.incidents.map((item) => (item.id === incident.id ? { ...item, status: 'resolved' as const } : item));
+  click('Resolve incident');
+  userEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Resolve incident' }));
+
+  const alert = await screen.findByRole('alertdialog');
+  expect(within(alert).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  userEvent.click(within(alert).getByRole('button', { name: 'Close' }));
+  expect(await screen.findByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
 });

@@ -1,0 +1,136 @@
+# BugFlow architecture
+
+This page explains how BugFlow is built: the big picture, the data, the status rules, and who does what (client or server). For endpoints, see [API.md](API.md). For coding rules, see [CLAUDE.md](../CLAUDE.md).
+
+## Big picture
+
+```
+Browser (React)  --/api (JSON)-->  Express server  --Mongoose-->  MongoDB
+```
+
+- The **client** shows screens and sends what the user does to the server.
+- The **server** checks every request, applies the rules and saves the data.
+- **MongoDB** holds the projects and the incidents. The browser keeps no data of its own (no `localStorage`).
+- In development the client forwards `/api` calls to the server on port 5000 (a dev proxy).
+
+## Server: a modular monolith
+
+One process, split into modules. Each module owns one area and lives in `server/src/modules/<name>/`.
+
+| Module | Owns |
+|---|---|
+| `health` | `GET /api/health` |
+| `projects` | Projects and their environments |
+| `incidents` | Incidents, status changes and the status history |
+
+Inside a module:
+
+| File | Job |
+|---|---|
+| `<name>.routes.ts` | HTTP only: read the request, call the service, send the answer |
+| `<name>.service.ts` | Business logic and database work |
+| `<name>.model.ts` | Mongoose schema and model |
+| `<name>.schemas.ts` | Zod checks of the input |
+| `index.ts` | The module's public face: the only file other code may import |
+
+Rules (a test, `architecture.test.ts`, fails if one is broken):
+
+- A module imports another module only through that module's `index.ts`.
+- A model is used only inside its own module. To read another module's data, call a function it exports.
+- `shared/` (database, HTTP helpers, errors) and `config/` never import from modules.
+- Only `app.ts` and `index.ts` may use several modules together.
+
+How modules work together without knowing each other:
+
+- **Incident numbers:** `incidents` calls `reserveIncidentNumber` from `projects`. The project's `incidentCounter` goes up by one each time, so a BUG number is never reused.
+- **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
+- **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`. The project and its incidents are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
+- **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments`, which sets `environmentId` to `null` on the incidents ("unknown environment").
+
+Every request goes through `validate(...)` (Zod), and every error leaves through `errorHandler` in one shape: `{ "error": { "code", "message", "details?" } }`.
+
+## Data model
+
+```
+Project 1 ──── * Incident
+   │                 │
+   │ environments[]  │ statusHistory[]
+   └ (subdocuments)  └ (subdocuments)
+```
+
+**Project**
+
+| Field | Notes |
+|---|---|
+| `name`, `description`, `technologies`, `websiteUrl`, `icon` | Basic details |
+| `environments[]` | Up to 5. Each has its own `id` and a `name` that is unique in the project. Renaming keeps the `id` |
+| `incidentCounter` | The last BUG number given out. It only goes up |
+
+**Incident**
+
+| Field | Notes |
+|---|---|
+| `projectId` | The project it belongs to (only an id, no link between modules) |
+| `number` | BUG number in the project (BUG-001 is `1`). Unique with `projectId` |
+| `title`, `description`, `category`, `severity` | Required |
+| `status` | `open`, `investigating` or `resolved`. Starts as `open` |
+| `environmentId` | An environment id of the same project, or `null` for unknown |
+| `source` | `manual` for now. Set by the server |
+| `stepsToReproduce`, `expectedBehavior`, `actualBehavior`, `affectedUrl` | Optional |
+| `resolvedAt`, `resolutionNote` | Exist only while the status is `resolved` |
+| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note` |
+| `createdAt`, `updatedAt` | Set by the server |
+
+Things to remember:
+
+- The database calls the id `_id`; the API always sends `id`.
+- Creating an incident is **not** a status change, so it adds no history record (`createdAt` marks it). The Activity History in the UI shows creation from `createdAt`.
+- Editing fields is not recorded in the history.
+- Deleting an environment does not delete incidents; they become "unknown environment".
+
+Field limits (lengths, allowed values) are in [API.md](API.md). The server model and the client form use the same limits. If you change one side, change the other.
+
+## Status rules
+
+```
+open ⇄ investigating
+  ↘       ↙
+   resolved ──► open (reopen)
+```
+
+| From | Allowed to |
+|---|---|
+| `open` | `investigating`, `resolved` |
+| `investigating` | `open`, `resolved` |
+| `resolved` | `open` |
+
+- A status changes **only** through `POST /api/incidents/:id/status`. `PATCH` never changes it.
+- Every change appends one record to `statusHistory`. Old records are never edited or removed.
+- **Resolving** sets `resolvedAt` and may carry a `resolutionNote` (the note is also kept in the history record).
+- **Reopening** clears `resolvedAt` and `resolutionNote`. The history keeps the old note.
+- A `resolutionNote` is allowed only with `resolved`.
+- A **resolved incident cannot be edited** (409). Reopen it first.
+- The status, the history record, `resolvedAt` and `resolutionNote` are written in one atomic update whose filter repeats the status the server checked. If someone else changed the status in the meantime, the answer is `409` and nothing is half-written.
+
+## Who does what
+
+| Concern | Server | Client |
+|---|---|---|
+| Source of truth for the data | Yes (MongoDB) | No: it only holds a cache of the server's answers |
+| Validation | Always. Final and trusted (Zod + Mongoose) | For fast feedback in forms only. Never trusted |
+| Status transitions | Enforces them (409 if not allowed) | Uses `statusTransitions` only to decide which buttons and menu items to show |
+| BUG numbers, `status`, `source`, dates | Sets them | Never sends them when creating |
+| Status history, `resolvedAt` | Writes them | Only displays them (Activity History, Resolution card) |
+| Deleting a project's incidents, clearing deleted environments | Does it | Asks "how many incidents will go?" for the confirmation text |
+| Search, filters, sorting of incidents | Supports them as query parameters | Currently filters and sorts the loaded list in the browser |
+| Errors | Sends a code and a safe message | Shows them in a dialog (Try again for no connection or a 5xx; reloads data after a 409 or 404) |
+| Checking the server's answer | | Type guards (`isProject`, `isIncident`, ...) before using it |
+
+Client layers: a page composes features; a feature has `component/`, `hooks/`, `api/`, `utils/`; network calls live only in `api/` and go through `src/api/apiClient.ts`; TanStack Query caches data by key and is invalidated after each change.
+
+## Tests
+
+- **Server unit tests** (`server/test/unit`): the database is mocked.
+- **Server integration tests** (`server/test/integration`): Supertest against a real MongoDB test database.
+- **Client unit and component tests** (`client/test/unit`): use a fake server (`client/test/fakeServer.ts`) that follows the same rules as the real one. When the real API changes, change the fake server too.
+- **End-to-end** (Playwright): `test/e2e` with the fake server; `test/e2e-real` against the real server and MongoDB.

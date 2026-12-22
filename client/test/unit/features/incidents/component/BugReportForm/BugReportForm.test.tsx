@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import BugReportForm from '../../../../../../src/features/incidents/component/BugReportForm/BugReportForm';
@@ -154,4 +154,22 @@ test('every severity has its own background, and the select takes the chosen one
   userEvent.selectOptions(select, 'High');
 
   expect(select).toHaveStyle({ background: '#FEE2E2' });
+});
+
+test('while the report is being saved the button shows it is busy and a second click sends nothing', async () => {
+  let finish: () => void = () => undefined;
+  const onSubmit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+  render(<BugReportForm environments={environments} onSubmit={onSubmit} onClose={vi.fn()} />);
+  userEvent.type(titleInput(), 'Checkout button broken');
+  userEvent.type(descriptionInput(), 'Nothing happens when I click it.');
+
+  userEvent.click(screen.getByRole('button', { name: 'Submit report' }));
+  const button = screen.getByRole('button', { name: 'Submit report' });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  userEvent.click(button);
+
+  await act(async () => finish());
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Submit report' })).toBeEnabled();
 });

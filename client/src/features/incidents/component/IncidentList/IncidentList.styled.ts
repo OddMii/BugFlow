@@ -2,24 +2,9 @@ import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
 import type { BugSeverity } from '../../types/bugReport.types';
 
-export const SEVERITY_COLORS: Record<BugSeverity, string> = {
-  Low: '#64748B',
-  Medium: '#B45309',
-  High: '#DC2626',
-  Critical: '#991B1B',
-};
-
-export const SEVERITY_BACKGROUNDS: Record<BugSeverity, string> = {
-  Low: '#F1F5F9',
-  Medium: '#FEF3C7',
-  High: '#FEE2E2',
-  Critical: '#FECACA',
-};
-
 export const List = styled.ul`
   margin: 20px 0 0;
   padding: 0;
-  overflow: hidden;
   border: 1px solid ${theme.border};
   border-radius: 8px;
   background: white;
@@ -28,11 +13,25 @@ export const List = styled.ul`
 `;
 
 export const Item = styled.li`
+  position: relative;
+
+  &:first-child > a {
+    border-radius: 7px 7px 0 0;
+  }
+
+  &:last-child > a:last-of-type {
+    border-radius: 0 0 7px 7px;
+  }
+
+  &:only-child > a {
+    border-radius: 7px;
+  }
+
   & + & {
     border-top: 1px solid ${theme.border};
   }
 
-  a {
+  > a {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -41,7 +40,7 @@ export const Item = styled.li`
     text-decoration: none;
   }
 
-  a:hover {
+  > a:hover {
     background: ${theme.background};
   }
 `;
@@ -53,6 +52,13 @@ export const Main = styled.span`
   gap: 4px;
   min-width: 0;
   overflow-wrap: anywhere;
+`;
+
+export const Heading = styled.span`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
 `;
 
 export const Code = styled.span`
@@ -79,31 +85,23 @@ export const Aside = styled.span`
   gap: 8px;
 `;
 
-export const SeverityRow = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 10px;
+export const StatusSlot = styled.span`
+  margin-right: 40px;
 `;
 
 export const Severity = styled.span<{ $severity: BugSeverity }>`
-  padding: 3px 8px;
-  border: 1px solid ${({ $severity }: { $severity: BugSeverity }) => `${SEVERITY_COLORS[$severity]}66`};
-  border-radius: 6px;
-  background: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_BACKGROUNDS[$severity]};
-  color: ${({ $severity }: { $severity: BugSeverity }) => SEVERITY_COLORS[$severity]};
+  color: ${({ $severity }: { $severity: BugSeverity }) => theme.severity[$severity].text};
   font-size: 13px;
   font-weight: 600;
-`;
-
-export const Chevron = styled.span`
-  color: ${theme.tag};
-  font-size: 22px;
-  line-height: 1;
 `;
 
 export const Time = styled.span`
   color: ${theme.TextSecondary};
   font-size: 13px;
+`;
+
+export const ResolveArea = styled.div`
+  padding: 0 16px 16px 32px;
 `;
 
 export const Count = styled.p`

@@ -6,6 +6,7 @@ export const DESCRIPTION_MIN_LENGTH = 2;
 export const DESCRIPTION_MAX_LENGTH = 2000;
 export const STEPS_MAX_LENGTH = 2000;
 export const BEHAVIOR_MAX_LENGTH = 1000;
+export const RESOLUTION_NOTE_MAX_LENGTH = 500;
 
 const isLengthBetween = (value: string, min: number, max: number) => {
   const { length } = value.trim();

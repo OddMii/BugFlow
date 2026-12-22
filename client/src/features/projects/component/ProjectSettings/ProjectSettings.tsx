@@ -1,6 +1,7 @@
 import {
   Card, CardTitle, Form, Field, ErrorMessage, Note, SaveButton, DeleteSection, DeleteButton,
 } from './ProjectSettings.styled';
+import { Spinner } from '../../../../components/Spinner/Spinner.styled';
 import EnvironmentsEditor from '../EnvironmentsEditor/EnvironmentsEditor';
 import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import useProjectSettingsForm from '../../hooks/useProjectSettingsForm';
@@ -13,8 +14,8 @@ import type { Project } from '../../../../pages/types/project.types';
 interface Props {
   project: Project;
   existingNames: Project['name'][];
-  onSave: (project: Project) => void;
-  onDelete: () => void;
+  onSave: (project: Project) => Promise<Project | undefined>;
+  onDelete: () => void | Promise<void>;
 }
 
 const ProjectSettings = ({ project, existingNames, onSave, onDelete }: Props) => {
@@ -92,7 +93,7 @@ const ProjectSettings = ({ project, existingNames, onSave, onDelete }: Props) =>
           )}
         </Field>
         <Note>The icon and technologies will be editable here as well.</Note>
-        <SaveButton type="submit">Save changes</SaveButton>
+        <SaveButton type="submit" disabled={form.isSaving} aria-busy={form.isSaving}>{form.isSaving && <Spinner aria-hidden="true" />}Save changes</SaveButton>
       </Form>
       <DeleteSection>
         <DeleteButton type="button" onClick={onDelete}>Delete project</DeleteButton>

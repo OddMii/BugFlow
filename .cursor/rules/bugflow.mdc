@@ -1,0 +1,45 @@
+---
+description: BugFlow architecture, data model, status rules and working rules
+alwaysApply: true
+---
+
+# BugFlow
+
+Bug tracker: React client (`client/`) + Express/MongoDB server (`server/`). No root `package.json`; run commands inside the folder.
+Read `CLAUDE.md` (full rules and structure), `docs/ARCHITECTURE.md` (architecture, data model, status rules) and `docs/API.md` (REST API) before big changes.
+
+## Split of work
+- **Server = source of truth.** It validates everything, sets BUG number, `status`, `source`, dates, `statusHistory`, `resolvedAt`, and enforces status transitions.
+- **Client = display.** It keeps no data in the browser, caches server answers with TanStack Query, validates forms only for fast feedback, and uses `statusTransitions` only to choose which buttons to show.
+- Network calls only in a feature's `api/` folder, through `src/api/apiClient.ts`; check answers with type guards.
+
+## Server (modular monolith)
+- `server/src/modules/<name>/` with `<name>.routes.ts` (HTTP only), `.service.ts`, `.model.ts`, `.schemas.ts` (Zod), and `index.ts` (public face).
+- Import another module only via its `index.ts`. `shared/` and `config/` never import modules. Only `app.ts` and `index.ts` combine modules.
+- Validate input with `validate({ params, body, query })`. Throw `NotFoundError`, `ConflictError`, `ValidationError`; never put stacks or client values in answers.
+- Run `npm run typecheck` in `server` after changes. Update `docs/API.md` for every endpoint, field or error change.
+
+## Data model
+- Project: name, description, technologies, websiteUrl, icon, `environments[]` (max 5, own ids, unique names), `incidentCounter`.
+- Incident: `projectId`, `number` (BUG-001, never reused), title, description, category, severity, `status`, `environmentId` (or null = unknown), `source`, optional reproduction fields, `resolvedAt`, `resolutionNote`, `statusHistory[]`.
+- Deleting a project deletes its incidents. Deleting an environment makes its incidents "unknown environment".
+
+## Status rules
+- open → investigating | resolved; investigating → open | resolved; resolved → open (reopen).
+- Only `POST /api/incidents/:id/status` changes a status; PATCH never does. Each change appends a history record; creation is not a change.
+- Resolving sets `resolvedAt` (+ optional note). Reopening clears them. A note is allowed only with `resolved`. A resolved incident cannot be edited (409).
+- If the status rules change, update server, client `statusTransitions`, `client/test/fakeServer.ts`, `docs/API.md` and `docs/ARCHITECTURE.md` together.
+
+## Client conventions
+- TypeScript only, `strict`, no `any`, `@ts-ignore` or `!`. Components are arrow functions with default export in their own folder; styles in `.styled.ts` using theme colors; no inline styles.
+- Logic in `use<Name>` hooks and pure functions. Features do not import from pages or from each other.
+- UI text and comments in English. Ask before adding a dependency.
+
+## Testing
+- Every feature and bug fix gets tests (bug fix: failing test first). All tests live in `client/test/` or `server/test/`, TypeScript only.
+- Use `npm test` (never `npx vitest`) and also `npm run typecheck`. Never delete, skip or weaken a test.
+- Client tests use the fake API (`installFakeApi()`); change `fakeServer.ts` whenever the real API changes.
+
+## Replies
+- Short and simple, for a beginner. End with the list of files created, modified or deleted.
+- Keep `CLAUDE.md`, this file and the docs current when structure, rules or commands change.

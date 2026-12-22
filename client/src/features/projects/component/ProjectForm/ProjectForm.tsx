@@ -29,6 +29,8 @@ import {
   DESCRIPTION_MAX_LENGTH, 
   isValidUrl,
 } from '../../utils/projectValidation';
+import useSubmitGuard from '../../../../hooks/useSubmitGuard';
+import { Spinner } from '../../../../components/Spinner/Spinner.styled';
 
 interface Props {
   onClose: () => void;
@@ -82,7 +84,7 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
     setCustomTechnology('');
   };
 
-  const [isSaving, setIsSaving] = useState(false);
+  const { isSubmitting: isSaving, run } = useSubmitGuard();
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -101,16 +103,13 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
       return;
     }
 
-    if (isSaving) return;
-    setIsSaving(true);
-    const isSaved = await onSave({
+    const isSaved = await run(() => onSave({
       name: name.trim(),
       icon,
       description: description.trim(),
       technologies,
       websiteUrl: url || undefined,
-    });
-    setIsSaving(false);
+    }));
     if (isSaved) onClose();
   };
 
@@ -257,7 +256,7 @@ const ProjectForm = ({ onClose, existingNames, onSave, project }: Props) => {
             )}
           </Field>
           <FormActions>
-            <SubmitButton type="submit" disabled={isSaving}>{isEditing ? 'Save project' : 'Create project'}</SubmitButton>
+            <SubmitButton type="submit" disabled={isSaving} aria-busy={isSaving}>{isSaving && <Spinner aria-hidden="true" />}{isEditing ? 'Save project' : 'Create project'}</SubmitButton>
           </FormActions>
         </Form>
       </Drawer>

@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
+import useSubmitGuard from '../../../hooks/useSubmitGuard';
 import type { Project } from '../../../pages/types/project.types';
 import { isNameTaken, isNameTooShort, isDescriptionValid, isWebsiteUrlValid } from '../utils/projectValidation';
 import { getEnvironmentNameError } from '../utils/getEnvironmentNameError';
@@ -14,7 +15,7 @@ const useProjectSettingsForm = (
   const [websiteUrl, setWebsiteUrl] = useState(project.websiteUrl ?? '');
   const [environments, setEnvironments] = useState(project.environments);
   const [newEnvironmentName, setNewEnvironmentName] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const { isSubmitting: isSaving, run } = useSubmitGuard();
   const [isNameTouched, setIsNameTouched] = useState(false);
   const [isDescriptionTouched, setIsDescriptionTouched] = useState(false);
   const [isWebsiteUrlTouched, setIsWebsiteUrlTouched] = useState(false);
@@ -41,7 +42,6 @@ const useProjectSettingsForm = (
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSaving) return;
     setIsNameTouched(true);
     setIsDescriptionTouched(true);
     setIsWebsiteUrlTouched(true);
@@ -60,10 +60,8 @@ const useProjectSettingsForm = (
       websiteUrl: websiteUrl.trim() || undefined,
       environments: environments.map((environment) => ({ ...environment, name: environment.name.trim() })),
     };
-    setIsSaving(true);
-    const stored = await onSave(saved);
-    setIsSaving(false);
-    // The form stays as it is when saving failed. A name typed for a new environment is not part of the project, so it is kept.
+    // A second submit while this one runs does nothing (run resolves to undefined).
+    const stored = await run(() => onSave(saved));
     if (!stored) return;
     setName(stored.name);
     setDescription(stored.description);

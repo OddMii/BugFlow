@@ -9,6 +9,7 @@ import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import SuccessDialog from '../../../../components/SuccessDialog/SuccessDialog';
 import ErrorDialog from '../../../../components/ErrorDialog/ErrorDialog';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
+import IncidentsSkeleton from '../IncidentsSkeleton/IncidentsSkeleton';
 import useApiError from '../../../../hooks/useApiError';
 import type { SuccessAction } from '../../../../components/SuccessDialog/SuccessDialog';
 import useIncidents from '../../hooks/useIncidents';
@@ -40,7 +41,7 @@ const IncidentsPanel = ({ projectId, environments }: Props) => {
         <ReportButton type="button" onClick={() => setIsFormOpen(true)}>Report Bug +</ReportButton>
       </Header>
       {status !== 'ready' ? (
-        <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} />
+        <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} skeleton={<IncidentsSkeleton />} />
       ) : (
         <>
           <IncidentStats incidents={incidents} />

@@ -69,6 +69,11 @@ export const SaveButton = styled.button`
     font: inherit;
     font-size: 14px;
     cursor: pointer;
+
+    &:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
 `;
 
 export const DeleteSection = styled.section`

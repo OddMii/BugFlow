@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type MouseEvent, type SubmitEvent } from 'react';
+import { useEffect, type ChangeEvent, type MouseEvent, type SubmitEvent } from 'react';
 import { Overlay, Drawer, DrawerHeader, CloseButton } from '../../../../components/Drawer/Drawer.styled';
 import { CATEGORY_OPTIONS, SEVERITY_OPTIONS } from '../../constants/bugReportOptions';
 import { useBugReportForm } from '../../hooks/useBugReportForm';
@@ -10,6 +10,8 @@ import {
   STEPS_MAX_LENGTH,
   BEHAVIOR_MAX_LENGTH,
 } from '../../utils/bugReportValidation';
+import useSubmitGuard from '../../../../hooks/useSubmitGuard';
+import { Spinner } from '../../../../components/Spinner/Spinner.styled';
 import CountedTextarea from '../CountedTextarea/CountedTextarea';
 import {
   Form,
@@ -70,16 +72,13 @@ const BugReportForm = ({ environments, incident, onSubmit, onClose }: Props) => 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { isSubmitting, run } = useSubmitGuard();
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting) return;
     const draft = submit();
     if (!draft) return;
-    setIsSubmitting(true);
-    await onSubmit(draft);
-    setIsSubmitting(false);
+    await run(async () => onSubmit(draft));
   };
 
   return (
@@ -236,7 +235,7 @@ const BugReportForm = ({ environments, incident, onSubmit, onClose }: Props) => 
               <ErrorMessage id="bug-url-error">Enter a full URL, for example https://example.com.</ErrorMessage>
             )}
           </Field>
-          <SubmitButton type="submit" disabled={isSubmitting}>{incident ? 'Save changes' : 'Submit report'}</SubmitButton>
+          <SubmitButton type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>{isSubmitting && <Spinner aria-hidden="true" />}{incident ? 'Save changes' : 'Submit report'}</SubmitButton>
         </Form>
       </Drawer>
     </Overlay>

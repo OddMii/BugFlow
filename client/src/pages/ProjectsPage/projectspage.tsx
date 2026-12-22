@@ -7,6 +7,7 @@ import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
 import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
 import ErrorDialog from '../../components/ErrorDialog/ErrorDialog';
 import PageStatus from '../../components/PageStatus/PageStatus';
+import ProjectGridSkeleton from '../../features/projects/component/ProjectGridSkeleton/ProjectGridSkeleton';
 import ProjectSearch from '../../features/projects/component/ProjectSearch/ProjectSearch';
 import ProjectsEmpty from '../../features/projects/component/ProjectsEmpty/ProjectsEmpty';
 import filterProjectsByName from '../../features/projects/utils/filterProjectsByName';
@@ -72,7 +73,7 @@ const ProjectsPage = () => {
         <NewProjectButton type="button" onClick={() => setIsFormOpen(true)}>New project +</NewProjectButton>
       </PageHeader>
       {status !== 'ready' ? (
-        <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} />
+        <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} skeleton={<ProjectGridSkeleton />} />
       ) : (
         <>
           <Toolbar>

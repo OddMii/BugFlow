@@ -54,6 +54,11 @@ export const Button = styled.button`
     font-size: 14px;
     cursor: pointer;
 
+    &:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+
     &[data-danger='true'] {
         border-color: ${theme.danger};
         background: ${theme.danger};

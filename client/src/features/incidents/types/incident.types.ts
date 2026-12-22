@@ -36,6 +36,3 @@ export interface Incident {
   statusHistory?: IncidentStatusChange[];
 }
 
-export type StoredIncident = Omit<Incident, 'number'> & { number?: number };
-
-export type IncidentCounters = Record<Incident['projectId'], number>;

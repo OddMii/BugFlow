@@ -24,3 +24,6 @@ export interface Project {
   createdAt: string;
   updatedAt: string;
 }
+
+// What the user fills in; the server adds the id, the dates and the environments of a new project.
+export type ProjectDraft = Pick<Project, 'name' | 'icon' | 'description' | 'technologies' | 'websiteUrl'>;

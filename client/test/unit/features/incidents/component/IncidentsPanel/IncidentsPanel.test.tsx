@@ -1,29 +1,41 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test } from 'vitest';
+import { createQueryWrapper } from '../../../../../queryWrapper';
+import { installFakeApi } from '../../../../../fakeApi';
+import type { Incident } from '../../../../../../src/features/incidents/types/incident.types';
 import IncidentsPanel from '../../../../../../src/features/incidents/component/IncidentsPanel/IncidentsPanel';
 
-const base = {
+const base: Omit<Incident, 'id' | 'number' | 'title' | 'status' | 'severity' | 'environmentId'> = {
   projectId: 'p', description: 'Broken.', category: 'Logic', source: 'manual',
   createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 };
 
 beforeEach(() => {
-  window.localStorage.setItem('bugflow.incidents', JSON.stringify([
+  installFakeApi({
+    projects: [],
+    incidents: [
     { ...base, id: 'a', number: 1, title: 'Checkout fails', severity: 'High', status: 'open', environmentId: 'prod' },
     { ...base, id: 'b', number: 2, title: 'Slow search', category: 'Performance', severity: 'Low', status: 'resolved', environmentId: null },
     { ...base, id: 'c', number: 3, title: 'Login loop', severity: 'High', status: 'investigating', environmentId: 'prod' },
     { ...base, id: 'd', number: 1, projectId: 'other', title: 'Elsewhere', severity: 'High', status: 'open', environmentId: null },
-  ]));
+  ],
+  });
 });
 
-const renderPanel = (projectId = 'p') =>
+// Renders the panel and waits until the (fake) server has sent the incidents.
+const renderPanel = async (projectId = 'p') => {
+  const QueryWrapper = createQueryWrapper();
   render(
+    <QueryWrapper>
     <MemoryRouter>
       <IncidentsPanel projectId={projectId} environments={[{ id: 'prod', name: 'Production' }]} />
-    </MemoryRouter>,
+    </MemoryRouter>
+    </QueryWrapper>,
   );
+  await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
+};
 
 const titles = () => screen.queryAllByRole('listitem').map((item) => item.textContent?.match(/Checkout fails|Slow search|Login loop/)?.[0]);
 const counts = () => screen.getAllByRole('definition').map((item) => item.textContent);
@@ -33,8 +45,8 @@ const choose = (button: string, option: string) => {
 };
 const search = () => screen.getByRole('searchbox', { name: 'Search incidents' });
 
-test('counts the total and each status of this project, regardless of filters', () => {
-  renderPanel();
+test('counts the total and each status of this project, regardless of filters', async () => {
+  await renderPanel();
   expect(screen.getAllByRole('term').map((item) => item.textContent)).toEqual(['Total', 'Open', 'Investigating', 'Resolved']);
   expect(counts()).toEqual(['3', '1', '1', '1']);
 
@@ -43,15 +55,15 @@ test('counts the total and each status of this project, regardless of filters', 
   expect(counts()).toEqual(['3', '1', '1', '1']);
 });
 
-test('a project without incidents shows zeros', () => {
-  renderPanel('empty');
+test('a project without incidents shows zeros', async () => {
+  await renderPanel('empty');
 
   expect(counts()).toEqual(['0', '0', '0', '0']);
   expect(screen.getByText('No incidents yet.')).toBeInTheDocument();
 });
 
-test('searches by name and filters by status, severity and environment', () => {
-  renderPanel();
+test('searches by name and filters by status, severity and environment', async () => {
+  await renderPanel();
 
   userEvent.type(search(), 'LOG');
   expect(titles()).toEqual(['Login loop']);
@@ -68,8 +80,8 @@ test('searches by name and filters by status, severity and environment', () => {
   expect(screen.getByText('Showing 2 incidents')).toBeInTheDocument();
 });
 
-test('filters by category, and Clear filters resets it', () => {
-  renderPanel();
+test('filters by category, and Clear filters resets it', async () => {
+  await renderPanel();
 
   choose('Category', 'Performance');
   expect(titles()).toEqual(['Slow search']);
@@ -81,8 +93,8 @@ test('filters by category, and Clear filters resets it', () => {
   expect(screen.getByRole('button', { name: 'Category' })).toBeInTheDocument();
 });
 
-test('sorts the list', () => {
-  renderPanel();
+test('sorts the list', async () => {
+  await renderPanel();
 
   choose('Sort by', 'Lowest severity');
   expect(titles()).toEqual(['Slow search', 'Checkout fails', 'Login loop']);
@@ -91,8 +103,8 @@ test('sorts the list', () => {
   expect(titles()).toEqual(['Checkout fails', 'Login loop', 'Slow search']);
 });
 
-test('no match offers to clear the filters', () => {
-  renderPanel();
+test('no match offers to clear the filters', async () => {
+  await renderPanel();
   choose('Severity', 'Critical');
   expect(screen.getByRole('status')).toHaveTextContent('No incidents found');
 

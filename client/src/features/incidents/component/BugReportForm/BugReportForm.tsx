@@ -10,6 +10,8 @@ import {
   STEPS_MAX_LENGTH,
   BEHAVIOR_MAX_LENGTH,
 } from '../../utils/bugReportValidation';
+import useSubmitGuard from '../../../../hooks/useSubmitGuard';
+import { Spinner } from '../../../../components/Spinner/Spinner.styled';
 import CountedTextarea from '../CountedTextarea/CountedTextarea';
 import {
   Form,
@@ -28,7 +30,8 @@ import type { Environment } from '../../../../types/environment.types';
 interface Props {
   environments: Environment[];
   incident?: Incident;
-  onSubmit: (draft: IncidentDraft) => void;
+  // The parent closes the form when the report was saved; on a failure the form stays open with its input.
+  onSubmit: (draft: IncidentDraft) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -69,10 +72,13 @@ const BugReportForm = ({ environments, incident, onSubmit, onClose }: Props) => 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+  const { isSubmitting, run } = useSubmitGuard();
+
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const draft = submit();
-    if (draft) onSubmit(draft);
+    if (!draft) return;
+    await run(async () => onSubmit(draft));
   };
 
   return (
@@ -229,7 +235,7 @@ const BugReportForm = ({ environments, incident, onSubmit, onClose }: Props) => 
               <ErrorMessage id="bug-url-error">Enter a full URL, for example https://example.com.</ErrorMessage>
             )}
           </Field>
-          <SubmitButton type="submit">{incident ? 'Save changes' : 'Submit report'}</SubmitButton>
+          <SubmitButton type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>{isSubmitting && <Spinner aria-hidden="true" />}{incident ? 'Save changes' : 'Submit report'}</SubmitButton>
         </Form>
       </Drawer>
     </Overlay>

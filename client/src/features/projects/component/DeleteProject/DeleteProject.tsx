@@ -5,7 +5,7 @@ interface Props {
   projectName: Project['name'];
   incidentCount: number;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
 }
 
 const DeleteProject = ({ projectName, incidentCount, onCancel, onConfirm }: Props) => {

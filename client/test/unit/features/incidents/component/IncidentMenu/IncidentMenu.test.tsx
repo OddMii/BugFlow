@@ -1,36 +1,49 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test } from 'vitest';
+import { createQueryWrapper } from '../../../../../queryWrapper';
+import { installFakeApi } from '../../../../../fakeApi';
+import type { Incident } from '../../../../../../src/features/incidents/types/incident.types';
 import IncidentsPanel from '../../../../../../src/features/incidents/component/IncidentsPanel/IncidentsPanel';
 
-const base = {
+const base: Omit<Incident, 'id' | 'number' | 'title' | 'status'> = {
   projectId: 'p', description: 'Something is broken.', category: 'Logic', severity: 'High', source: 'manual',
   environmentId: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 };
 
+let api: ReturnType<typeof installFakeApi>;
+
 beforeEach(() => {
-  window.localStorage.clear();
-  window.localStorage.setItem('bugflow.incidents', JSON.stringify([
+  api = installFakeApi({
+    projects: [],
+    incidents: [
     { ...base, id: 'a', number: 1, title: 'Checkout fails', status: 'open' },
     { ...base, id: 'b', number: 2, title: 'Slow search', status: 'resolved' },
-  ]));
+  ],
+  });
 });
 
-const renderPanel = () =>
+// Renders the panel and waits until the (fake) server has sent the incidents.
+const renderPanel = async () => {
+  const QueryWrapper = createQueryWrapper();
   render(
+    <QueryWrapper>
     <MemoryRouter>
       <IncidentsPanel projectId="p" environments={[{ id: 'prod', name: 'Production' }]} />
-    </MemoryRouter>,
+    </MemoryRouter>
+    </QueryWrapper>,
   );
+  await screen.findByRole('link', { name: /Checkout fails/ });
+};
 
 const openMenu = (code = 'BUG-001') => userEvent.click(screen.getByRole('button', { name: `Actions for ${code}` }));
 const items = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
 const pick = (name: string) => userEvent.click(screen.getByRole('menuitem', { name }));
 const row = (title: string) => within(screen.getByRole('link', { name: new RegExp(title) }));
 
-test('offers the actions of an open incident, and links to its details', () => {
-  renderPanel();
+test('offers the actions of an open incident, and links to its details', async () => {
+  await renderPanel();
   openMenu();
 
   expect(items()).toEqual(['View details', 'Edit incident', 'Start investigation', 'Mark as resolved', 'Delete incident']);
@@ -38,15 +51,15 @@ test('offers the actions of an open incident, and links to its details', () => {
   expect(row('Checkout fails').getByText(/Unknown environment/)).toBeInTheDocument();
 });
 
-test('a resolved incident can only be viewed or deleted', () => {
-  renderPanel();
+test('a resolved incident can only be viewed or deleted', async () => {
+  await renderPanel();
   openMenu('BUG-002');
 
   expect(items()).toEqual(['View details', 'Delete incident']);
 });
 
-test('Escape and a click outside close the menu', () => {
-  renderPanel();
+test('Escape and a click outside close the menu', async () => {
+  await renderPanel();
 
   openMenu();
   userEvent.keyboard('{Escape}');
@@ -57,20 +70,20 @@ test('Escape and a click outside close the menu', () => {
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });
 
-test('switches between open and investigating', () => {
-  renderPanel();
+test('switches between open and investigating', async () => {
+  await renderPanel();
 
   openMenu();
   pick('Start investigation');
-  expect(row('Checkout fails').getByText('investigating')).toBeInTheDocument();
+  expect(await within(await screen.findByRole('link', { name: /Checkout fails/ })).findByText('investigating')).toBeInTheDocument();
 
   openMenu();
   pick('Mark as open');
-  expect(row('Checkout fails').getByText('open')).toBeInTheDocument();
+  expect(await within(await screen.findByRole('link', { name: /Checkout fails/ })).findByText('open')).toBeInTheDocument();
 });
 
-test('resolves with a note, or not at all when cancelled', () => {
-  renderPanel();
+test('resolves with a note, or not at all when cancelled', async () => {
+  await renderPanel();
 
   openMenu();
   pick('Mark as resolved');
@@ -82,12 +95,12 @@ test('resolves with a note, or not at all when cancelled', () => {
   userEvent.type(screen.getByLabelText('Resolution note (optional)'), 'Fixed the endpoint.');
   userEvent.click(screen.getByRole('button', { name: 'Resolve incident' }));
 
-  expect(row('Checkout fails').getByText('resolved')).toBeInTheDocument();
-  expect(window.localStorage.getItem('bugflow.incidents')).toContain('Fixed the endpoint.');
+  expect(await within(await screen.findByRole('link', { name: /Checkout fails/ })).findByText('resolved')).toBeInTheDocument();
+  expect(api.state.incidents.find((item) => item.id === 'a')?.resolutionNote).toBe('Fixed the endpoint.');
 });
 
-test('edits an incident in the side form', () => {
-  renderPanel();
+test('edits an incident in the side form', async () => {
+  await renderPanel();
 
   openMenu();
   pick('Edit incident');
@@ -97,12 +110,12 @@ test('edits an incident in the side form', () => {
   userEvent.type(title, 'Payment fails');
   userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-  expect(screen.getByRole('alertdialog')).toHaveTextContent('"Payment fails" has been edited successfully');
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('"Payment fails" has been edited successfully');
   expect(screen.getByRole('link', { name: /Payment fails/ })).toBeInTheDocument();
 });
 
-test('deletes an incident only after confirmation', () => {
-  renderPanel();
+test('deletes an incident only after confirmation', async () => {
+  await renderPanel();
 
   openMenu();
   pick('Delete incident');
@@ -113,6 +126,7 @@ test('deletes an incident only after confirmation', () => {
   pick('Delete incident');
   userEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
-  expect(screen.getByRole('alertdialog')).toHaveTextContent('has been deleted successfully');
+  expect(await screen.findByRole('alertdialog', { name: /has been deleted successfully/ })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /Checkout fails/ })).not.toBeInTheDocument();
+  expect(api.state.incidents.map((item) => item.id)).toEqual(['b']);
 });

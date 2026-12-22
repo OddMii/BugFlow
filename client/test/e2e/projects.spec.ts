@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('a new project appears on the projects page', async ({ page }) => {
   await page.goto('/');

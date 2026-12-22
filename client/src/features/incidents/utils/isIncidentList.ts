@@ -1,5 +1,5 @@
 import { CATEGORY_OPTIONS, SEVERITY_OPTIONS, STATUS_OPTIONS } from '../constants/bugReportOptions';
-import type { StoredIncident } from '../types/incident.types';
+import type { Incident } from '../types/incident.types';
 
 const isOneOf = (options: readonly string[], value: unknown) => typeof value === 'string' && options.includes(value);
 
@@ -15,7 +15,7 @@ const isStatusChange = (value: unknown) => {
   );
 };
 
-const isIncident = (value: unknown): value is StoredIncident => {
+export const isIncident = (value: unknown): value is Incident => {
   if (typeof value !== 'object' || value === null) return false;
   const incident = value as Record<string, unknown>;
   return (
@@ -25,7 +25,8 @@ const isIncident = (value: unknown): value is StoredIncident => {
     ['stepsToReproduce', 'expectedBehavior', 'actualBehavior', 'affectedUrl', 'resolvedAt', 'resolutionNote'].every(
       (key) => incident[key] === undefined || typeof incident[key] === 'string',
     ) &&
-    (incident.number === undefined || (Number.isInteger(incident.number) && Number(incident.number) > 0)) &&
+    Number.isInteger(incident.number) &&
+    Number(incident.number) > 0 &&
     isOneOf(CATEGORY_OPTIONS, incident.category) &&
     isOneOf(SEVERITY_OPTIONS, incident.severity) &&
     isOneOf(STATUS_OPTIONS, incident.status) &&
@@ -36,4 +37,4 @@ const isIncident = (value: unknown): value is StoredIncident => {
   );
 };
 
-export const isIncidentList = (value: unknown): value is StoredIncident[] => Array.isArray(value) && value.every(isIncident);
+export const isIncidentList = (value: unknown): value is Incident[] => Array.isArray(value) && value.every(isIncident);

@@ -15,7 +15,7 @@ interface Props {
   incidents: NumberedIncident[];
   environments: Environment[];
   onEdit: (incident: NumberedIncident) => void;
-  onStatusChange: (incident: NumberedIncident, status: IncidentStatus, resolutionNote?: string) => void;
+  onStatusChange: (incident: NumberedIncident, status: IncidentStatus, resolutionNote?: string) => unknown;
   onDelete: (incident: NumberedIncident) => void;
 }
 

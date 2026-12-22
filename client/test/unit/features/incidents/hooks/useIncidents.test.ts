@@ -84,3 +84,35 @@ test('a refused status change rejects and keeps the incident as it was', async (
 
   expect(result.current.incidents.find((item) => item.id === 'incident-001')?.status).toBe('open');
 });
+
+test('after every accepted change the list is loaded again, so it cannot keep data an older request brought', async () => {
+  const { api, result } = await load();
+  const draft = { title: 'New bug', description: 'It broke.', category: 'Logic', severity: 'Low', environmentId: null } as const;
+  const listLoads = () => api.requests.filter((request) => request.method === 'GET' && request.path.startsWith('/api/incidents?')).length;
+
+  const changes = [
+    () => result.current.addIncident(draft),
+    () => result.current.editIncident('incident-001', { ...draft, title: 'Renamed' }),
+    () => result.current.updateIncidentStatus('incident-001', 'investigating'),
+    () => result.current.deleteIncident('incident-002'),
+  ];
+  for (const change of changes) {
+    const before = listLoads();
+    await act(async () => {
+      await change();
+    });
+    await waitFor(() => expect(listLoads()).toBe(before + 1));
+  }
+});
+
+test('a refused change does not load the list again', async () => {
+  const { api, result } = await load();
+  api.failNextChange(409, 'This status change is not allowed.');
+  const before = api.requests.length;
+
+  await act(async () => {
+    await expect(result.current.updateIncidentStatus('incident-001', 'resolved')).rejects.toThrow();
+  });
+
+  expect(api.requests.length).toBe(before + 1);
+});

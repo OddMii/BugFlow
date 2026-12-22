@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import useRemoteData from '../../../hooks/useRemoteData';
 import * as projectsApi from '../api/projectsApi';
 import { getProjectKey } from '../utils/projectQueryKey';
+import { invalidateIncidents, removeProjectIncidents } from '../utils/incidentsCache';
 import type { Project, ProjectDraft } from '../../../pages/types/project.types';
 
 // The server is the source of truth. The mutations resolve when the server accepted the change and reject with an ApiError otherwise.
@@ -26,6 +27,7 @@ const useProjects = () => {
       const updated = await projectsApi.updateProject(project);
       setData((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       queryClient.setQueryData(getProjectKey(updated.id), updated);
+      invalidateIncidents(queryClient);
       return updated;
     },
     [setData, queryClient],
@@ -36,6 +38,7 @@ const useProjects = () => {
       await projectsApi.deleteProject(id);
       setData((current) => current.filter((item) => item.id !== id));
       queryClient.removeQueries({ queryKey: getProjectKey(id) });
+      removeProjectIncidents(queryClient, id);
     },
     [setData, queryClient],
   );

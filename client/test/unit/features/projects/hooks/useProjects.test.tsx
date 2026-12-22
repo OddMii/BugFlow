@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import useProjects from '../../../../../src/features/projects/hooks/useProjects';
-import { createQueryWrapper } from '../../../../queryWrapper';
+import { createQueryWrapper, createTestQueryClient } from '../../../../queryWrapper';
 import { installFakeApi } from '../../../../fakeApi';
 
 test('loads the projects from the server', async () => {
@@ -63,4 +65,44 @@ test('a refused change rejects with the server message and leaves the list as it
   });
 
   expect(result.current.projects).toHaveLength(12);
+});
+
+const incidentsKey = ['incidents', 'project-001'];
+const detailKey = ['incidents', 'detail', 'incident-001'];
+const otherDetailKey = ['incidents', 'detail', 'incident-other'];
+
+const loadWithCachedIncidents = async () => {
+  const api = installFakeApi();
+  const client = createTestQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const view = renderHook(() => useProjects(), { wrapper });
+  await waitFor(() => expect(view.result.current.status).toBe('ready'));
+  client.setQueryData(incidentsKey, [{ id: 'incident-001' }]);
+  client.setQueryData(detailKey, { id: 'incident-001', projectId: 'project-001' });
+  client.setQueryData(otherDetailKey, { id: 'incident-other', projectId: 'project-002' });
+  return { api, client, ...view };
+};
+
+test('saving a project marks the cached incidents stale, because removed environments become unknown in them', async () => {
+  const { client, result } = await loadWithCachedIncidents();
+  const project = result.current.projects[0];
+
+  await act(async () => {
+    await result.current.updateProject({ ...project, environments: [] });
+  });
+
+  expect(client.getQueryState(incidentsKey)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+});
+
+test('deleting a project removes its incidents from the cache and keeps those of other projects', async () => {
+  const { client, result } = await loadWithCachedIncidents();
+
+  await act(async () => {
+    await result.current.deleteProject('project-001');
+  });
+
+  expect(client.getQueryData(incidentsKey)).toBeUndefined();
+  expect(client.getQueryData(detailKey)).toBeUndefined();
+  expect(client.getQueryData(otherDetailKey)).toBeDefined();
 });

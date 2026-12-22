@@ -6,24 +6,80 @@ BugFlow is a central system for developers to detect, document, manage and analy
 
 - **Projects:** create, edit, delete, search by name and sort. Deleting a project also deletes its incidents.
 - **Project settings:** name, description, website and up to 5 environments.
-- **Manual bug reports:** title, description, category, severity, environment, reproduction details and affected URL.
-- **Incidents:** a list per project and a details page for each incident, with editing and deletion.
+- **Bug reports:** a side form with title, description, category, severity, environment, reproduction details and affected URL.
+- **Incidents:** a list per project with counts, search, filters (status, severity, category, environment) and sorting. Each incident has a details page with editing and deletion.
+- **Status workflow:** open, investigating and resolved, with a resolution note, reopening and an Activity History of every status change.
+- **Server and database:** a REST API ([documented here](docs/API.md)) stores everything in MongoDB. The browser keeps no data.
+- **Loading and errors:** skeletons while data loads, spinners on buttons, and error dialogs with Try again.
 
-Automated monitoring, AI and server-side persistence are not built yet. Data is seeded from local JSON files, and changes are kept in the browser's `localStorage`, so they stay in that browser only.
+Not built yet: automated monitoring, AI and authentication.
+
+## Screenshots
+
+| Projects | Incidents |
+|---|---|
+| ![Projects](docs/screenshots/projects.png) | ![Incidents](docs/screenshots/incidents.png) |
+
+| Incident details | Report a bug |
+|---|---|
+| ![Incident details](docs/screenshots/incident-details.png) | ![Report a bug](docs/screenshots/report-bug.png) |
 
 ## Tech stack
 
-- **Client:** React 19, TypeScript, React Router 7, styled-components, Create React App
-- **Server:** Node.js, Express 5 (only a health check so far)
-- **Tests:** Vitest, React Testing Library, Playwright
+- **Client:** React 19, TypeScript, React Router 7, styled-components, TanStack Query, Create React App
+- **Server:** Node.js, Express 5, TypeScript, Mongoose, Zod
+- **Database:** MongoDB
+- **Tests:** Vitest, React Testing Library, Supertest, Playwright
 
 ## Getting started
 
-You need Node.js 22.22.2 or a later 22.x release, 24.15 or a later 24.x release, or 26 and above.
+You need:
+
+- Node.js 22.22.2 or a later 22.x release, 24.15 or a later 24.x release, or 26 and above
+- MongoDB: a free [Atlas](https://www.mongodb.com/atlas) cluster, or a local install
 
 There is no root `package.json`, so install and run each part from its own folder.
 
-### Client
+### 1. MongoDB
+
+Pick one:
+
+- **Atlas (cloud):** create a free cluster, add a database user, allow your IP address, and copy the connection string (it starts with `mongodb+srv://`).
+- **Local:** install MongoDB Community and start it. The connection string is then `mongodb://127.0.0.1:27017/bugflow`.
+
+Atlas supports transactions, so deleting a project and its incidents is all-or-nothing. A plain local MongoDB has no transactions: the server still works, but a failure while deleting a project could leave some incidents behind.
+
+### 2. Server
+
+```bash
+cd server
+npm install
+cp .env.example .env     # on Windows PowerShell: Copy-Item .env.example .env
+```
+
+Open `server/.env` and set `MONGODB_URI` (see the table below). Then start the server:
+
+```bash
+npm run dev:server
+```
+
+It runs on http://localhost:5000. Check it with `GET /api/health`, which returns `{ "ok": true }`. The database starts empty. For a compiled run, use `npm run build` and then `npm start`.
+
+**Never commit `server/.env`.** It holds your database password and is ignored by git. Only `.env.example` is tracked.
+
+#### Environment variables (`server/.env`)
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `MONGODB_URI` | yes | none | MongoDB connection string. The server will not start without it |
+| `PORT` | no | `5000` | Port the server listens on |
+| `CLIENT_URL` | no | `http://localhost:3000` | Browser origins allowed by CORS: one, or several separated by commas |
+| `NODE_ENV` | no | `development` | `development`, `production` or `test` |
+| `MONGODB_URI_TEST` | no | `mongodb://127.0.0.1:27017/bugflow_test` | Database for the integration tests. The name must end in `_test`; it is wiped |
+
+Restart the server after changing `.env`.
+
+### 3. Client
 
 ```bash
 cd client
@@ -31,23 +87,19 @@ npm install
 npm run dev:client
 ```
 
-The app opens on http://localhost:3000.
+The app opens on http://localhost:3000. In development it forwards `/api` calls to the server on port 5000, so start the server first.
 
-### Server
+## REST API
 
-The client does not depend on the server yet, so this step is optional.
+The full list of endpoints, with methods, URLs, request bodies, query parameters, responses and error codes, is in [docs/API.md](docs/API.md).
 
-```bash
-cd server
-npm install
-npm run dev:server
-```
+A [Postman collection](server/postman/BugFlow.postman_collection.json) with tests for every endpoint is included. It holds no secrets. To use it:
 
-For a compiled run, use `npm run build` and then `npm start`. Run the server tests with `npm test`.
+1. Start the server.
+2. Import the file into Postman. The `baseUrl` variable is `http://localhost:5000`; change it if your server uses another port.
+3. Run the whole collection in order with the Collection Runner (or `newman`). Later requests use ids saved by earlier ones.
 
-The server runs on http://localhost:5000. `GET /api/health` returns `{ "ok": true }`.
-
-To change the settings, copy `server/.env.example` to `server/.env` and edit it. Set `MONGODB_URI` to your own MongoDB (Atlas or local); the server will not start without it. Restart the server after a change.
+The collection writes to the database in your `MONGODB_URI` and deletes what it created at the end. Use a development database.
 
 ## Commands
 

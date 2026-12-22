@@ -1,0 +1,310 @@
+# BugFlow REST API
+
+Base URL in development: `http://localhost:5000` (the client reaches it through the dev proxy at `/api`).
+All requests and responses are JSON (`Content-Type: application/json`). There is no authentication yet.
+
+You can try every endpoint with the [Postman collection](../server/postman/BugFlow.postman_collection.json).
+
+## Contents
+
+- [Conventions](#conventions)
+- [Health](#health)
+- [Projects](#projects)
+- [Environments](#environments)
+- [Incidents](#incidents)
+- [Error codes](#error-codes)
+
+## Conventions
+
+- **Ids** are 24-character hex strings (MongoDB ObjectIds). Anything else in an id position gives `400`.
+- **Dates** are ISO 8601 strings in UTC.
+- **Text fields** are trimmed before they are checked. An empty text for an optional field means "not filled in".
+- **PATCH** changes only the fields you send. Send at least one.
+- **Unknown fields** in a body (for example `status` or `number` when creating an incident) are ignored.
+- **Errors** always have the same shape:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid request data",
+    "details": [{ "field": "body.name", "message": "Too small: expected string to have >=2 characters" }]
+  }
+}
+```
+
+`details` appears only when specific fields are at fault. It never contains the values you sent.
+
+## Health
+
+### GET /api/health
+
+Checks that the server is running.
+
+- **Response 200:** `{ "ok": true }`
+
+---
+
+## Projects
+
+### The Project object
+
+```json
+{
+  "id": "665f1c2e8b3a4d0012a1b2c3",
+  "name": "ShopSphere",
+  "description": "Online store",
+  "technologies": ["React", "Node.js"],
+  "websiteUrl": "https://example.com",
+  "icon": "cart",
+  "environments": [{ "id": "665f1c2e8b3a4d0012a1b2c4", "name": "Production" }],
+  "incidentCounter": 3,
+  "createdAt": "2026-12-01T10:00:00.000Z",
+  "updatedAt": "2026-12-01T10:00:00.000Z"
+}
+```
+
+`incidentCounter` is the last BUG number given out in the project. It only goes up.
+
+| Field | Rules |
+|---|---|
+| `name` | 2–50 characters, unique (capital letters do not count) |
+| `description` | 2–200 characters |
+| `technologies` | up to 30 items, 1–50 characters each. Default `[]` |
+| `websiteUrl` | an `http` or `https` URL, up to 2048 characters, or `""` for none |
+| `icon` | `cart`, `cloud`, `cpu`, `database`, `dollar`, `folder`, `globe`, `graph`, `mobile`, `server`, `shield` |
+| `environments` | up to 5. Each: `name` (1–50 characters, unique inside the project, not `unknown`, `not specified` or `unknown / not specified`), and an optional `id` |
+
+### GET /api/projects
+
+Lists projects.
+
+| Query parameter | Required | Description |
+|---|---|---|
+| `search` | no | Part of the name, not case sensitive (max 50 characters) |
+| `sort` | no | `updated` (default), `newest`, `oldest`, `name-asc`, `name-desc` |
+
+- **Response 200:** an array of Project objects.
+- **Errors:** `400` for a bad query.
+
+### POST /api/projects
+
+Creates a project.
+
+- **Body:** `name` and `description` are required. `technologies`, `websiteUrl`, `icon` and `environments` are optional.
+
+```json
+{
+  "name": "ShopSphere",
+  "description": "Online store",
+  "technologies": ["React"],
+  "websiteUrl": "https://example.com",
+  "icon": "cart",
+  "environments": [{ "name": "Production" }]
+}
+```
+
+- **Response 201:** the new Project object.
+- **Errors:** `400` invalid data, `409` the name is already used.
+
+### GET /api/projects/:id
+
+- **Response 200:** the Project object.
+- **Errors:** `400` bad id, `404` unknown project.
+
+### PATCH /api/projects/:id
+
+Changes the fields you send. To keep an existing environment, send it with its `id`. To add one, send it without an `id`. An environment you leave out is removed, and the incidents that used it become "unknown environment".
+
+```json
+{ "description": "Updated text", "environments": [{ "id": "665f1c2e8b3a4d0012a1b2c4", "name": "Prod" }, { "name": "Staging" }] }
+```
+
+- **Response 200:** the updated Project object.
+- **Errors:** `400` invalid data or no field sent, `404` unknown project, `409` the name is already used.
+
+### DELETE /api/projects/:id
+
+Deletes the project and all of its incidents.
+
+- **Response 204:** no body.
+- **Errors:** `400` bad id, `404` unknown project.
+
+---
+
+## Environments
+
+An environment belongs to one project. Renaming keeps its id, so incidents keep pointing to it.
+
+### GET /api/projects/:id/environments
+
+- **Response 200:** `[{ "id": "...", "name": "Production" }]`
+- **Errors:** `400`, `404` unknown project.
+
+### POST /api/projects/:id/environments
+
+- **Body:** `{ "name": "Staging" }` (1–50 characters)
+- **Response 201:** the new environment `{ "id", "name" }`.
+- **Errors:** `400` invalid name (or a reserved name), `404` unknown project, `409` the name is already used or the project already has 5 environments.
+
+### PATCH /api/projects/:id/environments/:environmentId
+
+- **Body:** `{ "name": "Pre-production" }`
+- **Response 200:** the renamed environment `{ "id", "name" }`.
+- **Errors:** `400`, `404` unknown project or environment, `409` the name is already used.
+
+### DELETE /api/projects/:id/environments/:environmentId
+
+Incidents that used it become "unknown environment" (`environmentId` is `null`).
+
+- **Response 204:** no body.
+- **Errors:** `400`, `404` unknown project or environment.
+
+---
+
+## Incidents
+
+### The Incident object
+
+```json
+{
+  "id": "665f1d008b3a4d0012a1b300",
+  "projectId": "665f1c2e8b3a4d0012a1b2c3",
+  "number": 1,
+  "title": "Checkout button not responding",
+  "description": "Nothing happens after clicking Place Order.",
+  "category": "Functional",
+  "severity": "High",
+  "status": "resolved",
+  "environmentId": "665f1c2e8b3a4d0012a1b2c4",
+  "source": "manual",
+  "stepsToReproduce": "1. Open checkout\n2. Click Place Order",
+  "expectedBehavior": "The order is placed.",
+  "actualBehavior": "The page does not change.",
+  "affectedUrl": "https://example.com/checkout",
+  "resolvedAt": "2026-12-02T09:00:00.000Z",
+  "resolutionNote": "Fixed in release 1.4",
+  "statusHistory": [
+    {
+      "id": "665f1d708b3a4d0012a1b301",
+      "previousStatus": "open",
+      "newStatus": "resolved",
+      "changedAt": "2026-12-02T09:00:00.000Z",
+      "note": "Fixed in release 1.4"
+    }
+  ],
+  "createdAt": "2026-12-01T10:30:00.000Z",
+  "updatedAt": "2026-12-02T09:00:00.000Z"
+}
+```
+
+`number` is the BUG number inside the project (BUG-001 is `1`). It is never reused. Optional fields that are empty are left out of the answer. `resolvedAt` and `resolutionNote` exist only while the status is `resolved`.
+
+| Field | Rules |
+|---|---|
+| `title` | 2–120 characters |
+| `description` | 2–2000 characters |
+| `category` | `Functional`, `UI / Visual`, `Responsive`, `Logic`, `Performance`, `Frontend`, `Backend`, `Security`, `Other` |
+| `severity` | `Low`, `Medium`, `High`, `Critical` |
+| `status` | `open`, `investigating`, `resolved`. Set by the server (`open` at creation) |
+| `environmentId` | the id of an environment of the same project, or `null` for unknown |
+| `source` | `manual`. Set by the server |
+| `stepsToReproduce` | up to 2000 characters |
+| `expectedBehavior`, `actualBehavior` | up to 1000 characters each |
+| `affectedUrl` | a valid URL, up to 2048 characters |
+| `resolutionNote` | up to 500 characters |
+
+### GET /api/incidents
+
+Lists the incidents of one project.
+
+| Query parameter | Required | Description |
+|---|---|---|
+| `projectId` | **yes** | The project's id |
+| `search` | no | Part of the title, not case sensitive |
+| `status` | no | `open`, `investigating`, `resolved` |
+| `severity` | no | `Low`, `Medium`, `High`, `Critical` |
+| `category` | no | One of the categories above |
+| `environment` | no | An environment id, or `unknown` for incidents with no environment |
+| `sort` | no | `updated` (default), `newest`, `oldest`, `severity-desc`, `severity-asc` |
+
+- **Response 200:** an array of Incident objects.
+- **Errors:** `400` missing or invalid parameter.
+
+### POST /api/incidents
+
+Creates an incident. The server sets `number`, `status` (`open`), `source` (`manual`) and the dates.
+
+- **Body:** `projectId`, `title`, `description`, `category` and `severity` are required. The rest is optional.
+
+```json
+{
+  "projectId": "665f1c2e8b3a4d0012a1b2c3",
+  "title": "Checkout button not responding",
+  "description": "Nothing happens after clicking Place Order.",
+  "category": "Functional",
+  "severity": "High",
+  "environmentId": "665f1c2e8b3a4d0012a1b2c4",
+  "stepsToReproduce": "1. Open checkout\n2. Click Place Order",
+  "expectedBehavior": "The order is placed.",
+  "actualBehavior": "The page does not change.",
+  "affectedUrl": "https://example.com/checkout"
+}
+```
+
+- **Response 201:** the new Incident object.
+- **Errors:** `400` invalid data, or `environmentId` is not an environment of this project; `404` unknown project.
+
+### GET /api/incidents/:id
+
+- **Response 200:** the Incident object.
+- **Errors:** `400` bad id, `404` unknown incident.
+
+### PATCH /api/incidents/:id
+
+Edits fields. It never changes `projectId`, `number`, `status` or `source`. Send `""` for an optional text to clear it, or `null` for `environmentId`.
+
+```json
+{ "severity": "Critical", "affectedUrl": "" }
+```
+
+- **Response 200:** the updated Incident object.
+- **Errors:** `400` invalid data, no field sent, or an environment of another project; `404` unknown incident; `409` the incident is resolved (reopen it first).
+
+### POST /api/incidents/:id/status
+
+The only way to change a status. The server writes the new status, the history record, `resolvedAt` and `resolutionNote` in one step.
+
+| From | Allowed to |
+|---|---|
+| `open` | `investigating`, `resolved` |
+| `investigating` | `open`, `resolved` |
+| `resolved` | `open` (reopen: clears `resolvedAt` and `resolutionNote`) |
+
+- **Body:** `status` is required. `resolutionNote` is allowed only with `resolved`.
+
+```json
+{ "status": "resolved", "resolutionNote": "Fixed in release 1.4" }
+```
+
+- **Response 200:** the updated Incident object, with a new `statusHistory` record.
+- **Errors:** `400` invalid status, or a note with a status other than `resolved`; `404` unknown incident; `409` the change is not allowed, or someone else changed the status at the same time.
+
+### DELETE /api/incidents/:id
+
+- **Response 204:** no body.
+- **Errors:** `400` bad id, `404` unknown incident.
+
+---
+
+## Error codes
+
+| HTTP status | `error.code` | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | A body, a query parameter or an id is invalid. `details` names the fields (`body.name`, `query.projectId`, `params.id`) |
+| 400 | `BAD_REQUEST` | The body is not valid JSON |
+| 404 | `NOT_FOUND` | Unknown route, project, environment or incident |
+| 409 | `CONFLICT` | A used name, a sixth environment, an incident that cannot be edited or moved to that status, or a status changed at the same time |
+| 413 | `PAYLOAD_TOO_LARGE` | The body is too large |
+| 503 | `DATABASE_UNAVAILABLE` | The server cannot reach MongoDB |
+| 500 | `INTERNAL_ERROR` | Anything else. The message is always "Internal server error" |

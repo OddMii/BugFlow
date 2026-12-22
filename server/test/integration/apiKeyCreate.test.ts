@@ -170,6 +170,39 @@ describe("using a key", () => {
     expect((await rawKeys())[0]?.lastUsedAt).toBeInstanceOf(Date);
   });
 
+  test("a new key has no lastUsedAt until it is used", async () => {
+    const project = await createProject();
+    const { key } = await create(project.id, "CI");
+
+    const stored = (await rawKeys())[0];
+    expect(stored?.lastUsedAt ?? null).toBeNull();
+
+    // Listing keys is not a use of the key.
+    await request(app).get(`/api/api-keys?projectId=${project.id}`);
+    expect((await rawKeys())[0]?.lastUsedAt ?? null).toBeNull();
+
+    await verify(key);
+    expect((await rawKeys())[0]?.lastUsedAt).toBeInstanceOf(Date);
+  });
+
+  test("every authenticated use moves lastUsedAt forward, with either header", async () => {
+    const project = await createProject();
+    const { key } = await create(project.id, "CI");
+    const usedAt = async () => ((await rawKeys())[0]?.lastUsedAt as Date).getTime();
+
+    await verify(key);
+    const first = await usedAt();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await verify(key);
+    const second = await usedAt();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await request(app).get("/api/api-keys/verify").set("X-API-Key", key);
+    const third = await usedAt();
+
+    expect(second).toBeGreaterThan(first);
+    expect(third).toBeGreaterThan(second);
+  });
+
   test("after revoke the same key gets 401, and its history stays in the database", async () => {
     const project = await createProject();
     const { key, id } = await create(project.id, "CI");

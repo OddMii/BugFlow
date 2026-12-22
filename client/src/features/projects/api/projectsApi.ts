@@ -28,7 +28,9 @@ export const listProjects = async (): Promise<Project[]> => {
   return projects.map((project) => ({ ...project, environments: project.environments ?? [] }));
 };
 
-export const createProject = async (draft: ProjectDraft): Promise<Project> =>
+export const getProject = async (id: Project['id']): Promise<Project> => readProject(await request(`/projects/${id}`));
+
+export const createProject =async (draft: ProjectDraft): Promise<Project> =>
   readProject(
     await request('/projects', {
       method: 'POST',

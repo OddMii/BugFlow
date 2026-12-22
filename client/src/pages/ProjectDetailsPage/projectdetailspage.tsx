@@ -3,15 +3,14 @@ import ProjectPageLayout from '../../features/projects/component/ProjectPageLayo
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
 import ProjectOverview from '../../features/projects/component/ProjectOverview/ProjectOverview';
 import PageStatus from '../../components/PageStatus/PageStatus';
-import useProjects from '../../features/projects/hooks/useProjects';
+import useProject from '../../features/projects/hooks/useProject';
 
 const ProjectDetailsPage = () => {
-  const { projectId } = useParams();
-  const { projects, status, error, reload } = useProjects();
-  const project = projects.find((item) => item.id === projectId);
+  const { projectId = '' } = useParams();
+  const { project, status, error, isNotFound, reload } = useProject(projectId);
 
-  if (status !== 'ready') return <PageStatus isLoading={status === 'loading'} error={error} onRetry={reload} />;
-  if (!project) return <ProjectNotFound />;
+  if (isNotFound) return <ProjectNotFound />;
+  if (!project) return <PageStatus isLoading={status === 'loading'} error={error} onRetry={reload} />;
 
   return (
     <ProjectPageLayout project={project}>

@@ -1,19 +1,26 @@
 import { useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import useRemoteData from '../../../hooks/useRemoteData';
 import * as incidentsApi from '../api/incidentsApi';
 import { getProjectIncidents } from '../utils/getProjectIncidents';
+import { getIncidentKey } from '../utils/incidentQueryKey';
 import type { IncidentDraft } from '../utils/createIncident';
 import type { Incident, IncidentStatus } from '../types/incident.types';
 
 // The server is the source of truth. The mutations resolve when the server accepted the change and reject with an ApiError otherwise.
 const useIncidents = (projectId: string) => {
+  const queryClient = useQueryClient();
   const load = useCallback(() => incidentsApi.listIncidents(projectId), [projectId]);
   const { data, status, error, setData, reload } = useRemoteData(['incidents', projectId], load);
   const incidents = useMemo(() => getProjectIncidents(data ?? [], projectId), [data, projectId]);
 
+  // useIncident keeps its own copy of one incident; it must follow the list or the details page would show old data.
   const replace = useCallback(
-    (updated: Incident) => setData((current) => current.map((item) => (item.id === updated.id ? updated : item))),
-    [setData],
+    (updated: Incident) => {
+      setData((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      queryClient.setQueryData(getIncidentKey(updated.id), updated);
+    },
+    [setData, queryClient],
   );
 
   const addIncident = useCallback(
@@ -39,8 +46,9 @@ const useIncidents = (projectId: string) => {
     async (id: Incident['id']) => {
       await incidentsApi.deleteIncident(id);
       setData((current) => current.filter((item) => item.id !== id));
+      queryClient.removeQueries({ queryKey: getIncidentKey(id) });
     },
-    [setData],
+    [setData, queryClient],
   );
 
   return { incidents, status, error, reload, addIncident, editIncident, updateIncidentStatus, deleteIncident };

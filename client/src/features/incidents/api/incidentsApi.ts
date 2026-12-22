@@ -24,7 +24,9 @@ const readIncident = (data: unknown): Incident => expectShape(data, isIncident);
 export const listIncidents = async (projectId: Incident['projectId']): Promise<Incident[]> =>
   expectShape(await request('/incidents', { query: { projectId } }), isIncidentList);
 
-export const createIncident = async (projectId: Incident['projectId'], draft: IncidentDraft): Promise<Incident> =>
+export const getIncident = async (id: Incident['id']): Promise<Incident> => readIncident(await request(`/incidents/${id}`));
+
+export const createIncident =async (projectId: Incident['projectId'], draft: IncidentDraft): Promise<Incident> =>
   readIncident(await request('/incidents', { method: 'POST', body: { ...toIncidentFields(draft), projectId } }));
 
 export const updateIncident = async (id: Incident['id'], draft: IncidentDraft): Promise<Incident> =>

@@ -43,6 +43,7 @@ export const createFakeServer = ({ projects, incidents }: FakeServerData) => {
         return json(201, project);
       }
       if (index < 0) return apiError(404, 'Project not found');
+      if (method === 'GET' && !sub) return json(200, state.projects[index]);
       if (method === 'PATCH') {
         const sent = body.environments as { id?: string; name: string }[];
         const environments = sent.map((environment) => ({ id: environment.id ?? newId('env'), name: environment.name }));
@@ -80,6 +81,7 @@ export const createFakeServer = ({ projects, incidents }: FakeServerData) => {
       }
       if (index < 0) return apiError(404, 'Incident not found');
       const current = state.incidents[index];
+      if (method === 'GET' && !sub) return json(200, current);
       if (method === 'PATCH') {
         if (current.status === 'resolved') return apiError(409, 'A resolved incident cannot be edited.');
         const clean = Object.fromEntries(Object.entries(body).map(([key, value]) => [key, value === '' ? undefined : value]));

@@ -8,7 +8,7 @@ import type { Incident, IncidentStatus } from '../types/incident.types';
 // The server is the source of truth. The mutations resolve when the server accepted the change and reject with an ApiError otherwise.
 const useIncidents = (projectId: string) => {
   const load = useCallback(() => incidentsApi.listIncidents(projectId), [projectId]);
-  const { data, status, error, setData, reload } = useRemoteData(load);
+  const { data, status, error, setData, reload } = useRemoteData(['incidents', projectId], load);
   const incidents = useMemo(() => getProjectIncidents(data ?? [], projectId), [data, projectId]);
 
   const replace = useCallback(

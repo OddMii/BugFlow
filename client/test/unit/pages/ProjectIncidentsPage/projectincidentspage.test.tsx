@@ -4,13 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import App from '../../../../src/App';
 import { installFakeApi, seedIncidents } from '../../../fakeApi';
+import { createQueryWrapper } from '../../../queryWrapper';
 
 // Renders the app at a path, with the (fake) server behind it. Tests wait for what they need with findBy.
 const renderAt = async (path: string, api = installFakeApi()) => {
+  const QueryWrapper = createQueryWrapper();
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
+    <QueryWrapper>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryWrapper>,
   );
   await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
   return api;

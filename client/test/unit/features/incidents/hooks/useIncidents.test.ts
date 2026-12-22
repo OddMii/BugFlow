@@ -1,11 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import useIncidents from '../../../../../src/features/incidents/hooks/useIncidents';
+import { createQueryWrapper } from '../../../../queryWrapper';
 import { installFakeApi } from '../../../../fakeApi';
 
 const load = async (projectId = 'project-001') => {
   const api = installFakeApi();
-  const view = renderHook(() => useIncidents(projectId));
+  const view = renderHook(() => useIncidents(projectId), { wrapper: createQueryWrapper() });
   await waitFor(() => expect(view.result.current.status).toBe('ready'));
   return { api, ...view };
 };
@@ -57,19 +58,19 @@ test('adding, editing and deleting go through the server and update the list', a
   await act(async () => {
     await result.current.addIncident(draft);
   });
-  expect(result.current.incidents[0]).toMatchObject({ title: 'New bug', code: 'BUG-003', status: 'open' });
+  await waitFor(() => expect(result.current.incidents[0]).toMatchObject({ title: 'New bug', code: 'BUG-003', status: 'open' }));
   expect(api.requests.find((request) => request.method === 'POST')?.body).toMatchObject({ projectId: 'project-001', title: 'New bug' });
 
   const id = result.current.incidents[0].id;
   await act(async () => {
     await result.current.editIncident(id, { ...draft, title: 'Renamed' });
   });
-  expect(result.current.incidents[0].title).toBe('Renamed');
+  await waitFor(() => expect(result.current.incidents[0].title).toBe('Renamed'));
 
   await act(async () => {
     await result.current.deleteIncident(id);
   });
-  expect(result.current.incidents.map((item) => item.code)).toEqual(['BUG-002', 'BUG-001']);
+  await waitFor(() => expect(result.current.incidents.map((item) => item.code)).toEqual(['BUG-002', 'BUG-001']));
   expect(api.state.incidents.some((item) => item.id === id)).toBe(false);
 });
 

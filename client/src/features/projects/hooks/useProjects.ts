@@ -5,7 +5,7 @@ import type { Project, ProjectDraft } from '../../../pages/types/project.types';
 
 // The server is the source of truth. The mutations resolve when the server accepted the change and reject with an ApiError otherwise.
 const useProjects = () => {
-  const { data, status, error, setData, reload } = useRemoteData(projectsApi.listProjects);
+  const { data, status, error, setData, reload } = useRemoteData(['projects'], projectsApi.listProjects);
   const projects: Project[] = data ?? [];
 
   const addProject = useCallback(

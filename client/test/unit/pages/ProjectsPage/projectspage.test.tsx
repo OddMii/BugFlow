@@ -1,15 +1,26 @@
+import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, test } from 'vitest';
 import ProjectsPage from '../../../../src/pages/ProjectsPage/projectspage';
 import { installFakeApi } from '../../../fakeApi';
+import { createQueryWrapper } from '../../../queryWrapper';
+
+const createRouterWrapper = () => {
+  const QueryWrapper = createQueryWrapper();
+  return ({ children }: { children: ReactNode }) => (
+    <QueryWrapper>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryWrapper>
+  );
+};
 
 const heading = (name: string) => screen.queryByRole('heading', { name });
 
 // Waits until the projects are loaded from the (fake) server.
 const renderPage = async (api = installFakeApi()) => {
-  const view = render(<ProjectsPage />, { wrapper: MemoryRouter });
+  const view = render(<ProjectsPage />, { wrapper: createRouterWrapper() });
   await screen.findByRole('heading', { name: 'ShopSphere' }).catch(() => undefined);
   return { api, ...view };
 };
@@ -27,7 +38,7 @@ const choose = (project: string, action: string) => {
 
 test('shows a loading message, then the projects from the server', async () => {
   installFakeApi();
-  render(<ProjectsPage />, { wrapper: MemoryRouter });
+  render(<ProjectsPage />, { wrapper: createRouterWrapper() });
 
   expect(screen.getByRole('status')).toHaveTextContent('Loading');
   expect(await screen.findByRole('heading', { name: 'ShopSphere' })).toBeInTheDocument();
@@ -37,7 +48,7 @@ test('shows a loading message, then the projects from the server', async () => {
 test('shows an error and a retry button when the server cannot be reached', async () => {
   const api = installFakeApi();
   api.setOffline(true);
-  render(<ProjectsPage />, { wrapper: MemoryRouter });
+  render(<ProjectsPage />, { wrapper: createRouterWrapper() });
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server');
 
@@ -55,7 +66,7 @@ test('a deleted project is deleted on the server and stays deleted after a reloa
   expect(heading('ShopSphere')).not.toBeInTheDocument();
   expect(api.requests).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/api/projects/project-001' }));
   unmount();
-  render(<ProjectsPage />, { wrapper: MemoryRouter });
+  render(<ProjectsPage />, { wrapper: createRouterWrapper() });
 
   expect(await screen.findByRole('heading', { name: 'TaskFlow' })).toBeInTheDocument();
   expect(heading('ShopSphere')).not.toBeInTheDocument();
@@ -82,7 +93,7 @@ test('an edited project is saved on the server and stays edited after a reload',
   await confirmSuccess('The project "MegaShop" has been edited successfully');
   expect(api.requests).toContainEqual(expect.objectContaining({ method: 'PATCH', path: '/api/projects/project-001' }));
   unmount();
-  render(<ProjectsPage />, { wrapper: MemoryRouter });
+  render(<ProjectsPage />, { wrapper: createRouterWrapper() });
 
   expect(await screen.findByRole('heading', { name: 'MegaShop' })).toBeInTheDocument();
   expect(heading('ShopSphere')).not.toBeInTheDocument();

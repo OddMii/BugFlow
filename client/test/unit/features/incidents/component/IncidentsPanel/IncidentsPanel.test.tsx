@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test } from 'vitest';
+import { createQueryWrapper } from '../../../../../queryWrapper';
 import { installFakeApi } from '../../../../../fakeApi';
 import type { Incident } from '../../../../../../src/features/incidents/types/incident.types';
 import IncidentsPanel from '../../../../../../src/features/incidents/component/IncidentsPanel/IncidentsPanel';
@@ -25,10 +26,13 @@ beforeEach(() => {
 
 // Renders the panel and waits until the (fake) server has sent the incidents.
 const renderPanel = async (projectId = 'p') => {
+  const QueryWrapper = createQueryWrapper();
   render(
+    <QueryWrapper>
     <MemoryRouter>
       <IncidentsPanel projectId={projectId} environments={[{ id: 'prod', name: 'Production' }]} />
-    </MemoryRouter>,
+    </MemoryRouter>
+    </QueryWrapper>,
   );
   await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
 };

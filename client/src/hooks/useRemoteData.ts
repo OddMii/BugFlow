@@ -1,50 +1,41 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { getErrorText } from '../api/apiClient';
 
-type State<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; data: T };
+// Loads data from the server with React Query. Data with the same `queryKey` is shared and cached by every component that asks for it.
+const useRemoteData = <T>(queryKey: QueryKey, load: () => Promise<T>) => {
+  const queryClient = useQueryClient();
+  const query = useQuery({ queryKey, queryFn: load });
 
-// Loads data from the server on mount. `load` must be stable (wrap it in useCallback), or the data is fetched again.
-const useRemoteData = <T>(load: () => Promise<T>) => {
-  const [state, setState] = useState<State<T>>({ status: 'loading' });
-  const latest = useRef(0);
-
-  const reload = useCallback(() => {
-    const request = ++latest.current;
-    setState({ status: 'loading' });
-    load().then(
-      (data) => {
-        // An older answer must not overwrite a newer one.
-        if (request === latest.current) setState({ status: 'ready', data });
-      },
-      (error: unknown) => {
-        if (request === latest.current) setState({ status: 'error', error: getErrorText(error) });
-      },
-    );
-  }, [load]);
-
-  useEffect(() => {
-    reload();
-    return () => {
-      latest.current += 1;
-    };
-  }, [reload]);
+  // The key may be a new array on every render; setData must stay the same function.
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
 
   // Lets a hook put the server's answer to a change into the list without loading everything again.
-  const setData: Dispatch<SetStateAction<T>> = useCallback((update) => {
-    setState((current) => {
-      if (current.status !== 'ready') return current;
-      const data = typeof update === 'function' ? (update as (value: T) => T)(current.data) : update;
-      return { status: 'ready', data };
-    });
-  }, []);
+  const setData: Dispatch<SetStateAction<T>> = useCallback(
+    (update) => {
+      queryClient.setQueryData<T>(keyRef.current, (current) => {
+        if (current === undefined) return current;
+        return typeof update === 'function' ? (update as (value: T) => T)(current) : update;
+      });
+    },
+    [queryClient],
+  );
+
+  const reload = useCallback(() => {
+    void query.refetch();
+  }, [query]);
+
+  // A failed refetch keeps the old data on screen; only a load with nothing to show is an error.
+  const status = query.data !== undefined ? 'ready' : query.isError && !query.isFetching ? 'error' : 'loading';
 
   return {
-    status: state.status,
-    data: state.status === 'ready' ? state.data : undefined,
-    error: state.status === 'error' ? state.error : undefined,
+    status,
+    data: query.data,
+    error: status === 'error' ? getErrorText(query.error) : undefined,
     setData,
     reload,
-  };
+  } as const;
 };
 
 export default useRemoteData;

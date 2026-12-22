@@ -26,8 +26,8 @@ apiKeysRouter.post(
 );
 
 // Shows which key and project the request belongs to. 401 when the key is missing, unknown or revoked.
-apiKeysRouter.get("/verify", requireApiKey, (_req, res) => {
-  res.json(res.locals.apiKey);
+apiKeysRouter.get("/verify", requireApiKey, (req, res) => {
+  res.json(req.integration);
 });
 
 export default apiKeysRouter;

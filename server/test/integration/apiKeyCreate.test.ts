@@ -202,8 +202,22 @@ describe("using a key", () => {
     expect((await verify(second.key)).status).toBe(200);
   });
 
+  test("the project comes from the key, not from the request", async () => {
+    const project = await createProject();
+    const other = await createProject({ name: "Other" });
+    const { key } = await create(project.id, "CI");
+
+    const response = await request(app)
+      .get(`/api/api-keys/verify?projectId=${other.id}`)
+      .set("Authorization", `Bearer ${key}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.projectId).toBe(project.id);
+  });
+
   test.each([
     ["no key", undefined],
+    ["a malformed Authorization header", "Basic abc"],
     ["an unknown key", "Bearer bf_notarealkey"],
   ])("%s gives 401", async (_label, authorization) => {
     const req = request(app).get("/api/api-keys/verify");

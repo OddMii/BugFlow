@@ -29,14 +29,14 @@ describe("requireApiKey", () => {
   test("lets an active key through (Bearer) and marks it as used", async () => {
     const find = mockFind(stored);
     const update = vi.spyOn(ApiKeyModel, "updateOne").mockResolvedValue({} as never);
-    const res = makeRes();
+    const req = makeReq({ authorization: `Bearer ${KEY}` });
     const next = vi.fn();
 
-    await requireApiKey(makeReq({ authorization: `Bearer ${KEY}` }), res, next);
+    await requireApiKey(req, makeRes(), next);
 
     expect(find.mock.calls[0]?.[0]).toEqual({ keyHash: hashApiKey(KEY) });
     expect(update.mock.calls[0]?.[0]).toMatchObject({ _id: stored._id, revokedAt: null });
-    expect(res.locals.apiKey).toEqual({ id: stored._id, projectId: stored.projectId, name: "CI" });
+    expect(req.integration).toEqual({ id: stored._id, projectId: stored.projectId, name: "CI" });
     expect(next).toHaveBeenCalledOnce();
   });
 

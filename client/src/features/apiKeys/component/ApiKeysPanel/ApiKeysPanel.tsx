@@ -7,6 +7,7 @@ import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import ErrorDialog from '../../../../components/ErrorDialog/ErrorDialog';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
 import useApiKeys from '../../hooks/useApiKeys';
+import useCreateApiKey from '../../hooks/useCreateApiKey';
 import useApiError from '../../../../hooks/useApiError';
 import isApiKeyActive from '../../utils/isApiKeyActive';
 import maskApiKey from '../../utils/maskApiKey';
@@ -19,7 +20,8 @@ interface Props {
 }
 
 const ApiKeysPanel = ({ projectId }: Props) => {
-  const { apiKeys, status, error: loadError, reload, revokeKey, createKey } = useApiKeys(projectId);
+  const { apiKeys, status, error: loadError, reload, revokeKey } = useApiKeys(projectId);
+  const createKey = useCreateApiKey(projectId);
   const { error, attempt, clearError } = useApiError(reload);
   const [keyToRevoke, setKeyToRevoke] = useState<ApiKey>();
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -34,7 +36,7 @@ const ApiKeysPanel = ({ projectId }: Props) => {
   };
 
   const create = async (name: string) => {
-    const key = await attempt(() => createKey(name));
+    const key = await attempt(() => createKey({ name }));
     if (key === undefined) return;
     setIsFormOpen(false);
     setNewKey(key);

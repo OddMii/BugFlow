@@ -1,9 +1,11 @@
-import { useEffect, useId, useState, type ChangeEvent, type MouseEvent, type SubmitEvent } from 'react';
+import { useEffect, useId, type FormEvent, type MouseEvent } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Form, Input, FieldError, Actions } from './CreateApiKeyForm.styled';
 import { Overlay, Button } from '../../../../components/Dialog/Dialog.styled';
 import { Spinner } from '../../../../components/Spinner/Spinner.styled';
 import useSubmitGuard from '../../../../hooks/useSubmitGuard';
-import { API_KEY_NAME_MAX_LENGTH, getApiKeyNameError } from '../../utils/apiKeyValidation';
+import { API_KEY_NAME_MAX_LENGTH, createApiKeySchema, type CreateApiKeyInput } from '../../utils/apiKeyValidation';
 
 interface Props {
   onCreate: (name: string) => Promise<void>;
@@ -11,13 +13,15 @@ interface Props {
 }
 
 const CreateApiKeyForm = ({ onCreate, onCancel }: Props) => {
-  const [name, setName] = useState('');
-  const [showError, setShowError] = useState(false);
+  const { register, handleSubmit, formState } = useForm<CreateApiKeyInput>({
+    resolver: zodResolver(createApiKeySchema),
+    defaultValues: { name: '' },
+  });
   const { isSubmitting, run } = useSubmitGuard();
   const titleId = useId();
   const inputId = useId();
   const errorId = useId();
-  const error = getApiKeyNameError(name);
+  const error = formState.errors.name?.message;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -27,12 +31,7 @@ const CreateApiKeyForm = ({ onCreate, onCancel }: Props) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onCancel, isSubmitting]);
 
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setShowError(true);
-    if (error) return;
-    void run(() => onCreate(name));
-  };
+  const submit = handleSubmit((values) => run(() => onCreate(values.name)));
 
   return (
     <Overlay onClick={isSubmitting ? undefined : onCancel}>
@@ -41,7 +40,7 @@ const CreateApiKeyForm = ({ onCreate, onCancel }: Props) => {
         aria-modal="true"
         aria-labelledby={titleId}
         noValidate
-        onSubmit={submit}
+        onSubmit={(event: FormEvent<HTMLFormElement>) => void submit(event)}
         onClick={(event: MouseEvent) => event.stopPropagation()}
       >
         <h3 id={titleId}>Create API key</h3>
@@ -51,12 +50,11 @@ const CreateApiKeyForm = ({ onCreate, onCancel }: Props) => {
           autoFocus
           placeholder="e.g. Production Server"
           maxLength={API_KEY_NAME_MAX_LENGTH + 20}
-          value={name}
-          aria-invalid={showError && !!error}
-          aria-describedby={showError && error ? errorId : undefined}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => setName(event.target.value)}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
+          {...register('name')}
         />
-        {showError && error && <FieldError id={errorId} role="alert">{error}</FieldError>}
+        {error && <FieldError id={errorId} role="alert">{error}</FieldError>}
         <Actions>
           <Button type="button" disabled={isSubmitting} onClick={onCancel}>Cancel</Button>
           <Button type="submit" data-confirm="true" disabled={isSubmitting} aria-busy={isSubmitting}>

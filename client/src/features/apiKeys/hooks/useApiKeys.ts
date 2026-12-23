@@ -16,16 +16,7 @@ const useApiKeys = (projectId: string) => {
     [projectId, setData],
   );
 
-  const createKey = useCallback(
-    async (name: string) => {
-      const { key, ...created } = await apiKeysApi.createApiKey(projectId, name);
-      setData((current) => [created, ...current]);
-      return key;
-    },
-    [projectId, setData],
-  );
-
-  return { apiKeys: data ?? [], status, error, reload, revokeKey, createKey };
+  return { apiKeys: data ?? [], status, error, reload, revokeKey };
 };
 
 export default useApiKeys;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import EventModel from "../../../../src/modules/events/events.model";
-import { createEvent, deleteEventsOfProject } from "../../../../src/modules/events/events.service";
+import { clearDeletedEnvironments, createEvent, deleteEventsOfProject } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 import * as projects from "../../../../src/modules/projects";
 
@@ -78,4 +78,35 @@ test("deleteEventsOfProject deletes only the events of that project", async () =
   await deleteEventsOfProject(integration.projectId);
 
   expect(deleteMany.mock.calls[0]?.[0]).toEqual({ projectId: integration.projectId });
+});
+
+test("createEvent sets timestamp to receivedAt when the sender gave none, and keeps the sender's one", async () => {
+  const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+
+  await createEvent(integration, { type: "error", message: "a" });
+  await createEvent(integration, { type: "error", message: "b", timestamp: "2026-12-22T14:00:00.000Z" });
+
+  const first = create.mock.calls[0]?.[0] as { timestamp: Date; receivedAt: Date };
+  const second = create.mock.calls[1]?.[0] as { timestamp: string };
+  expect(first.timestamp).toBe(first.receivedAt);
+  expect(second.timestamp).toBe("2026-12-22T14:00:00.000Z");
+});
+
+test("createEvent saves a repeated error as separate events", async () => {
+  const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+
+  for (let i = 0; i < 100; i++) await createEvent(integration, { type: "error", message: "same" });
+
+  expect(create).toHaveBeenCalledTimes(100);
+});
+
+test("clearDeletedEnvironments unlinks only the removed environments of that project and keeps the name", async () => {
+  const updateMany = vi.spyOn(EventModel, "updateMany").mockResolvedValue({} as never);
+
+  await clearDeletedEnvironments(integration.projectId, ["64b7f0c2a1b2c3d4e5f60bbb"]);
+
+  expect(updateMany).toHaveBeenCalledWith(
+    { projectId: integration.projectId, environmentId: { $in: ["64b7f0c2a1b2c3d4e5f60bbb"] } },
+    { $set: { environmentId: null } },
+  );
 });

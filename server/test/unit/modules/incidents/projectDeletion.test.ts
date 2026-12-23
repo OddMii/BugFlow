@@ -64,6 +64,7 @@ describe("deleting an environment", () => {
   test("DELETE on the environment makes it unknown in the incidents", async () => {
     loadProject();
     const updateMany = vi.spyOn(IncidentModel, "updateMany").mockResolvedValue({ modifiedCount: 1 } as never);
+    const updateEvents = vi.spyOn(EventModel, "updateMany").mockResolvedValue({ modifiedCount: 1 } as never);
 
     const response = await request(app).delete(`/api/projects/${ID}/environments/${ENV_ID}`);
 
@@ -73,11 +74,13 @@ describe("deleting an environment", () => {
       { $set: { environmentId: null } },
       { timestamps: false },
     );
+    expect(updateEvents).toHaveBeenCalledWith({ projectId: ID, environmentId: { $in: [ENV_ID] } }, { $set: { environmentId: null } });
   });
 
   test("a project update that leaves an environment out does the same", async () => {
     loadProject();
     const updateMany = vi.spyOn(IncidentModel, "updateMany").mockResolvedValue({ modifiedCount: 1 } as never);
+    const updateEvents = vi.spyOn(EventModel, "updateMany").mockResolvedValue({ modifiedCount: 1 } as never);
 
     const response = await request(app)
       .patch(`/api/projects/${ID}`)
@@ -89,6 +92,7 @@ describe("deleting an environment", () => {
       { $set: { environmentId: null } },
       { timestamps: false },
     );
+    expect(updateEvents).toHaveBeenCalledWith({ projectId: ID, environmentId: { $in: [ENV_ID] } }, { $set: { environmentId: null } });
   });
 
   test("renaming an environment leaves the incidents alone", async () => {

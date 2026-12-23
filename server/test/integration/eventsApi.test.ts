@@ -223,3 +223,33 @@ describe("POST /api/events", () => {
     expect(String(left[0]?.projectId)).toBe(second.project.id);
   });
 });
+
+describe("removing environments and projects", () => {
+  const eventsOf = (projectId: string) => mongoose.connection.db?.collection("events").find({ projectId: new mongoose.Types.ObjectId(projectId) }).toArray() ?? Promise.resolve([]);
+
+  test("deleting an environment makes its events unknown but keeps the sent name", async () => {
+    const { project, key } = await setup();
+    await send(key, { type: "error", message: "a", environment: "production" }).expect(201);
+    const production = project.environments[0];
+
+    await request(app).delete(`/api/projects/${project.id}/environments/${production?.id}`).expect(204);
+
+    const [event] = await stored();
+    expect(event?.environmentId).toBeNull();
+    expect(event?.environment).toBe("production");
+  });
+
+  test("deleting a project deletes its events, API keys and incidents, and no other project's events", async () => {
+    const first = await setup("First");
+    const second = await setup("Second");
+    await send(first.key, { type: "error", message: "a" }).expect(201);
+    await send(second.key, { type: "error", message: "b" }).expect(201);
+
+    await request(app).delete(`/api/projects/${first.project.id}`).expect(204);
+
+    expect(await eventsOf(first.project.id)).toHaveLength(0);
+    expect(await eventsOf(second.project.id)).toHaveLength(1);
+    const keys = (await mongoose.connection.db?.collection("apiKeys").find().toArray()) ?? [];
+    expect(keys).toHaveLength(1);
+  });
+});

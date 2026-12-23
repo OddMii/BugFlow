@@ -23,6 +23,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - **Text fields** are trimmed before they are checked. An empty text for an optional field means "not filled in".
 - **PATCH** changes only the fields you send. Send at least one.
 - **Unknown fields** in a body (for example `status` or `number` when creating an incident) are ignored.
+- **Access:** an API key is for sending events only: `requireApiKey` guards just `POST /api/events` and `GET /api/api-keys/verify`, and a key grants nothing else. There is no user authentication yet, so the management API (every other route: projects, keys, incidents, events reading) has no check at all and must stay on a private network. Before a public deployment, add authentication, permissions and HTTPS.
 - **Errors** always have the same shape:
 
 ```json
@@ -337,7 +338,7 @@ Checks an API key. It is also the pattern for any route that must be called with
 
 - **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - **Response 200:** `id`, `projectId`, `name` of the key. Sets `lastUsedAt`.
-- **Errors:** `401` (`UNAUTHORIZED`) when the key is missing, unknown or revoked. A revoked key always gets 401, with the same message as an unknown key, and is not counted as used.
+- **Errors:** `401` (`INVALID_API_KEY`, message "Invalid or missing API key") when the key is missing, unknown or revoked. All three get the identical answer, so nobody can tell whether a key ever existed or was revoked. A revoked key is not counted as used.
 
 ## Events
 
@@ -355,7 +356,8 @@ Saves one event. The external app calls it with its API key.
 - **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
-- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB.
+- **Rate limits:** per IP address 300 requests a minute (checked before the key, so wrong keys count too) and per API key 100 requests a minute (checked after it). Over the limit gets `429` (`RATE_LIMIT_EXCEEDED`, "Too many requests") with `Retry-After` and `RateLimit-*` headers. The counts are in memory: they reset when the server restarts and are not shared between server instances. Behind a proxy the IP is the proxy's unless Express `trust proxy` is set.
+- **Errors:** `400` bad body; `401` (`INVALID_API_KEY`) key missing, unknown or revoked (one identical answer); `413` body over 64KB; `429` rate limit.
 - Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
 
 ### GET /api/projects/:projectId/events
@@ -386,9 +388,10 @@ The most recent events of one project, newest first (by `receivedAt`, then id).
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | A body, a query parameter or an id is invalid. `details` names the fields (`body.name`, `query.projectId`, `params.id`) |
 | 400 | `BAD_REQUEST` | The body is not valid JSON |
-| 401 | `UNAUTHORIZED` | The API key is missing, unknown or revoked |
+| 401 | `INVALID_API_KEY` | The API key is missing, unknown or revoked |
 | 404 | `NOT_FOUND` | Unknown route, project, environment or incident |
 | 409 | `CONFLICT` | A used name, a sixth environment, an incident that cannot be edited or moved to that status, or a status changed at the same time |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is too large |
+| 429 | `RATE_LIMIT_EXCEEDED` | Too many events from one IP address or one API key (see `POST /api/events`) |
 | 503 | `DATABASE_UNAVAILABLE` | The server cannot reach MongoDB |
 | 500 | `INTERNAL_ERROR` | Anything else. The message is always "Internal server error" |

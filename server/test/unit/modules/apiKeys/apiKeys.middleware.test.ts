@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { requireApiKey } from "../../../../src/modules/apiKeys/apiKeys.middleware";
 import ApiKeyModel from "../../../../src/modules/apiKeys/apiKeys.model";
 import { hashApiKey } from "../../../../src/modules/apiKeys/apiKeys.service";
-import { UnauthorizedError } from "../../../../src/shared/http/httpErrors";
+import { InvalidApiKeyError } from "../../../../src/shared/http/httpErrors";
 
 const KEY = "bf_testkey";
 const stored = { _id: "64b7f0c2a1b2c3d4e5f60999", projectId: "64b7f0c2a1b2c3d4e5f60718", name: "CI" };
@@ -67,8 +67,9 @@ describe("requireApiKey", () => {
     mockFind({ ...stored, revokedAt: new Date() });
     const revoked = await rejection(() => requireApiKey(makeReq({ authorization: `Bearer ${KEY}` }), makeRes(), vi.fn()));
 
-    expect(error).toBeInstanceOf(UnauthorizedError);
+    expect(error).toBeInstanceOf(InvalidApiKeyError);
     expect(error.message).toBe(revoked.message);
+    expect(error).toMatchObject({ status: 401, code: "INVALID_API_KEY", message: "Invalid or missing API key" });
   });
 
   test("no key gives 401 without reading the database", async () => {

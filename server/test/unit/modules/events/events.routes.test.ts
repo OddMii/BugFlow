@@ -121,7 +121,7 @@ describe("POST /api/events", () => {
     const response = await request(app).post("/api/events").send({});
 
     expect(response.status).toBe(401);
-    expect(response.body.error.code).toBe("UNAUTHORIZED");
+    expect(response.body.error.code).toBe("INVALID_API_KEY");
     expect(service.createEvent).not.toHaveBeenCalled();
   });
 
@@ -131,6 +131,52 @@ describe("POST /api/events", () => {
 
     vi.spyOn(ApiKeyModel, "findOne").mockReturnValue({ lean: () => Promise.resolve({ ...stored, revokedAt: new Date() }) } as never);
     expect((await send({ type: "error", message: "Boom" })).status).toBe(401);
+    expect(service.createEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/events: key problems", () => {
+  const body = { type: "error", message: "Boom" };
+  const INVALID = { error: { code: "INVALID_API_KEY", message: "Invalid or missing API key" } };
+  const mockKey = (value: unknown) =>
+    vi.spyOn(ApiKeyModel, "findOne").mockReturnValue({ lean: () => Promise.resolve(value) } as never);
+
+  test.each([
+    ["a missing header", () => request(app).post("/api/events").send(body)],
+    ["an empty X-API-Key", () => request(app).post("/api/events").set("X-API-Key", "").send(body)],
+    ["an empty Bearer value", () => request(app).post("/api/events").set("Authorization", "Bearer ").send(body)],
+    ["a random key", () => send(body)],
+    ["a revoked key", () => send(body)],
+  ])("%s gets the identical 401 body and nothing is saved", async (label, run) => {
+    mockKey(label === "a revoked key" ? { ...stored, revokedAt: new Date() } : null);
+
+    const response = await run();
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual(INVALID);
+    expect(service.createEvent).not.toHaveBeenCalled();
+  });
+
+  test("an active key continues to the service", async () => {
+    expect((await send(body)).status).toBe(201);
+    expect(service.createEvent).toHaveBeenCalledOnce();
+  });
+
+  test("a database outage is a server error, not a 401", async () => {
+    const outage = Object.assign(new Error("connection lost"), { name: "MongoNetworkError" });
+    vi.spyOn(ApiKeyModel, "findOne").mockReturnValue({ lean: () => Promise.reject(outage) } as never);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await send(body);
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(response.body.error.code).not.toBe("INVALID_API_KEY");
+  });
+
+  test("a projectId sent by the client is a 400", async () => {
+    const response = await send({ ...body, projectId: "64b7f0c2a1b2c3d4e5f60718" });
+
+    expect(response.status).toBe(400);
     expect(service.createEvent).not.toHaveBeenCalled();
   });
 });

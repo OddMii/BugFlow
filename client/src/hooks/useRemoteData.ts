@@ -3,9 +3,14 @@ import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { ApiError, getErrorText } from '../api/apiClient';
 
 // Loads data from the server with React Query. Data with the same `queryKey` is shared and cached by every component that asks for it.
-const useRemoteData = <T>(queryKey: QueryKey, load: () => Promise<T>) => {
+interface Options {
+  staleTime?: number;
+  refetchInterval?: number;
+}
+
+const useRemoteData = <T>(queryKey: QueryKey, load: () => Promise<T>, options: Options = {}) => {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey, queryFn: load });
+  const query = useQuery({ queryKey, queryFn: load, ...options });
 
   // The key may be a new array on every render; setData must stay the same function.
   const keyRef = useRef(queryKey);

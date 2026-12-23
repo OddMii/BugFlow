@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { renderApp } from '../../../renderApp';
 import { installFakeApi } from '../../../fakeApi';
 import type { ApiKey } from '../../../../src/features/apiKeys/types/apiKey.types';
@@ -122,15 +122,17 @@ test('when the server cannot be reached, shows the error and Try again loads the
 
   api.setOffline(true);
   userEvent.click(screen.getByRole('link', { name: 'Integration' }));
-  const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 });
-  expect(screen.getByRole('alert')).toBeInTheDocument();
+  // The keys list and Recent Events each show their own error.
+  const [retry, ...otherRetries] = await screen.findAllByRole('button', { name: 'Try again' }, { timeout: 5000 });
+  expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
 
   api.setOffline(false);
   userEvent.click(retry);
+  otherRetries.forEach((button) => userEvent.click(button));
   expect(await screen.findByText('Production Server')).toBeInTheDocument();
 });
 
-const openForm = () => userEvent.click(screen.getByRole('button', { name: '+ Create API Key' }));
+const openForm = () => userEvent.click(screen.getByRole('button', { name: 'Create API Key' }));
 const nameInput = () => screen.getByLabelText('Name');
 
 test('creating a key adds it to the top of the list and shows the full key once', async () => {
@@ -209,4 +211,104 @@ test('a failed create opens the error dialog and keeps the form with the typed n
   expect(await screen.findByText('Something went wrong.')).toBeInTheDocument();
   expect(nameInput()).toHaveValue('CI');
   expect(screen.queryByLabelText('New API key')).not.toBeInTheDocument();
+});
+
+test('shows the Integration Guide with the env variables, endpoint and example tabs', async () => {
+  installFakeApi();
+  renderApp('/project-001/integration');
+  const guide = await screen.findByRole('region', { name: 'Integration Guide' });
+
+  expect(within(guide).getByLabelText('.env').textContent).toMatch(/BUGFLOW_URL=http.*\nBUGFLOW_API_KEY=your_api_key_here/);
+  expect(within(guide).getByText(`${window.location.origin}/api/events`)).toBeInTheDocument();
+  expect(within(guide).getByLabelText('Example request').textContent).toContain('process.env.BUGFLOW_API_KEY');
+
+  userEvent.click(within(guide).getByRole('tab', { name: 'cURL' }));
+  expect(within(guide).getByLabelText('Example request').textContent).toContain('-X POST');
+  userEvent.click(within(guide).getByRole('tab', { name: 'Python' }));
+  expect(within(guide).getByLabelText('Example request').textContent).toContain('import requests');
+});
+
+test('the copy button copies the env variables', async () => {
+  installFakeApi();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  renderApp('/project-001/integration');
+  userEvent.click(await screen.findByRole('button', { name: 'Copy .env' }));
+
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('BUGFLOW_API_KEY=')));
+});
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const seedEvent = (id: string, message: string, receivedAt: string, environment?: string) => ({
+  id, projectId: 'project-001', type: 'error', message, environment, timestamp: receivedAt, receivedAt,
+});
+
+test('before any event, Recent Events is empty and the status is Waiting for first event', async () => {
+  installFakeApi();
+  renderApp('/project-001/integration');
+  const panel = await screen.findByRole('region', { name: 'Recent Events' });
+  expect(within(panel).getByText('Waiting for first event')).toBeInTheDocument();
+  expect(within(panel).getByText(/No events yet/)).toBeInTheDocument();
+});
+
+test('lists recent events of this project, newest first, with the status Connected', async () => {
+  installFakeApi({
+    events: [
+      seedEvent('e1', 'Request timeout', minutesAgo(12), 'production'),
+      seedEvent('e2', 'Database connection failed', minutesAgo(5), 'production'),
+      { ...seedEvent('e3', 'Other project event', minutesAgo(1)), projectId: 'project-002' },
+    ],
+  });
+  renderApp('/project-001/integration');
+  const panel = await screen.findByRole('region', { name: 'Recent Events' });
+
+  expect(within(panel).getByText('Connected')).toBeInTheDocument();
+  const rows = within(panel).getAllByRole('listitem');
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toHaveTextContent('Database connection failed');
+  expect(rows[0]).toHaveTextContent(/production · 5 minutes ago/);
+  expect(within(rows[0]).getByText('Received')).toBeInTheDocument();
+  expect(within(panel).queryByText('Other project event')).not.toBeInTheDocument();
+});
+
+test('an old last event shows Inactive', async () => {
+  installFakeApi({ events: [seedEvent('e1', 'Old one', minutesAgo(60 * 48))] });
+  renderApp('/project-001/integration');
+  expect(await within(await screen.findByRole('region', { name: 'Recent Events' })).findByText('Inactive')).toBeInTheDocument();
+});
+
+test('after the first event is sent, Refresh shows it and the status becomes Connected', async () => {
+  const api = installFakeApi();
+  renderApp('/project-001/integration');
+  const panel = await screen.findByRole('region', { name: 'Recent Events' });
+  expect(within(panel).getByText('Waiting for first event')).toBeInTheDocument();
+
+  api.state.events.push(seedEvent('e1', 'Integration test', minutesAgo(0), 'development'));
+  userEvent.click(within(panel).getByRole('button', { name: 'Refresh' }));
+
+  expect(await within(panel).findByText('Integration test')).toBeInTheDocument();
+  expect(within(panel).getByText('Connected')).toBeInTheDocument();
+  expect(within(panel).queryByText('Waiting for first event')).not.toBeInTheDocument();
+});
+
+test('the guide uses the page address when no public address is configured and mentions the check', async () => {
+  installFakeApi();
+  renderApp('/project-001/integration');
+  const guide = await screen.findByRole('region', { name: 'Integration Guide' });
+  expect(within(guide).getByText(/appears in Recent Events and the status changes to Connected/)).toBeInTheDocument();
+});
+
+test('a newcomer can follow the guide: where to get the key, how to run each example and what success looks like', async () => {
+  installFakeApi();
+  renderApp('/project-001/integration');
+  const guide = await screen.findByRole('region', { name: 'Integration Guide' });
+
+  expect(within(guide).getByText(/Click "Create API Key" above.*shown only once/)).toBeInTheDocument();
+  expect(within(guide).getByText(/replace your_api_key_here with your key/)).toBeInTheDocument();
+  expect(within(guide).getByText(/node --env-file=\.env send-event\.mjs/)).toBeInTheDocument();
+  userEvent.click(within(guide).getByRole('tab', { name: 'cURL' }));
+  expect(within(guide).getByText(/source \.env/)).toBeInTheDocument();
+  userEvent.click(within(guide).getByRole('tab', { name: 'Python' }));
+  expect(within(guide).getByText(/pip install requests python-dotenv/)).toBeInTheDocument();
+  expect(within(guide).getByText(/It worked if you see 201/)).toBeInTheDocument();
 });

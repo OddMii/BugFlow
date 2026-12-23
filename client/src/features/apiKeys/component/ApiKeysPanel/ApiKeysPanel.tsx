@@ -49,7 +49,7 @@ const ApiKeysPanel = ({ projectId }: Props) => {
     <Card aria-labelledby="api-keys-title">
       <Header>
         <Title id="api-keys-title">API Keys</Title>
-        <CreateButton type="button" onClick={() => setIsFormOpen(true)}>+ Create API Key</CreateButton>
+        <CreateButton type="button" onClick={() => setIsFormOpen(true)}>Create API Key</CreateButton>
       </Header>
       {apiKeys.length === 0 ? (
         <Empty>No API keys yet.</Empty>

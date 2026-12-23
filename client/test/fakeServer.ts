@@ -1,6 +1,7 @@
 import { changeIncidentStatus } from '../src/features/incidents/utils/changeIncidentStatus';
 import { canChangeStatus } from '../src/features/incidents/utils/statusTransitions';
 import type { ApiKey } from '../src/features/apiKeys/types/apiKey.types';
+import type { ProjectEvent } from '../src/features/events/types/event.types';
 import type { Incident } from '../src/features/incidents/types/incident.types';
 import type { Project } from '../src/pages/types/project.types';
 
@@ -8,6 +9,7 @@ export interface FakeServerData {
   projects: Project[];
   incidents: Incident[];
   apiKeys?: ApiKey[];
+  events?: ProjectEvent[];
 }
 
 export interface FakeResponse {
@@ -21,8 +23,8 @@ const json = (status: number, body?: unknown): FakeResponse => ({ status, body }
 
 const apiError = (status: number, message: string) => json(status, { error: { code: 'ERROR', message } });
 
-export const createFakeServer = ({ projects, incidents, apiKeys = [] }: FakeServerData) => {
-  const state = { projects, incidents, apiKeys };
+export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [] }: FakeServerData) => {
+  const state = { projects, incidents, apiKeys, events };
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
@@ -43,6 +45,14 @@ export const createFakeServer = ({ projects, incidents, apiKeys = [] }: FakeServ
       }
       if (index < 0) return apiError(404, 'Project not found');
       if (method === 'GET' && !sub) return json(200, state.projects[index]);
+      if (method === 'GET' && sub === 'events') {
+        const own = state.events.filter((event) => event.projectId === id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+        if (keyId !== 'stats') return json(200, own.slice(0, Number(url.searchParams.get('limit') ?? 5)));
+        const last = own[0]?.receivedAt ?? null;
+        const isRecent = last !== null && Date.now() - new Date(last).getTime() < 86_400_000;
+        const activeApiKeys = state.apiKeys.filter((key) => key.projectId === id && !key.revokedAt).length;
+        return json(200, { totalEvents: own.length, lastEventReceivedAt: last, activeApiKeys, connectionStatus: last === null ? 'waiting' : isRecent ? 'connected' : 'inactive' });
+      }
       if (method === 'POST' && sub === 'api-keys' && action === 'revoke') {
         const key = state.apiKeys.find((item) => item.id === keyId && item.projectId === id);
         if (!key) return apiError(404, 'API key not found');

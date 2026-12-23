@@ -180,7 +180,7 @@ test('the Integration tab shows the real keys of the project, an empty state and
 test('creates an API key in the UI, shows the full key once, and the list keeps only the prefix after a reload', async ({ page, request }) => {
   const project = await seedProject(request);
   await page.goto(`/${project.id}/integration`);
-  await page.getByRole('button', { name: '+ Create API Key' }).click();
+  await page.getByRole('button', { name: 'Create API Key' }).click();
   await page.getByLabel('Name').fill('Production Server');
   await page.getByRole('button', { name: 'Create key' }).click();
 
@@ -203,7 +203,7 @@ test('creates a real API key: the full key shows once, and the new row appears w
   await page.goto(`/${project.id}/integration`);
   await expect(page.getByText('No API keys yet.')).toBeVisible();
 
-  await page.getByRole('button', { name: '+ Create API Key' }).click();
+  await page.getByRole('button', { name: 'Create API Key' }).click();
   await page.getByLabel('Name').fill('Production Server');
   await page.getByRole('button', { name: 'Create key' }).click();
 

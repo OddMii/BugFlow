@@ -346,7 +346,7 @@ Saves one event. The external app calls it with its API key.
 - **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`. The key is checked first, so a bad key gets `401` before the body is read. A valid key also sets its `lastUsedAt`.
 - **Body, required:** `type` (only `error` for now) and `message` (trimmed, 1–2000 characters).
 - **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
-- **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. These keys in the body are ignored.
+- **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
 - **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).

@@ -25,4 +25,7 @@ export const createEventBody = z.object({
   appVersion: optionalText(50),
   // Kept as the ISO text; Mongoose turns it into a Date when it saves.
   timestamp: z.iso.datetime({ offset: true }).optional(),
+  // Only the API key decides these two, so sending them is a 400.
+  projectId: z.undefined().optional(),
+  apiKeyId: z.undefined().optional(),Definition of Done: אם תיצור שני פרויקטים עם מפתחות שונים ותשלח עשר שגיאות באמצעות המפתח הראשון וחמש באמצעות המפתח השני, MongoDB יציג עשרה אירועים המשויכים לפרויקט הראשון וחמישה לפרויקט השני, ללא צורך בשליחת projectId מהאפליקציות החיצוניות.
 });

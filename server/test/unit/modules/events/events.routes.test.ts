@@ -45,9 +45,16 @@ describe("POST /api/events", () => {
   });
 
   test("ignores fields the server owns", async () => {
-    await send({ type: "error", message: "Boom", projectId: "64b7f0c2a1b2c3d4e5f60000", apiKeyId: "x", receivedAt: "2020-01-01T00:00:00Z", environmentId: "y" });
+    await send({ type: "error", message: "Boom", receivedAt: "2020-01-01T00:00:00Z", environmentId: "y" });
 
     expect(vi.mocked(service.createEvent).mock.calls[0]?.[1]).toEqual({ type: "error", message: "Boom" });
+  });
+
+  test.each([["projectId"], ["apiKeyId"]])("rejects %s in the body with 400", async (field) => {
+    const response = await send({ type: "error", message: "Boom", [field]: "64b7f0c2a1b2c3d4e5f60000" });
+
+    expect(response.status).toBe(400);
+    expect(service.createEvent).not.toHaveBeenCalled();
   });
 
   test("accepts a lower-case method and saves it in upper case", async () => {

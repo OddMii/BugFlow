@@ -1,11 +1,12 @@
 import type { ClientSession } from "mongoose";
 import type { Integration } from "../apiKeys";
-import { findEnvironmentIdByName } from "../projects";
+import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import EventModel from "./events.model";
 import type { EventAck, EventInput } from "./events.types";
 
 // Only a receipt goes back: the sender does not need its event again.
 export const createEvent = async (integration: Pick<Integration, "id" | "projectId">, input: EventInput): Promise<EventAck> => {
+  await assertProjectExists(integration.projectId);
   const environmentId = input.environment ? await findEnvironmentIdByName(integration.projectId, input.environment) : null;
   const saved = await EventModel.create({
     ...input,

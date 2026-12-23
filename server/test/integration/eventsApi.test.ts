@@ -71,17 +71,55 @@ describe("POST /api/events", () => {
     expect(raw).toMatchObject({ ...body, timestamp: new Date(body.timestamp) });
   });
 
-  test("a body cannot choose the project or the key", async () => {
+  test.each([["projectId"], ["apiKeyId"]])("rejects a body that sends %s with 400 and saves nothing", async (field) => {
     const first = await setup("First");
     const second = await setup("Second");
 
-    await send(first.key, {
-      type: "error", message: "Boom", projectId: second.project.id, apiKeyId: String(second.apiKey._id),
-    }).expect(201);
+    const response = await send(first.key, { type: "error", message: "Boom", [field]: second.project.id });
 
-    const [raw] = await stored();
-    expect(String(raw?.projectId)).toBe(first.project.id);
-    expect(String(raw?.apiKeyId)).toBe(String(first.apiKey._id));
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    expect(await stored()).toHaveLength(0);
+  });
+
+  test("each key saves its events in its own project", async () => {
+    const first = await setup("First");
+    const second = await setup("Second");
+
+    await send(first.key, { type: "error", message: "one" }).expect(201);
+    await send(second.key, { type: "error", message: "two" }).expect(201);
+    await send(first.key, { type: "error", message: "three" }).expect(201);
+
+    const saved = await stored();
+    const byMessage = Object.fromEntries(saved.map((e) => [e.message, [String(e.projectId), String(e.apiKeyId)]]));
+    expect(byMessage.one).toEqual([first.project.id, String(first.apiKey._id)]);
+    expect(byMessage.two).toEqual([second.project.id, String(second.apiKey._id)]);
+    expect(byMessage.three).toEqual([first.project.id, String(first.apiKey._id)]);
+  });
+
+  test("10 events with the first key and 5 with the second are counted per project in MongoDB, with no projectId sent", async () => {
+    const first = await setup("First");
+    const second = await setup("Second");
+
+    for (let i = 1; i <= 10; i++) await send(first.key, { type: "error", message: `first ${i}` }).expect(201);
+    for (let i = 1; i <= 5; i++) await send(second.key, { type: "error", message: `second ${i}` }).expect(201);
+
+    const events = mongoose.connection.db?.collection("events");
+    expect(await events?.countDocuments()).toBe(15);
+    expect(await events?.countDocuments({ projectId: new mongoose.Types.ObjectId(first.project.id) })).toBe(10);
+    expect(await events?.countDocuments({ projectId: new mongoose.Types.ObjectId(second.project.id) })).toBe(5);
+    expect(await events?.countDocuments({ apiKeyId: first.apiKey._id })).toBe(10);
+    expect(await events?.countDocuments({ apiKeyId: second.apiKey._id })).toBe(5);
+  });
+
+  test("answers 404 and saves nothing when the project of the key is gone", async () => {
+    const { project, key } = await setup();
+    await mongoose.connection.db?.collection("projects").deleteOne({ _id: new mongoose.Types.ObjectId(project.id) });
+
+    const response = await send(key, { type: "error", message: "Boom" });
+
+    expect(response.status).toBe(404);
+    expect(await stored()).toHaveLength(0);
   });
 
   test.each([

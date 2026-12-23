@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import EventModel from "../../../../src/modules/events/events.model";
 import { createEvent, deleteEventsOfProject } from "../../../../src/modules/events/events.service";
+import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 import * as projects from "../../../../src/modules/projects";
 
 vi.mock("../../../../src/modules/projects");
@@ -19,6 +20,25 @@ describe("createEvent", () => {
 
     expect(create.mock.calls[0]?.[0]).toMatchObject({ projectId: integration.projectId, apiKeyId: integration.id, message: "Boom" });
     expect(create.mock.calls[0]?.[0]).toHaveProperty("receivedAt", expect.any(Date));
+  });
+
+  test("overrides a projectId and an apiKeyId that come inside the input", async () => {
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+    const forged = { type: "error", message: "Boom", projectId: "64b7f0c2a1b2c3d4e5f6ffff", apiKeyId: "64b7f0c2a1b2c3d4e5f6eeee" };
+
+    await createEvent(integration, forged as never);
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ projectId: integration.projectId, apiKeyId: integration.id });
+  });
+
+  test("checks the project and saves nothing when it is gone", async () => {
+    vi.mocked(projects.assertProjectExists).mockRejectedValueOnce(new NotFoundError("Project"));
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+
+    await expect(createEvent(integration, { type: "error", message: "Boom" })).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(projects.assertProjectExists).toHaveBeenCalledWith(integration.projectId);
+    expect(create).not.toHaveBeenCalled();
   });
 
   test("answers only with the id and a receipt, not the saved event", async () => {

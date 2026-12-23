@@ -5,6 +5,8 @@ const baseURL = 'http://localhost:3000';
 export default defineConfig({
   testDir: './test/e2e',
   forbidOnly: !!process.env.CI,
+  // More workers made the dev server slow and some tests failed.
+  workers: 2,
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

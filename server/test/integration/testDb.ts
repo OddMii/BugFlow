@@ -4,22 +4,31 @@ import { connectDb, disconnectDb } from "../../src/shared/database/db";
 // A separate database, never the one in MONGODB_URI. The name must end in "_test" because every collection is wiped.
 const TEST_URI = process.env.MONGODB_URI_TEST ?? "mongodb://127.0.0.1:27017/bugflow_test";
 
-export const connectTestDb = async () => {
-  const dbName = new URL(TEST_URI).pathname.replace(/^\//, "");
-  if (!dbName.endsWith("_test")) {
-    throw new Error(`Refusing to run: the test database name "${dbName}" must end with "_test".`);
+export const getDbName = (uri: string) => new URL(uri).pathname.replace(/^\//, "");
+
+// Last line of defense: throws unless the live connection is a database whose name ends with "_test".
+export const assertTestDatabase = (dbName: string | undefined = mongoose.connection.db?.databaseName) => {
+  if (!dbName || !dbName.endsWith("_test")) {
+    throw new Error(`Refusing to wipe data: "${dbName ?? "no database"}" is not a test database (name must end with "_test").`);
   }
+};
+
+export const connectTestDb = async () => {
+  assertTestDatabase(getDbName(TEST_URI));
   await connectDb(TEST_URI);
+  assertTestDatabase();
   // Build the unique indexes before the first test relies on them.
   await mongoose.syncIndexes();
 };
 
 export const clearTestDb = async () => {
+  assertTestDatabase();
   const collections = await mongoose.connection.db?.collections();
   await Promise.all((collections ?? []).map((collection) => collection.deleteMany({})));
 };
 
 export const dropAndDisconnect = async () => {
+  assertTestDatabase();
   await mongoose.connection.dropDatabase();
   await disconnectDb();
 };

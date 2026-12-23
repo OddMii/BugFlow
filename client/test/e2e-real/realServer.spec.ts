@@ -171,7 +171,7 @@ test('the Integration tab shows the real keys of the project, an empty state and
   await expect(page.getByText('Production Server')).toBeVisible();
   await expect(page.getByText('Old Testing Server')).toBeVisible();
   await expect(page.getByText('Other Key')).toHaveCount(0);
-  await expect(page.getByText('Revoked')).toHaveCount(1);
+  await expect(page.getByText('Revoked', { exact: true })).toHaveCount(1);
   await expect(page.getByText(`${production.keyPrefix}••••••••••••`)).toBeVisible();
   await expect(page.getByText('Last used: Never used').first()).toBeVisible();
   await expect(page.locator('body')).not.toContainText(production.key);

@@ -1,0 +1,95 @@
+import { REAL_API } from '../../playwright.real.config';
+import { expect, seedProject, test } from './fixtures';
+
+const sendEvent = (request: import('@playwright/test').APIRequestContext, key: string, data: object) =>
+  request.post(`${REAL_API}/api/events`, { headers: { 'X-API-Key': key }, data });
+
+// Creates a key through the UI and returns the full key shown once.
+const createKeyInUi = async (page: import('@playwright/test').Page, name: string) => {
+  await page.getByRole('button', { name: 'Create API Key' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: 'Create key' }).click();
+  const key = (await page.getByLabel('New API key').textContent()) ?? '';
+  await page.getByRole('button', { name: 'Done' }).click();
+  return key;
+};
+
+test('full flow: create a key, send an event, see it, revoke the key, and it is refused', async ({ page, request }) => {
+  const project = await seedProject(request, { name: 'Orbit' });
+  await page.goto(`/${project.id}/integration`);
+  await expect(page.getByText('No API keys yet.')).toBeVisible();
+  await expect(page.getByText('Offline').first()).toBeVisible();
+
+  const key = await createKeyInUi(page, 'Production Server');
+  expect(key).toMatch(/^bf_/);
+  await expect(page.getByText('Production Server')).toBeVisible();
+  await expect(page.getByText('Active', { exact: true })).toBeVisible();
+  await expect(page.getByText('Awaiting first event').first()).toBeVisible();
+  // The list never shows the full key again.
+  await page.reload();
+  await expect(page.getByText('Production Server')).toBeVisible();
+  expect(await page.content()).not.toContain(key);
+
+  const sent = await sendEvent(request, key, { type: 'error', message: 'Payment failed', environment: 'production', service: 'checkout' });
+  expect(sent.status()).toBe(201);
+  expect(await sent.json()).toMatchObject({ status: 'received' });
+
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByText('Payment failed')).toBeVisible();
+  await expect(page.getByText('production · checkout')).toBeVisible();
+  await expect(page.getByText('Connected').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Last used: Never used')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Actions for Production Server' }).click();
+  await page.getByRole('menuitem', { name: 'Revoke key' }).click();
+  await page.getByRole('button', { name: 'Revoke key' }).click();
+  await expect(page.getByText('Revoked', { exact: true })).toBeVisible();
+  await expect(page.getByText('Offline').first()).toBeVisible();
+
+  expect((await sendEvent(request, key, { type: 'error', message: 'After revoke' })).status()).toBe(401);
+  await page.reload();
+  await expect(page.getByText('Payment failed')).toBeVisible();
+  await expect(page.getByText('After revoke')).toHaveCount(0);
+});
+
+test('events of one project never show in another project', async ({ page, request }) => {
+  const first = await seedProject(request, { name: 'Orbit' });
+  const second = await seedProject(request, { name: 'Comet' });
+  await page.goto(`/${first.id}/integration`);
+  const key = await createKeyInUi(page, 'Orbit key');
+  expect((await sendEvent(request, key, { type: 'error', message: 'Orbit only' })).status()).toBe(201);
+
+  await page.goto(`/${second.id}/integration`);
+  await expect(page.getByText('No events yet', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('Orbit only')).toHaveCount(0);
+  await expect(page.getByText('Orbit key')).toHaveCount(0);
+});
+
+test('a bad key name shows an error and the server refuses a bad event', async ({ page, request }) => {
+  const project = await seedProject(request, { name: 'Orbit' });
+  await page.goto(`/${project.id}/integration`);
+  await page.getByRole('button', { name: 'Create API Key' }).click();
+  await page.getByLabel('Name').fill('a');
+  await page.getByRole('button', { name: 'Create key' }).click();
+  await expect(page.getByRole('alert')).toContainText('at least 2');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  expect((await sendEvent(request, 'bf_wrong', { type: 'error', message: 'x' })).status()).toBe(401);
+  await page.getByRole('button', { name: 'Create API Key' }).click();
+  await page.getByLabel('Name').fill('Valid key');
+  await page.getByRole('button', { name: 'Create key' }).click();
+  const key = (await page.getByLabel('New API key').textContent()) ?? '';
+  expect((await sendEvent(request, key, { type: 'warning', message: 'x' })).status()).toBe(400);
+});
+
+test('deleting the project removes its keys and events from the server', async ({ page, request }) => {
+  const project = await seedProject(request, { name: 'Orbit' });
+  await page.goto(`/${project.id}/integration`);
+  const key = await createKeyInUi(page, 'Temp key');
+  expect((await sendEvent(request, key, { type: 'error', message: 'bye' })).status()).toBe(201);
+
+  expect((await request.delete(`${REAL_API}/api/projects/${project.id}`)).status()).toBe(204);
+  expect((await sendEvent(request, key, { type: 'error', message: 'again' })).status()).toBe(401);
+  expect((await request.get(`${REAL_API}/api/projects/${project.id}/events`)).status()).toBe(404);
+});

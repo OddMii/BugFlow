@@ -1,18 +1,14 @@
 import { config } from "../config.js";
 
-export interface ReportContext {
+export interface ErrorContext {
   endpoint?: string;
   method?: string;
   statusCode?: number;
-  responseTime?: number;
 }
 
-// Reporting must never break the demo app, so this function never throws.
-export const reportError = async (error: unknown, context: ReportContext = {}): Promise<boolean> => {
-  if (!config.bugflowApiKey || config.bugflowApiKey === "YOUR_API_KEY") {
-    console.warn("[bugflow] No real BUGFLOW_API_KEY in .env, error not sent");
-    return false;
-  }
+// Basic report only. Stack traces and more details come after sensitive data filtering is defined.
+// It never throws, so reporting cannot break the app.
+export const reportError = async (error: unknown, context: ErrorContext = {}): Promise<boolean> => {
   const err = error instanceof Error ? error : new Error(String(error));
   try {
     const response = await fetch(`${config.bugflowUrl}/api/events`, {
@@ -22,20 +18,16 @@ export const reportError = async (error: unknown, context: ReportContext = {}): 
         type: "error",
         message: err.message || "Unknown error",
         errorName: err.name,
-        stackTrace: err.stack,
         environment: config.environment,
         service: config.serviceName,
-        appVersion: config.appVersion,
-        timestamp: new Date().toISOString(),
         ...context,
       }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(3000),
     });
-    if (!response.ok) console.warn(`[bugflow] Server answered ${response.status}`);
-    else console.log(`[bugflow] Reported: ${err.message}`);
+    if (!response.ok) console.warn("[bugflow] Event rejected:", response.status);
     return response.ok;
-  } catch (sendError) {
-    console.warn("[bugflow] Could not reach BugFlow:", (sendError as Error).message);
+  } catch {
+    console.warn("[bugflow] Reporting failed");
     return false;
   }
 };

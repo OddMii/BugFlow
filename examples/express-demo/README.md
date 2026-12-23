@@ -18,3 +18,7 @@ A small app that acts like a developer's own project. It is **not** part of the 
 | `/api/demo/database-error` | Simulated database error | 500 | yes |
 | `/api/demo/timeout` | Simulated timeout (no real waiting) | 504 | yes |
 | `/api/demo/server-error` | General server error | 500 | yes |
+
+## Test
+
+`npm test` calls `reportError()` once and checks that BugFlow saved exactly one new event. BugFlow must be running and `.env` needs a real key. The test writes one event to that project.

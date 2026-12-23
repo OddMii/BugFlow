@@ -23,6 +23,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - **Text fields** are trimmed before they are checked. An empty text for an optional field means "not filled in".
 - **PATCH** changes only the fields you send. Send at least one.
 - **Unknown fields** in a body (for example `status` or `number` when creating an incident) are ignored.
+- **Access:** an API key is for sending events only: `requireApiKey` guards just `POST /api/events` and `GET /api/api-keys/verify`, and a key grants nothing else. There is no user authentication yet, so the management API (every other route: projects, keys, incidents, events reading) has no check at all and must stay on a private network. Before a public deployment, add authentication, permissions and HTTPS.
 - **Errors** always have the same shape:
 
 ```json

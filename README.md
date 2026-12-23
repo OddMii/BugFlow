@@ -12,7 +12,7 @@ BugFlow is a central system for developers to detect, document, manage and analy
 - **Server and database:** a REST API ([documented here](docs/API.md)) stores everything in MongoDB. The browser keeps no data.
 - **Loading and errors:** skeletons while data loads, spinners on buttons, and error dialogs with Try again.
 
-Not built yet: automated monitoring, AI and authentication.
+Not built yet: automated monitoring, AI and authentication. Until authentication exists, run the dashboard and the management API only on a private network; an API key can only send events. See [Access in the API docs](docs/API.md#conventions).
 
 ## Screenshots
 

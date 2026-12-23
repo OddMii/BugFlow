@@ -48,3 +48,8 @@ Thumbs.db
 
 # demo app secrets
 /examples/*/.env
+
+# secrets: any .env file in any folder (tracked client/.env stays tracked; it holds only the app version)
+.env
+.env.*
+!.env.example

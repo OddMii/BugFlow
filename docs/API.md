@@ -1,7 +1,7 @@
 # BugFlow REST API
 
 Base URL in development: `http://localhost:5000` (the client reaches it through the dev proxy at `/api`).
-All requests and responses are JSON (`Content-Type: application/json`). There is no authentication yet.
+All requests and responses are JSON (`Content-Type: application/json`). There is no user login. Only `POST /api/events` and `GET /api/api-keys/verify` need an API key (reading events and stats needs none yet).
 
 You can try every endpoint with the [Postman collection](../server/postman/BugFlow.postman_collection.json).
 
@@ -12,6 +12,8 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - [Projects](#projects)
 - [Environments](#environments)
 - [Incidents](#incidents)
+- [API keys](#api-keys)
+- [Events](#events)
 - [Error codes](#error-codes)
 
 ## Conventions
@@ -21,6 +23,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - **Text fields** are trimmed before they are checked. An empty text for an optional field means "not filled in".
 - **PATCH** changes only the fields you send. Send at least one.
 - **Unknown fields** in a body (for example `status` or `number` when creating an incident) are ignored.
+- **Access:** an API key is for sending events only: `requireApiKey` guards just `POST /api/events` and `GET /api/api-keys/verify`, and a key grants nothing else. There is no user authentication yet, so the management API (every other route: projects, keys, incidents, events reading) has no check at all and must stay on a private network. Before a public deployment, add authentication, permissions and HTTPS.
 - **Errors** always have the same shape:
 
 ```json
@@ -297,14 +300,98 @@ The only way to change a status. The server writes the new status, the history r
 
 ---
 
+## API keys
+
+### GET /api/api-keys?projectId=
+
+Lists the API keys of a project, newest first.
+
+- **Query:** `projectId` (valid id, required).
+- **Response 200:** a list of `id`, `projectId`, `name`, `keyPrefix`, `createdAt` and, when set, `lastUsedAt` and `revokedAt`. Never the full key or its hash: the database read leaves `keyHash` out (projection) and the answer is built field by field (`toApiKeyResponse`).
+- **Errors:** `400` missing or bad `projectId`; `404` unknown project.
+
+### POST /api/api-keys
+
+Creates an API key for an existing project.
+
+- **Body:** `projectId` (valid id), `name` (trimmed, 2–50 characters).
+- **Response 201:** `id`, `projectId`, `name`, `keyPrefix`, `createdAt` and `key`, the full key. **The key is shown only here.** The server saves only its hash and cannot show it again.
+- **Errors:** `400` bad `projectId` or `name`; `404` unknown project.
+- Deleting a project (`DELETE /api/projects/:id`) also deletes its API keys.
+
+### POST /api/api-keys/:id/revoke?projectId=
+
+Revokes one API key. The key stays in the database with `revokedAt` set; it is not deleted.
+
+- **Query:** `projectId` (valid id, required). The key must belong to this project.
+- **Response 200:** the public data of the key (same fields as in the list) with `revokedAt`.
+- **Rules:** a revoked key cannot be activated again. Revoking never touches other keys. A second revoke of the same key answers 200 and keeps the first `revokedAt`. Events already sent with the key stay.
+- **Errors:** `400` bad `id` or `projectId`; `404` unknown key, or a key of another project.
+
+### POST /api/projects/:projectId/api-keys/:keyId/revoke
+
+Same as the revoke above, with both ids in the path (no query). The client uses this one. **Response 200** and rules are the same; `400` bad `projectId` or `keyId`; `404` unknown key, or a key of another project.
+
+### GET /api/api-keys/verify
+
+Checks an API key. It is also the pattern for any route that must be called with a key (`requireApiKey` in the apiKeys module).
+
+- **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+- **Response 200:** `id`, `projectId`, `name` of the key. Sets `lastUsedAt`.
+- **Errors:** `401` (`INVALID_API_KEY`, message "Invalid or missing API key") when the key is missing, unknown or revoked. All three get the identical answer, so nobody can tell whether a key ever existed or was revoked. A revoked key is not counted as used.
+
+## Events
+
+An event is one occurrence of an error in an external app. An incident groups related events (not connected yet).
+
+### POST /api/events
+
+Saves one event. The external app calls it with its API key.
+
+- **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`. The key is checked first, so a bad key gets `401` before the body is read. A valid key also sets its `lastUsedAt`.
+- **Body, required:** `type` (only `error` for now) and `message` (trimmed, 1–2000 characters).
+- **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
+- **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
+- **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
+- **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
+- **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
+- **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
+- **Rate limits:** per IP address 300 requests a minute (checked before the key, so wrong keys count too) and per API key 100 requests a minute (checked after it). Over the limit gets `429` (`RATE_LIMIT_EXCEEDED`, "Too many requests") with `Retry-After` and `RateLimit-*` headers. The counts are in memory: they reset when the server restarts and are not shared between server instances. Behind a proxy the IP is the proxy's unless Express `trust proxy` is set.
+- **Errors:** `400` bad body; `401` (`INVALID_API_KEY`) key missing, unknown or revoked (one identical answer); `413` body over 64KB; `429` rate limit.
+- Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
+
+### GET /api/projects/:projectId/events
+
+The most recent events of one project, newest first (by `receivedAt`, then id).
+
+- **Query:** `limit`, a whole number from 1 to 100. Default 5. Anything else (`0`, `101`, `abc`, `2.5`, empty) is a `400` naming `query.limit`.
+- **Response 200:** an array of events (empty when there are none): `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (or `null`), `timestamp`, `receivedAt`, plus the optional fields that were sent (`errorName`, `stackTrace`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`).
+- **Errors:** `400` bad project id or limit; `404` unknown project.
+
+### GET /api/projects/:projectId/events/stats
+
+```json
+{ "totalEvents": 24, "lastEventReceivedAt": "2026-12-22T14:00:01.000Z", "activeApiKeys": 2, "connectionStatus": "connected" }
+```
+
+- `totalEvents`: all events of the project.
+- `lastEventReceivedAt`: `receivedAt` of the newest event, or `null` when there is none.
+- `activeApiKeys`: keys of the project that are not revoked.
+- `connectionStatus`: `offline` (no active key), `awaiting_first_event` (an active key, but no event has come through an active key) or `connected` (an event came through a key that is still active, however long ago). `connected` says the integration worked before with a key that is still active; it does not say the external app is running now.
+- **Errors:** `400` bad project id; `404` unknown project.
+
+---
+
 ## Error codes
 
 | HTTP status | `error.code` | When |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | A body, a query parameter or an id is invalid. `details` names the fields (`body.name`, `query.projectId`, `params.id`) |
 | 400 | `BAD_REQUEST` | The body is not valid JSON |
+| 401 | `INVALID_API_KEY` | The API key is missing, unknown or revoked |
 | 404 | `NOT_FOUND` | Unknown route, project, environment or incident |
 | 409 | `CONFLICT` | A used name, a sixth environment, an incident that cannot be edited or moved to that status, or a status changed at the same time |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is too large |
+| 429 | `RATE_LIMIT_EXCEEDED` | Too many events from one IP address or one API key (see `POST /api/events`) |
 | 503 | `DATABASE_UNAVAILABLE` | The server cannot reach MongoDB |
 | 500 | `INTERNAL_ERROR` | Anything else. The message is always "Internal server error" |

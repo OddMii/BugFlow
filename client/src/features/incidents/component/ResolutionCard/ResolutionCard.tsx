@@ -1,5 +1,5 @@
 import { Card, Note, ResolvedOn } from './ResolutionCard.styled';
-import ExpandableText from '../ExpandableText/ExpandableText';
+import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
 import { theme } from '../../../../styles/theme';
 import { formatResolvedDate } from '../../utils/formatResolvedDate';
 

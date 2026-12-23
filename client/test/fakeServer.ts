@@ -1,11 +1,15 @@
 import { changeIncidentStatus } from '../src/features/incidents/utils/changeIncidentStatus';
 import { canChangeStatus } from '../src/features/incidents/utils/statusTransitions';
+import type { ApiKey } from '../src/features/apiKeys/types/apiKey.types';
+import type { ProjectEvent } from '../src/features/events/types/event.types';
 import type { Incident } from '../src/features/incidents/types/incident.types';
 import type { Project } from '../src/pages/types/project.types';
 
 export interface FakeServerData {
   projects: Project[];
   incidents: Incident[];
+  apiKeys?: ApiKey[];
+  events?: ProjectEvent[];
 }
 
 export interface FakeResponse {
@@ -19,16 +23,13 @@ const json = (status: number, body?: unknown): FakeResponse => ({ status, body }
 
 const apiError = (status: number, message: string) => json(status, { error: { code: 'ERROR', message } });
 
-// A small in-memory copy of the server's projects and incidents API, so the client can be tested without a server.
-// It follows the same rules the real API does (ids, BUG numbers, status changes, deleting a project's incidents).
-// It knows nothing about Vitest or Playwright: fakeApi.ts (unit tests) and the e2e helper connect it to fetch and to the browser.
-export const createFakeServer = ({ projects, incidents }: FakeServerData) => {
-  const state = { projects, incidents };
+export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [] }: FakeServerData) => {
+  const state = { projects, incidents, apiKeys, events };
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
   const handle = (method: string, url: URL, body: Body): FakeResponse => {
-    const [, , collection, id, sub] = url.pathname.split('/');
+    const [, , collection, id, sub, keyId, action] = url.pathname.split('/');
     const now = new Date().toISOString();
 
     if (collection === 'projects') {
@@ -44,6 +45,22 @@ export const createFakeServer = ({ projects, incidents }: FakeServerData) => {
       }
       if (index < 0) return apiError(404, 'Project not found');
       if (method === 'GET' && !sub) return json(200, state.projects[index]);
+      if (method === 'GET' && sub === 'events') {
+        const own = state.events.filter((event) => event.projectId === id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+        if (keyId !== 'stats') return json(200, own.slice(0, Number(url.searchParams.get('limit') ?? 5)));
+        const last = own[0]?.receivedAt ?? null;
+        const activeKeys = state.apiKeys.filter((key) => key.projectId === id && !key.revokedAt);
+        // An event with no apiKeyId counts as sent by an active key (test data is short).
+        const fromActiveKey = own.some((event) => !('apiKeyId' in event) || activeKeys.some((key) => key.id === (event as { apiKeyId?: string }).apiKeyId));
+        const connectionStatus = activeKeys.length === 0 ? 'offline' : fromActiveKey ? 'connected' : 'awaiting_first_event';
+        return json(200, { totalEvents: own.length, lastEventReceivedAt: last, activeApiKeys: activeKeys.length, connectionStatus });
+      }
+      if (method === 'POST' && sub === 'api-keys' && action === 'revoke') {
+        const key = state.apiKeys.find((item) => item.id === keyId && item.projectId === id);
+        if (!key) return apiError(404, 'API key not found');
+        key.revokedAt = key.revokedAt ?? now;
+        return json(200, key);
+      }
       if (method === 'PATCH') {
         const sent = body.environments as { id?: string; name: string }[];
         const environments = sent.map((environment) => ({ id: environment.id ?? newId('env'), name: environment.name }));
@@ -62,6 +79,26 @@ export const createFakeServer = ({ projects, incidents }: FakeServerData) => {
         state.projects.splice(index, 1);
         state.incidents = state.incidents.filter((incident) => incident.projectId !== id);
         return json(204);
+      }
+    }
+
+    if (collection === 'api-keys') {
+      const projectId = url.searchParams.get('projectId');
+      if (method === 'GET' && !id) return json(200, state.apiKeys.filter((key) => key.projectId === projectId));
+      const key = state.apiKeys.find((item) => item.id === id && item.projectId === projectId);
+      if (method === 'POST' && !id) {
+        const name = String(body.name ?? '').trim();
+        if (name.length < 2 || name.length > 50) return apiError(400, 'Invalid request data');
+        if (!state.projects.some((project) => project.id === body.projectId)) return apiError(404, 'Project not found');
+        const secret = `bf_${newId('secret')}${'x'.repeat(30)}`;
+        const created: ApiKey = { id: newId('key'), projectId: String(body.projectId), name, keyPrefix: secret.slice(0, 7), createdAt: now };
+        state.apiKeys.unshift(created);
+        return json(201, { ...created, key: secret });
+      }
+      if (method === 'POST' && sub === 'revoke') {
+        if (!key) return apiError(404, 'API key not found');
+        key.revokedAt = key.revokedAt ?? now;
+        return json(200, key);
       }
     }
 

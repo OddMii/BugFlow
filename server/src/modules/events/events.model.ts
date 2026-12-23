@@ -1,0 +1,37 @@
+import { Schema, model } from "mongoose";
+import { EVENT_TYPES } from "./events.types";
+
+export const EVENT_MESSAGE_MAX_LENGTH = 2000;
+
+const eventSchema = new Schema(
+  {
+    projectId: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+    apiKeyId: { type: Schema.Types.ObjectId, ref: "ApiKey", required: true },
+
+    type: { type: String, enum: EVENT_TYPES, required: true },
+    message: { type: String, required: true, maxlength: EVENT_MESSAGE_MAX_LENGTH },
+    errorName: String,
+    stackTrace: String,
+
+    environmentId: { type: Schema.Types.ObjectId, default: null },
+    environment: String,
+    service: String,
+
+    endpoint: String,
+    method: String,
+    statusCode: Number,
+    responseTime: Number,
+    appVersion: String,
+
+    timestamp: { type: Date, default: Date.now },
+    receivedAt: { type: Date, default: Date.now },
+  },
+  { collection: "events", versionKey: false },
+);
+
+eventSchema.index({ projectId: 1, receivedAt: -1 });
+eventSchema.index({ apiKeyId: 1, receivedAt: -1 });
+
+const EventModel = model("Event", eventSchema);
+
+export default EventModel;

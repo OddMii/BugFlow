@@ -4,15 +4,22 @@ BugFlow is a central system for developers to detect, document, manage and analy
 
 ## Current features
 
-- **Projects:** create, edit, delete, search by name and sort. Deleting a project also deletes its incidents.
-- **Project settings:** name, description, website and up to 5 environments.
-- **Bug reports:** a side form with title, description, category, severity, environment, reproduction details and affected URL.
-- **Incidents:** a list per project with counts, search, filters (status, severity, category, environment) and sorting. Each incident has a details page with editing and deletion.
-- **Status workflow:** open, investigating and resolved, with a resolution note, reopening and an Activity History of every status change.
-- **Server and database:** a REST API ([documented here](docs/API.md)) stores everything in MongoDB. The browser keeps no data.
+- **Project & Environment Management:** create, edit, delete, search by name and sort projects. Settings hold the name, description, website and up to 5 environments. Deleting a project also deletes its incidents, events and API keys.
+- **Manual Bug Reporting:** a side form with title, description, category, severity, environment, reproduction details and affected URL.
+- **Incident Lifecycle Management:** open, investigating and resolved, with a resolution note, reopening, editing and deletion.
+- **Incident Activity History:** every status change is recorded and shown on the incident details page.
+- **Global Incident Search & Filtering:** search by title, filters (status, severity, category, environment), counts and sorting.
+- **REST API & MongoDB Persistence:** a REST API ([documented here](docs/API.md)) stores everything in MongoDB. The browser keeps no data.
+- **API Key Management:** create keys (shown in full only once), see when they were last used, and revoke them. Only a hash of the key is stored.
+- **External Application Integration:** an Integration tab with an integration guide and examples (Node.js, cURL, Python). An external app sends events to `POST /api/events` with its API key. See [examples/express-demo](examples/express-demo/README.md).
+- **Automatic Error Event Reporting:** an app can report its errors as events, with no user action.
+- **Integration Monitoring:** the connection status (Offline, Awaiting first event, Connected), counts and the most recent events, refreshed every few seconds.
+- **Rate Limiting & Payload Validation:** limits per IP and per API key, a 64 KB body limit and input validation.
+- **Sensitive Data Sanitization:** passwords and tokens are removed from event text before it is saved.
+- **Automated Testing:** unit, component, API, integration and end-to-end tests (Vitest, Supertest, Playwright) and a Postman collection.
 - **Loading and errors:** skeletons while data loads, spinners on buttons, and error dialogs with Try again.
 
-Not built yet: automated monitoring, AI and authentication.
+Not built yet: grouping events into incidents, AI and authentication. Until authentication exists, run the dashboard and the management API only on a private network; an API key can only send events. See [Access in the API docs](docs/API.md#conventions).
 
 ## Screenshots
 
@@ -93,6 +100,8 @@ The app opens on http://localhost:3000. In development it forwards `/api` calls 
 
 The full list of endpoints, with methods, URLs, request bodies, query parameters, responses and error codes, is in [docs/API.md](docs/API.md).
 
+To send events from your own app, see the [Integration guide](docs/INTEGRATION.md). Every event needs an active API key, and the key decides the project, so you never send a `projectId`.
+
 A [Postman collection](server/postman/BugFlow.postman_collection.json) with tests for every endpoint is included. It holds no secrets. To use it:
 
 1. Start the server.
@@ -128,13 +137,14 @@ Run the Vitest tests with `npm test` and not with `npx vitest`, which fails on W
 client/
   src/
     pages/       Screens, composed from features
-    features/    Domain code: projects, incidents
+    features/    Domain code: projects, incidents, API keys, integration, events
     components/  Shared layout components
     routes/      Route paths and definitions
   test/
     unit/        Vitest tests, in the same folder layout as src/
     e2e/         Playwright tests
 server/          Express app
+examples/        express-demo: a small app that sends its errors to BugFlow
 ```
 
 The app version shown in the footer comes from `version` in `client/package.json`.

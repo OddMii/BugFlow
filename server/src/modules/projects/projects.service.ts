@@ -155,3 +155,16 @@ export const assertProjectEnvironment = async (projectId: string, environmentId:
     throw new ValidationError([{ field: "environmentId", message: "Is not an environment of this project" }]);
   }
 };
+
+// For modules that own data of a project (API keys): throws NotFoundError when the project does not exist.
+export const assertProjectExists = async (id: string) => {
+  await getProject(id);
+};
+
+// For the events module: the id of the environment with this name (any letter case), or null when there is none.
+export const findEnvironmentIdByName = async (projectId: string, name: string): Promise<string | null> => {
+  const project = await getProject(projectId);
+  const wanted = name.trim().toLowerCase();
+  const found = project.environments.find((environment) => environment.name.trim().toLowerCase() === wanted);
+  return found ? String(found._id) : null;
+};

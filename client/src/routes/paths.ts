@@ -3,6 +3,7 @@ export const PATHS = {
   projectDetails: '/:projectId',
   projectIncidents: '/:projectId/incidents',
   incidentDetails: '/:projectId/incidents/:incidentId',
+  projectIntegration: '/:projectId/integration',
   projectSettings: '/:projectId/settings',
 } as const;
 
@@ -12,5 +13,7 @@ export const getProjectIncidentsPath = (projectId: string) => `${getProjectDetai
 
 export const getIncidentDetailsPath = (projectId: string, incidentId: string) =>
   `${getProjectIncidentsPath(projectId)}/${encodeURIComponent(incidentId)}`;
+
+export const getProjectIntegrationPath = (projectId: string) => `${getProjectDetailsPath(projectId)}/integration`;
 
 export const getProjectSettingsPath = (projectId: string) => `${getProjectDetailsPath(projectId)}/settings`;

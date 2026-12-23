@@ -17,6 +17,21 @@ export class ConflictError extends AppError {
   }
 }
 
+// One fixed answer for a missing, unknown and revoked key, so nobody learns which one it was.
+export class InvalidApiKeyError extends AppError {
+  constructor() {
+    super(401, "INVALID_API_KEY", "Invalid or missing API key");
+    this.name = "InvalidApiKeyError";
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(message = "Too many requests") {
+    super(429, "RATE_LIMIT_EXCEEDED", message);
+    this.name = "TooManyRequestsError";
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(details: ErrorDetail[]) {
     super(400, "VALIDATION_ERROR", "Invalid request data", details);

@@ -44,8 +44,10 @@ How modules work together without knowing each other:
 
 - **Incident numbers:** `incidents` calls `reserveIncidentNumber` from `projects`. The project's `incidentCounter` goes up by one each time, so a BUG number is never reused.
 - **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
-- **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`. The project and its incidents are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
-- **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments`, which sets `environmentId` to `null` on the incidents ("unknown environment").
+- **Sending an event:** `events` uses `requireApiKey` from `apiKeys` (the key gives the project) and `findEnvironmentIdByName` from `projects` (links the environment by name).
+- **Reading events:** `events` has a second router (`projectEventsRouter`, mounted at `/api/projects/:projectId/events` in `app.ts`) for the recent events and the stats. It uses `assertProjectExists` from `projects` and `findActiveApiKeyIds` from `apiKeys`. The connection status is `offline` (no active key), `awaiting_first_event` (active key, no event through an active key) or `connected` (an event came through a key that is still active; it does not prove the app is up now).
+- **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
+- **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
 Every request goes through `validate(...)` (Zod), and every error leaves through `errorHandler` in one shape: `{ "error": { "code", "message", "details?" } }`.
 
@@ -127,6 +129,20 @@ open ⇄ investigating
 | Checking the server's answer | | Type guards (`isProject`, `isIncident`, ...) before using it |
 
 Client layers: a page composes features; a feature has `component/`, `hooks/`, `api/`, `utils/`; network calls live only in `api/` and go through `src/api/apiClient.ts`; TanStack Query caches data by key and is invalidated after each change.
+
+## Design decisions
+
+The main choices and why we made them. Each one also says what we give up.
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| SHA-256 hashing of API keys | A key is 32 random bytes, so it cannot be guessed, and a plain fast hash is enough (slow hashes such as bcrypt protect weak passwords). Only the hash is stored, so a leaked database does not leak working keys. The hash is also an exact lookup, so each request finds its key with one indexed query | A lost key cannot be shown again: the user creates a new one. The full key is shown once |
+| Separate Events collection | There can be very many events, and a project or an incident should stay small. A separate collection grows on its own, has its own indexes (`projectId + receivedAt`) and can be cleaned or sharded later without touching projects | Reading events is a second query, not part of the project |
+| Project association via the API key | The key proves who is sending, so the body cannot claim another project (sending `projectId` is a 400). The sender has one secret to set up, not two values to keep in step, and a revoked key stops one app without affecting others | Every key belongs to exactly one project |
+| TanStack Query polling | The dashboard asks for new events every 5 seconds (paused in a hidden tab). It is plain HTTP, easy to test and needs nothing extra on the server | A new event can take up to 5 seconds to show. Many open dashboards mean many requests, so a WebSocket or SSE is the next step if that grows |
+| In-memory rate limiting | One server process needs no extra service, and the limits (300 a minute per IP, 100 per key) protect the database from floods and key guessing | Counts reset on restart and are not shared between instances. With several instances, move the store to Redis |
+| Modular monolith | One process to build, run and debug, with one database transaction across modules (deleting a project and its incidents). Modules talk only through their `index.ts`, and an architecture test enforces it, so a module can become its own service later | One deploy and one scale unit for everything |
+| Best-effort reporting | The monitoring tool must never break the app it watches. The demo reporter waits at most 3 seconds, never throws and does not block the response | A report can be lost (timeout, BugFlow down, rate limit), so events are not a complete log |
 
 ## Tests
 

@@ -1,3 +1,4 @@
+import { REAL_API } from '../../playwright.real.config';
 import { expect, seedIncident, seedProject, test } from './fixtures';
 
 test('creates a project in the UI, and it is still there after a reload', async ({ page }) => {
@@ -151,4 +152,78 @@ test('an unknown incident shows "Incident not found"', async ({ page, request })
   const project = await seedProject(request);
   await page.goto(`/${project.id}/incidents/64b7f0c2a1b2c3d4e5f60718`);
   await expect(page.getByText('Incident not found')).toBeVisible();
+});
+
+test('the Integration tab shows the real keys of the project, an empty state and the revoked status', async ({ page, request }) => {
+  const project = await seedProject(request);
+  const other = await seedProject(request, { name: 'Other app' });
+  await page.goto(`/${project.id}/integration`);
+  await expect(page.getByText('No API keys yet.')).toBeVisible();
+
+  const create = async (projectId: string, name: string) =>
+    (await (await request.post(`${REAL_API}/api/api-keys`, { data: { projectId, name } })).json()) as { id: string; keyPrefix: string; key: string };
+  const production = await create(project.id, 'Production Server');
+  const old = await create(project.id, 'Old Testing Server');
+  await create(other.id, 'Other Key');
+  await request.post(`${REAL_API}/api/projects/${project.id}/api-keys/${old.id}/revoke`);
+
+  await page.reload();
+  await expect(page.getByText('Production Server')).toBeVisible();
+  await expect(page.getByText('Old Testing Server')).toBeVisible();
+  await expect(page.getByText('Other Key')).toHaveCount(0);
+  await expect(page.getByText('Revoked')).toHaveCount(1);
+  await expect(page.getByText(`${production.keyPrefix}••••••••••••`)).toBeVisible();
+  await expect(page.getByText('Last used: Never used').first()).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(production.key);
+});
+
+test('creates an API key in the UI, shows the full key once, and the list keeps only the prefix after a reload', async ({ page, request }) => {
+  const project = await seedProject(request);
+  await page.goto(`/${project.id}/integration`);
+  await page.getByRole('button', { name: 'Create API Key' }).click();
+  await page.getByLabel('Name').fill('Production Server');
+  await page.getByRole('button', { name: 'Create key' }).click();
+
+  const fullKey = (await page.getByLabel('New API key').textContent()) ?? '';
+  expect(fullKey).toMatch(/^bf_/);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Production Server')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('Production Server')).toBeVisible();
+  const shownPrefix = ((await page.locator('code').first().textContent()) ?? '').replace(/•+$/, '');
+  expect(shownPrefix.length).toBeGreaterThan(3);
+  expect(fullKey.startsWith(shownPrefix)).toBe(true);
+  expect(shownPrefix).not.toBe(fullKey);
+  await expect(page.locator('body')).not.toContainText(fullKey);
+});
+
+test('creates a real API key: the full key shows once, and the new row appears without a reload', async ({ page, request }) => {
+  const project = await seedProject(request);
+  await page.goto(`/${project.id}/integration`);
+  await expect(page.getByText('No API keys yet.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Create API Key' }).click();
+  await page.getByLabel('Name').fill('Production Server');
+  await page.getByRole('button', { name: 'Create key' }).click();
+
+  const fullKey = (await page.getByLabel('New API key').textContent()) ?? '';
+  expect(fullKey).toMatch(/^bf_[A-Za-z0-9_-]{43}$/);
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  // The row is there with no manual reload, and it shows only the masked prefix.
+  const row = page.getByText('Production Server');
+  await expect(row).toBeVisible();
+  await expect(page.getByText('Never used')).toBeVisible();
+  await expect(page.getByText(fullKey)).toHaveCount(0);
+
+  // After a reload the full key is gone for good.
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(page.getByLabel('New API key')).toHaveCount(0);
+  await expect(page.getByText(fullKey)).toHaveCount(0);
+
+  // The key really works: the server accepts it.
+  const verify = await request.get(`${REAL_API}/api/api-keys/verify`, { headers: { Authorization: `Bearer ${fullKey}` } });
+  expect(verify.status()).toBe(200);
 });

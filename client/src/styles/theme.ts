@@ -11,6 +11,8 @@ export const theme = {
     danger: '#DC2626',
     confirm: '#2563EB',
     success: '#15803D',
+    codeText: '#E2E8F0',
+    codeMuted: '#94A3B8',
     status: {
         open: { text: '#1352DB', background: '#DBEAFE' },
         investigating: { text: '#BE6018', background: '#FEF3C7' },

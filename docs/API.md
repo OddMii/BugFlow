@@ -327,6 +327,10 @@ Revokes one API key. The key stays in the database with `revokedAt` set; it is n
 - **Rules:** a revoked key cannot be activated again. Revoking never touches other keys. A second revoke of the same key answers 200 and keeps the first `revokedAt`. Events already sent with the key stay.
 - **Errors:** `400` bad `id` or `projectId`; `404` unknown key, or a key of another project.
 
+### POST /api/projects/:projectId/api-keys/:keyId/revoke
+
+Same as the revoke above, with both ids in the path (no query). The client uses this one. **Response 200** and rules are the same; `400` bad `projectId` or `keyId`; `404` unknown key, or a key of another project.
+
 ### GET /api/api-keys/verify
 
 Checks an API key. It is also the pattern for any route that must be called with a key (`requireApiKey` in the apiKeys module).
@@ -371,7 +375,7 @@ The most recent events of one project, newest first (by `receivedAt`, then id).
 - `totalEvents`: all events of the project.
 - `lastEventReceivedAt`: `receivedAt` of the newest event, or `null` when there is none.
 - `activeApiKeys`: keys of the project that are not revoked.
-- `connectionStatus`: `waiting` (no event yet), `connected` (last event received within 24 hours) or `inactive` (events came, but the last is older than 24 hours).
+- `connectionStatus`: `offline` (no active key), `awaiting_first_event` (an active key, but no event has come through an active key) or `connected` (an event came through a key that is still active, however long ago). `connected` says the integration worked before with a key that is still active; it does not say the external app is running now.
 - **Errors:** `400` bad project id; `404` unknown project.
 
 ---

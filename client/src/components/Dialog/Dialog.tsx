@@ -5,10 +5,11 @@ interface Props {
   icon: string;
   message: string;
   onClose: () => void;
+  details?: ReactNode;
   children: ReactNode;
 }
 
-const Dialog = ({ icon, message, onClose, children }: Props) => {
+const Dialog = ({ icon, message, onClose, details, children }: Props) => {
   const messageId = useId();
 
   useEffect(() => {
@@ -29,6 +30,7 @@ const Dialog = ({ icon, message, onClose, children }: Props) => {
       >
         <Icon src={icon} alt="" />
         <Message id={messageId}>{message}</Message>
+        {details}
         <Actions>{children}</Actions>
       </Box>
     </Overlay>

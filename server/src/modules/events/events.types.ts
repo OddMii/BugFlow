@@ -49,7 +49,7 @@ export type EventInput = Pick<Event, "type" | "message"> &
     >
   >;
 
-export type ConnectionStatus = "waiting" | "connected" | "inactive";
+export type ConnectionStatus = "offline" | "awaiting_first_event" | "connected";
 
 // What GET /api/projects/:projectId/events/stats answers.
 export interface EventStats {

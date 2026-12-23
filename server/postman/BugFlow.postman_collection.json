@@ -3976,21 +3976,17 @@
                 "method": "POST",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/api/api-keys/{{usageKeyId}}/revoke?projectId={{projectId}}",
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/api-keys/{{usageKeyId}}/revoke",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "api",
+                    "projects",
+                    "{{projectId}}",
                     "api-keys",
                     "{{usageKeyId}}",
                     "revoke"
-                  ],
-                  "query": [
-                    {
-                      "key": "projectId",
-                      "value": "{{projectId}}"
-                    }
                   ]
                 }
               }

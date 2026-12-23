@@ -22,12 +22,12 @@ const renderAt = async (path: string, api = installFakeApi()) => {
 
 const openForm = () => userEvent.click(screen.getByRole('button', { name: 'Report Bug +' }));
 
-test('the Incidents tab sits between Overview and Settings and opens the incidents page', async () => {
+test('the Incidents tab sits between Overview and Integration and opens the incidents page', async () => {
   await renderAt('/project-001');
 
   const tabs = screen.getByRole('navigation', { name: 'Project sections' });
   expect(Array.from(tabs.querySelectorAll('a'), (link) => link.textContent)).toEqual([
-    'Overview', 'Incidents', 'Settings',
+    'Overview', 'Incidents', 'Integration', 'Settings',
   ]);
   userEvent.click(screen.getByRole('link', { name: 'Incidents' }));
 

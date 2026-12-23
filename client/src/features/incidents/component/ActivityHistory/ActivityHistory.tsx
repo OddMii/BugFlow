@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, Header, List, Item, Icon, EventHeader, Transition, Note, Footer, Toggle } from './ActivityHistory.styled';
 import ActivityIcon from './ActivityIcon';
-import ExpandableText from '../ExpandableText/ExpandableText';
+import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
 import { getActivityEvents } from '../../utils/getActivityEvents';
 import type { ActivityKind } from '../../utils/getActivityEvents';
 import { formatActivityDate } from '../../utils/formatActivityDate';

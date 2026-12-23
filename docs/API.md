@@ -327,6 +327,10 @@ Revokes one API key. The key stays in the database with `revokedAt` set; it is n
 - **Rules:** a revoked key cannot be activated again. Revoking never touches other keys. A second revoke of the same key answers 200 and keeps the first `revokedAt`. Events already sent with the key stay.
 - **Errors:** `400` bad `id` or `projectId`; `404` unknown key, or a key of another project.
 
+### POST /api/projects/:projectId/api-keys/:keyId/revoke
+
+Same as the revoke above, with both ids in the path (no query). The client uses this one. **Response 200** and rules are the same; `400` bad `projectId` or `keyId`; `404` unknown key, or a key of another project.
+
 ### GET /api/api-keys/verify
 
 Checks an API key. It is also the pattern for any route that must be called with a key (`requireApiKey` in the apiKeys module).

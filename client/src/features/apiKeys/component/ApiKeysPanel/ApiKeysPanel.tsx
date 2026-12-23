@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Card, Title, Header, CreateButton, List, Row, Info, Side, Badge, Empty } from './ApiKeysPanel.styled';
+import ApiKeyMenu from '../ApiKeyMenu/ApiKeyMenu';
 import CreateApiKeyForm from '../CreateApiKeyForm/CreateApiKeyForm';
 import NewApiKeyDialog from '../NewApiKeyDialog/NewApiKeyDialog';
-import ApiKeyMenu from '../ApiKeyMenu/ApiKeyMenu';
 import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import ErrorDialog from '../../../../components/ErrorDialog/ErrorDialog';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
 import useApiKeys from '../../hooks/useApiKeys';
 import useCreateApiKey from '../../hooks/useCreateApiKey';
+import useRevokeApiKey from '../../hooks/useRevokeApiKey';
 import useApiError from '../../../../hooks/useApiError';
 import isApiKeyActive from '../../utils/isApiKeyActive';
 import maskApiKey from '../../utils/maskApiKey';
@@ -20,7 +21,8 @@ interface Props {
 }
 
 const ApiKeysPanel = ({ projectId }: Props) => {
-  const { apiKeys, status, error: loadError, reload, revokeKey } = useApiKeys(projectId);
+  const { apiKeys, status, error: loadError, reload } = useApiKeys(projectId);
+  const { mutateAsync: revoke } = useRevokeApiKey(projectId);
   const createKey = useCreateApiKey(projectId);
   const { error, attempt, clearError } = useApiError(reload);
   const [keyToRevoke, setKeyToRevoke] = useState<ApiKey>();
@@ -31,8 +33,9 @@ const ApiKeysPanel = ({ projectId }: Props) => {
 
   const confirmRevoke = async () => {
     if (!keyToRevoke) return;
-    await attempt(() => revokeKey(keyToRevoke.id));
-    setKeyToRevoke(undefined);
+    // Close only on success; after an error the confirmation stays open under the error dialog.
+    const revoked = await attempt(() => revoke(keyToRevoke.id));
+    if (revoked) setKeyToRevoke(undefined);
   };
 
   const create = async (name: string) => {

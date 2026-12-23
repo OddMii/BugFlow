@@ -70,7 +70,7 @@ test('revoking asks first, then marks the key as revoked', async () => {
     const row = screen.getByText('Production Server').closest('li') as HTMLElement;
     expect(within(row).getByText('Revoked')).toBeInTheDocument();
   });
-  expect(api.requests).toContainEqual(expect.objectContaining({ method: 'POST', path: '/api/api-keys/key-1/revoke?projectId=project-001' }));
+  expect(api.requests).toContainEqual(expect.objectContaining({ method: 'POST', path: '/api/projects/project-001/api-keys/key-1/revoke' }));
 });
 
 test('cancelling the revoke dialog keeps the key active', async () => {
@@ -97,6 +97,8 @@ test('a failed revoke opens the error dialog', async () => {
   userEvent.click(await screen.findByRole('button', { name: 'Revoke key' }));
 
   expect(await screen.findByText('Something went wrong.')).toBeInTheDocument();
+  // The confirmation stays open so the user can try again.
+  expect(screen.getByText(/Revoke the key "Production Server"/)).toBeInTheDocument();
 });
 
 test('an unknown project shows Project not found', async () => {

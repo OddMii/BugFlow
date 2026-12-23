@@ -12,3 +12,4 @@ export const listApiKeysQuery = z.object({ projectId: objectId });
 
 export const revokeApiKeyParams = z.object({ id: objectId });
 export const revokeApiKeyQuery = z.object({ projectId: objectId });
+export const revokeProjectApiKeyParams = z.object({ projectId: objectId, keyId: objectId });

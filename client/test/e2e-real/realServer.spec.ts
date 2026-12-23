@@ -165,7 +165,7 @@ test('the Integration tab shows the real keys of the project, an empty state and
   const production = await create(project.id, 'Production Server');
   const old = await create(project.id, 'Old Testing Server');
   await create(other.id, 'Other Key');
-  await request.post(`${REAL_API}/api/api-keys/${old.id}/revoke?projectId=${project.id}`);
+  await request.post(`${REAL_API}/api/projects/${project.id}/api-keys/${old.id}/revoke`);
 
   await page.reload();
   await expect(page.getByText('Production Server')).toBeVisible();

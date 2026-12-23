@@ -21,16 +21,13 @@ const json = (status: number, body?: unknown): FakeResponse => ({ status, body }
 
 const apiError = (status: number, message: string) => json(status, { error: { code: 'ERROR', message } });
 
-// A small in-memory copy of the server's projects and incidents API, so the client can be tested without a server.
-// It follows the same rules the real API does (ids, BUG numbers, status changes, deleting a project's incidents).
-// It knows nothing about Vitest or Playwright: fakeApi.ts (unit tests) and the e2e helper connect it to fetch and to the browser.
 export const createFakeServer = ({ projects, incidents, apiKeys = [] }: FakeServerData) => {
   const state = { projects, incidents, apiKeys };
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
   const handle = (method: string, url: URL, body: Body): FakeResponse => {
-    const [, , collection, id, sub] = url.pathname.split('/');
+    const [, , collection, id, sub, keyId, action] = url.pathname.split('/');
     const now = new Date().toISOString();
 
     if (collection === 'projects') {
@@ -46,6 +43,12 @@ export const createFakeServer = ({ projects, incidents, apiKeys = [] }: FakeServ
       }
       if (index < 0) return apiError(404, 'Project not found');
       if (method === 'GET' && !sub) return json(200, state.projects[index]);
+      if (method === 'POST' && sub === 'api-keys' && action === 'revoke') {
+        const key = state.apiKeys.find((item) => item.id === keyId && item.projectId === id);
+        if (!key) return apiError(404, 'API key not found');
+        key.revokedAt = key.revokedAt ?? now;
+        return json(200, key);
+      }
       if (method === 'PATCH') {
         const sent = body.environments as { id?: string; name: string }[];
         const environments = sent.map((environment) => ({ id: environment.id ?? newId('env'), name: environment.name }));

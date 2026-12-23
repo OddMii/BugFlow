@@ -2,21 +2,12 @@ import { useCallback } from 'react';
 import useRemoteData from '../../../hooks/useRemoteData';
 import * as apiKeysApi from '../api/apiKeysApi';
 import { getProjectApiKeysKey } from '../utils/apiKeyQueryKey';
-import type { ApiKey } from '../types/apiKey.types';
 
 const useApiKeys = (projectId: string) => {
   const load = useCallback(() => apiKeysApi.listApiKeys(projectId), [projectId]);
-  const { data, status, error, setData, reload } = useRemoteData(getProjectApiKeysKey(projectId), load);
+  const { data, status, error, reload } = useRemoteData(getProjectApiKeysKey(projectId), load);
 
-  const revokeKey = useCallback(
-    async (id: ApiKey['id']) => {
-      const revoked = await apiKeysApi.revokeApiKey(id, projectId);
-      setData((current) => current.map((item) => (item.id === id ? revoked : item)));
-    },
-    [projectId, setData],
-  );
-
-  return { apiKeys: data ?? [], status, error, reload, revokeKey };
+  return { apiKeys: data ?? [], status, error, reload };
 };
 
 export default useApiKeys;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { config } from "../src/config.js";
-import { reportError } from "../src/services/bugflow.js";
+import { reportError } from "../src/services/bugflowReporter.js";
 
 // Needs BugFlow running and a real key in .env. It writes one event to that project.
 const api = (path: string) => `${config.bugflowUrl}/api${path}`;

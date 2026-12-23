@@ -2,7 +2,7 @@ import express from "express";
 import { config } from "./config.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import demoRouter from "./routes/demo.js";
-import { reportError } from "./services/bugflow.js";
+import { reportError } from "./services/bugflowReporter.js";
 
 const app = express();
 

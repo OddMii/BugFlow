@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { HttpError } from "../errors.js";
-import { reportError } from "../services/bugflow.js";
+import { reportError } from "../services/bugflowReporter.js";
 
 export const notFound: RequestHandler = (_req, res) => {
   res.status(404).json({ error: "Not found" });

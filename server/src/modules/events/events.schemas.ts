@@ -1,22 +1,28 @@
 import { z } from "zod";
 import { EVENT_MESSAGE_MAX_LENGTH } from "./events.model";
+import { redactSecrets } from "./events.sanitize";
 import { EVENT_TYPES } from "./events.types";
 
-const optionalText = (max: number) => z.string().trim().max(max).optional();
+export const EVENT_BODY_LIMIT = "64kb";
 
-// Only type and message are required.
+export const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"] as const;
+
+// Limits are checked on what was sent; secrets are then removed from the text that is saved.
+const safeText = (max: number) => z.string().trim().max(max).transform(redactSecrets);
+const optionalText = (max: number) => safeText(max).optional();
+
 export const createEventBody = z.object({
   type: z.enum(EVENT_TYPES),
-  message: z.string().trim().min(1).max(EVENT_MESSAGE_MAX_LENGTH),
-  errorName: optionalText(200),
+  message: z.string().trim().min(1).max(EVENT_MESSAGE_MAX_LENGTH).transform(redactSecrets),
+  errorName: optionalText(100),
   stackTrace: optionalText(20000),
-  environment: optionalText(100),
-  service: optionalText(200),
-  endpoint: optionalText(2000),
-  method: optionalText(20),
+  environment: optionalText(50),
+  service: optionalText(100),
+  endpoint: optionalText(500),
+  method: z.string().trim().toUpperCase().pipe(z.enum(HTTP_METHODS)).optional(),
   statusCode: z.number().int().min(100).max(599).optional(),
   responseTime: z.number().min(0).optional(),
-  appVersion: optionalText(100),
+  appVersion: optionalText(50),
   // Kept as the ISO text; Mongoose turns it into a Date when it saves.
   timestamp: z.iso.datetime({ offset: true }).optional(),
 });

@@ -50,6 +50,39 @@ describe("POST /api/events", () => {
     expect(vi.mocked(service.createEvent).mock.calls[0]?.[1]).toEqual({ type: "error", message: "Boom" });
   });
 
+  test("accepts a lower-case method and saves it in upper case", async () => {
+    await send({ type: "error", message: "Boom", method: "post" });
+
+    expect(vi.mocked(service.createEvent).mock.calls[0]?.[1]).toEqual({ type: "error", message: "Boom", method: "POST" });
+  });
+
+  test("removes passwords and tokens from the text before saving", async () => {
+    await send({
+      type: "error",
+      message: "Login failed password=hunter2",
+      stackTrace: "at fetch Authorization: Bearer abc.def.ghi",
+      endpoint: "/cb?token=abc123&page=2",
+    });
+
+    expect(vi.mocked(service.createEvent).mock.calls[0]?.[1]).toEqual({
+      type: "error",
+      message: "Login failed password=[REDACTED]",
+      stackTrace: "at fetch Authorization: [REDACTED]",
+      endpoint: "/cb?token=[REDACTED]&page=2",
+    });
+  });
+
+  test("accepts an event just under 64KB and rejects a bigger one with 413", async () => {
+    // Two 20,000 character fields stay under the field limits but a padded body goes over 64KB.
+    expect((await send({ type: "error", message: "Boom", stackTrace: "x".repeat(20000) })).status).toBe(201);
+
+    const response = await send({ type: "error", message: "Boom", extra: "x".repeat(70 * 1024) });
+
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(service.createEvent).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     ["a missing type", { message: "Boom" }, "body.type"],
     ["an unknown type", { type: "warning", message: "Boom" }, "body.type"],
@@ -60,6 +93,15 @@ describe("POST /api/events", () => {
     ["a status code of 99", { type: "error", message: "Boom", statusCode: 99 }, "body.statusCode"],
     ["a negative response time", { type: "error", message: "Boom", responseTime: -1 }, "body.responseTime"],
     ["a bad timestamp", { type: "error", message: "Boom", timestamp: "yesterday" }, "body.timestamp"],
+    ["an errorName over 100 characters", { type: "error", message: "Boom", errorName: "x".repeat(101) }, "body.errorName"],
+    ["a stackTrace over 20000 characters", { type: "error", message: "Boom", stackTrace: "x".repeat(20001) }, "body.stackTrace"],
+    ["an environment over 50 characters", { type: "error", message: "Boom", environment: "x".repeat(51) }, "body.environment"],
+    ["a service over 100 characters", { type: "error", message: "Boom", service: "x".repeat(101) }, "body.service"],
+    ["an endpoint over 500 characters", { type: "error", message: "Boom", endpoint: "x".repeat(501) }, "body.endpoint"],
+    ["an unknown method", { type: "error", message: "Boom", method: "FETCH" }, "body.method"],
+    ["an appVersion over 50 characters", { type: "error", message: "Boom", appVersion: "x".repeat(51) }, "body.appVersion"],
+    ["a decimal status code", { type: "error", message: "Boom", statusCode: 500.5 }, "body.statusCode"],
+    ["a status code of 600", { type: "error", message: "Boom", statusCode: 600 }, "body.statusCode"],
   ])("rejects %s with 400", async (_label, body, field) => {
     const response = await send(body);
 

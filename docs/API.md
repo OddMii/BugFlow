@@ -345,11 +345,13 @@ Saves one event. The external app calls it with its API key.
 
 - **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`. The key is checked first, so a bad key gets `401` before the body is read. A valid key also sets its `lastUsedAt`.
 - **Body, required:** `type` (only `error` for now) and `message` (trimmed, 1–2000 characters).
-- **Body, optional:** `errorName` (200), `stackTrace` (20000), `environment` (a name, 100), `service` (200), `endpoint` (2000), `method` (20), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (100) and `timestamp` (ISO date with time, when it happened; default: now).
+- **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
 - **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. These keys in the body are ignored.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
 - **Response 201:** `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (string or `null`), `timestamp`, `receivedAt` and the optional fields that were sent.
-- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked.
+- **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
+- **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
+- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB.
 - Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
 
 ---

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import app from "../../src/app";
 import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
 import { createProject } from "./helpers";
@@ -188,6 +188,34 @@ describe("POST /api/events", () => {
     const [raw] = await stored();
     expect(raw?.message).toBe("Login failed password=[REDACTED]");
     expect(raw?.endpoint).toBe("/cb?token=[REDACTED]");
+  });
+
+  test("the original secrets are in no field of MongoDB and in no log line", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    );
+    const { key } = await setup();
+    const secrets = ["MyDemoPassword123", "bf_example_secret", "demo_access_token", "s3cret"];
+    const text = "Database connection failed\npassword=MyDemoPassword123\napi_key=bf_example_secret\nAuthorization: Bearer demo_access_token";
+
+    await send(key, {
+      type: "error",
+      message: text,
+      stackTrace: `${text}\n    at connect mongodb://admin:s3cret@db.local/app`,
+      endpoint: "/cb?token=demo_access_token",
+    }).expect(201);
+
+    const [raw] = await stored();
+    expect(raw?.message).toBe(
+      "Database connection failed\npassword=[REDACTED]\napi_key=[REDACTED]\nAuthorization: [REDACTED]",
+    );
+    const everything = JSON.stringify(await mongoose.connection.db?.collection("events").find().toArray());
+    const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+    for (const secret of secrets) {
+      expect(everything).not.toContain(secret);
+      expect(logged).not.toContain(secret);
+    }
+    spies.forEach((spy) => spy.mockRestore());
   });
 
   test("answers 401 for no key, an unknown key and a revoked key, and saves nothing", async () => {

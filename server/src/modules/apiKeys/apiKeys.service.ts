@@ -60,6 +60,8 @@ export const listApiKeys = async (projectId: string): Promise<ApiKeyResponse[]> 
   return stored.map(toApiKeyResponse);
 };
 
-// For the events module (connection status): keys that were not revoked.
-export const countActiveApiKeys = async (projectId: string): Promise<number> =>
-  ApiKeyModel.countDocuments({ projectId, revokedAt: null });
+// For the events module (connection status): ids of the keys that were not revoked.
+export const findActiveApiKeyIds = async (projectId: string): Promise<string[]> => {
+  const keys = await ApiKeyModel.find({ projectId, revokedAt: null }, { _id: 1 }).lean();
+  return keys.map((key) => String(key._id));
+};

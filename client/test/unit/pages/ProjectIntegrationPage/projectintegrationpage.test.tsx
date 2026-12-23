@@ -122,8 +122,9 @@ test('when the server cannot be reached, shows the error and Try again loads the
 
   api.setOffline(true);
   userEvent.click(screen.getByRole('link', { name: 'Integration' }));
-  // The keys list and Recent Events each show their own error.
-  const [retry, ...otherRetries] = await screen.findAllByRole('button', { name: 'Try again' }, { timeout: 5000 });
+  // Connection Status, the keys list and Recent Events each show their own error.
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(3), { timeout: 5000 });
+  const [retry, ...otherRetries] = screen.getAllByRole('button', { name: 'Try again' });
   expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
 
   api.setOffline(false);
@@ -243,16 +244,17 @@ const seedEvent = (id: string, message: string, receivedAt: string, environment?
   id, projectId: 'project-001', type: 'error', message, environment, timestamp: receivedAt, receivedAt,
 });
 
-test('before any event, Recent Events is empty and the status is Waiting for first event', async () => {
-  installFakeApi();
+test('before any event, Recent Events is empty and the status is Awaiting first event', async () => {
+  installFakeApi({ apiKeys: seedKeys() });
   renderApp('/project-001/integration');
   const panel = await screen.findByRole('region', { name: 'Recent Events' });
-  expect(within(panel).getByText('Waiting for first event')).toBeInTheDocument();
+  expect(within(panel).getByText('Awaiting first event')).toBeInTheDocument();
   expect(within(panel).getByText(/No events yet/)).toBeInTheDocument();
 });
 
 test('lists recent events of this project, newest first, with the status Connected', async () => {
   installFakeApi({
+    apiKeys: seedKeys(),
     events: [
       seedEvent('e1', 'Request timeout', minutesAgo(12), 'production'),
       seedEvent('e2', 'Database connection failed', minutesAgo(5), 'production'),
@@ -271,24 +273,68 @@ test('lists recent events of this project, newest first, with the status Connect
   expect(within(panel).queryByText('Other project event')).not.toBeInTheDocument();
 });
 
-test('an old last event shows Inactive', async () => {
-  installFakeApi({ events: [seedEvent('e1', 'Old one', minutesAgo(60 * 48))] });
+test('an old last event still shows Connected while its key is active', async () => {
+  installFakeApi({ apiKeys: seedKeys(), events: [seedEvent('e1', 'Old one', minutesAgo(60 * 48))] });
   renderApp('/project-001/integration');
-  expect(await within(await screen.findByRole('region', { name: 'Recent Events' })).findByText('Inactive')).toBeInTheDocument();
+  expect(await within(await screen.findByRole('region', { name: 'Recent Events' })).findByText('Connected')).toBeInTheDocument();
+});
+
+test('Connection Status shows the three numbers and Connected', async () => {
+  installFakeApi({ apiKeys: seedKeys(), events: [seedEvent('e1', 'One', minutesAgo(12)), seedEvent('e2', 'Two', minutesAgo(5)), { ...seedEvent('e3', 'Other', minutesAgo(1)), projectId: 'project-002' }] });
+  renderApp('/project-001/integration');
+  const card = await screen.findByRole('region', { name: 'Connection Status' });
+
+  expect(await within(card).findByText('Connected')).toBeInTheDocument();
+  expect(within(card).getByText('Active API Keys').nextSibling).toHaveTextContent('2');
+  expect(within(card).getByText('Events Received').nextSibling).toHaveTextContent('2');
+  expect(within(card).getByText('Last Event').nextSibling).toHaveTextContent('5 minutes ago');
+  expect(within(card).getByText(/may not be running right now/)).toBeInTheDocument();
+});
+
+test('Connection Status is Offline with no active keys, even when events exist', async () => {
+  installFakeApi({ events: [seedEvent('e1', 'One', minutesAgo(5))] });
+  renderApp('/project-001/integration');
+  const card = await screen.findByRole('region', { name: 'Connection Status' });
+
+  expect(await within(card).findByText('Offline')).toBeInTheDocument();
+  expect(within(card).getByText('Active API Keys').nextSibling).toHaveTextContent('0');
+});
+
+test('Connection Status is Awaiting first event with an active key and no events', async () => {
+  installFakeApi({ apiKeys: seedKeys() });
+  renderApp('/project-001/integration');
+  const card = await screen.findByRole('region', { name: 'Connection Status' });
+
+  expect(await within(card).findByText('Awaiting first event')).toBeInTheDocument();
+  expect(within(card).getByText('Events Received').nextSibling).toHaveTextContent('0');
+  expect(within(card).getByText('Last Event').nextSibling).toHaveTextContent('No events yet');
+});
+
+test('revoking the last active key turns Connection Status to Offline', async () => {
+  installFakeApi({ apiKeys: seedKeys().filter((key) => key.id === 'key-1') });
+  renderApp('/project-001/integration');
+  const card = await screen.findByRole('region', { name: 'Connection Status' });
+  expect(await within(card).findByText('Awaiting first event')).toBeInTheDocument();
+
+  userEvent.click(await screen.findByRole('button', { name: 'Actions for Production Server' }));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Revoke key' }));
+  userEvent.click(await screen.findByRole('button', { name: 'Revoke key' }));
+
+  expect(await within(card).findByText('Offline')).toBeInTheDocument();
 });
 
 test('after the first event is sent, Refresh shows it and the status becomes Connected', async () => {
-  const api = installFakeApi();
+  const api = installFakeApi({ apiKeys: seedKeys() });
   renderApp('/project-001/integration');
   const panel = await screen.findByRole('region', { name: 'Recent Events' });
-  expect(within(panel).getByText('Waiting for first event')).toBeInTheDocument();
+  expect(within(panel).getByText('Awaiting first event')).toBeInTheDocument();
 
   api.state.events.push(seedEvent('e1', 'Integration test', minutesAgo(0), 'development'));
   userEvent.click(within(panel).getByRole('button', { name: 'Refresh' }));
 
   expect(await within(panel).findByText('Integration test')).toBeInTheDocument();
   expect(within(panel).getByText('Connected')).toBeInTheDocument();
-  expect(within(panel).queryByText('Waiting for first event')).not.toBeInTheDocument();
+  expect(within(panel).queryByText('Awaiting first event')).not.toBeInTheDocument();
 });
 
 test('the guide uses the page address when no public address is configured and mentions the check', async () => {

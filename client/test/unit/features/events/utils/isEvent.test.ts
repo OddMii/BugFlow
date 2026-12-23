@@ -10,8 +10,9 @@ test('accepts events with or without an environment and rejects wrong shapes', (
 });
 
 test('checks the stats answer', () => {
-  const stats = { totalEvents: 1, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: 'waiting' };
+  const stats = { totalEvents: 1, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: 'awaiting_first_event' };
   expect(isEventStats(stats)).toBe(true);
-  expect(isEventStats({ ...stats, connectionStatus: 'online' })).toBe(false);
+  expect(isEventStats({ ...stats, connectionStatus: 'offline' })).toBe(true);
+  expect(isEventStats({ ...stats, connectionStatus: 'inactive' })).toBe(false);
   expect(isEventStats({ ...stats, totalEvents: '1' })).toBe(false);
 });

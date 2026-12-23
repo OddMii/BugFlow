@@ -1,6 +1,7 @@
 import { useParams } from 'react-router-dom';
 import ProjectPageLayout from '../../features/projects/component/ProjectPageLayout/ProjectPageLayout';
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
+import ConnectionStatusCard from '../../features/events/component/ConnectionStatusCard/ConnectionStatusCard';
 import ApiKeysPanel from '../../features/apiKeys/component/ApiKeysPanel/ApiKeysPanel';
 import IntegrationGuide from '../../features/integration/component/IntegrationGuide/IntegrationGuide';
 import RecentEvents from '../../features/events/component/RecentEvents/RecentEvents';
@@ -17,6 +18,7 @@ const ProjectIntegrationPage = () => {
 
   return (
     <ProjectPageLayout project={project}>
+      <ConnectionStatusCard key={project.id} projectId={project.id} />
       <ApiKeysPanel key={project.id} projectId={project.id} />
       <IntegrationGuide baseUrl={getPublicApiUrl()} />
       <RecentEvents key={project.id} projectId={project.id} />

@@ -3,9 +3,9 @@ import { theme } from '../../../../styles/theme';
 import type { ConnectionStatus } from '../../types/event.types';
 
 const colors = {
-  waiting: { text: theme.TextSecondary, background: theme.border },
+  offline: { text: theme.TextSecondary, background: theme.border },
+  awaiting_first_event: theme.status.investigating,
   connected: theme.status.resolved,
-  inactive: theme.status.investigating,
 };
 
 export const Badge = styled.span<{ $status: ConnectionStatus }>`

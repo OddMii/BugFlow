@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import useRemoteData from '../../../hooks/useRemoteData';
 import * as eventsApi from '../api/eventsApi';
-import { getEventStatsKey, getRecentEventsKey } from '../utils/eventQueryKey';
+import { getEventStatsKey, getRecentEventsKey } from '../../../api/eventQueryKeys';
 
 // How often the page asks again, so a first event shows up without a manual refresh.
 const POLL_MS = 10_000;

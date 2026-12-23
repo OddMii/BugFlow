@@ -18,6 +18,6 @@ export const isEventStats = (value: unknown): value is EventStats => {
     typeof stats.totalEvents === 'number' &&
     typeof stats.activeApiKeys === 'number' &&
     (stats.lastEventReceivedAt === null || typeof stats.lastEventReceivedAt === 'string') &&
-    (stats.connectionStatus === 'waiting' || stats.connectionStatus === 'connected' || stats.connectionStatus === 'inactive')
+    (stats.connectionStatus === 'offline' || stats.connectionStatus === 'awaiting_first_event' || stats.connectionStatus === 'connected')
   );
 };

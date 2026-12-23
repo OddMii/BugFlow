@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import EventModel from "../../../../src/modules/events/events.model";
-import { CONNECTED_WITHIN_MS, clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listRecentEvents } from "../../../../src/modules/events/events.service";
+import { clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listRecentEvents } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 import * as projects from "../../../../src/modules/projects";
 
@@ -112,20 +112,17 @@ test("clearDeletedEnvironments unlinks only the removed environments of that pro
 });
 
 describe("getConnectionStatus", () => {
-  const now = new Date("2026-12-23T12:00:00.000Z");
-  const ago = (ms: number) => new Date(now.getTime() - ms);
-
-  test("is waiting when no event was received", () => {
-    expect(getConnectionStatus(null, now)).toBe("waiting");
+  test("is offline without active keys, even when events came before", () => {
+    expect(getConnectionStatus(0, false)).toBe("offline");
+    expect(getConnectionStatus(0, true)).toBe("offline");
   });
 
-  test("is connected for an event inside 24 hours, also exactly 24 hours", () => {
-    expect(getConnectionStatus(ago(1000), now)).toBe("connected");
-    expect(getConnectionStatus(ago(CONNECTED_WITHIN_MS), now)).toBe("connected");
+  test("is awaiting_first_event with an active key and no event through an active key", () => {
+    expect(getConnectionStatus(1, false)).toBe("awaiting_first_event");
   });
 
-  test("is inactive for an older event", () => {
-    expect(getConnectionStatus(ago(CONNECTED_WITHIN_MS + 1), now)).toBe("inactive");
+  test("is connected when an event came through an active key, however long ago", () => {
+    expect(getConnectionStatus(2, true)).toBe("connected");
   });
 });
 

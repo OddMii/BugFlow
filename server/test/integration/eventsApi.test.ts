@@ -298,13 +298,13 @@ describe("GET /api/projects/:projectId/events", () => {
 });
 
 describe("GET /api/projects/:projectId/events/stats", () => {
-  test("is waiting with zero events for a new project", async () => {
+  test("is awaiting the first event with zero events for a new project", async () => {
     const { project } = await setup();
 
     const response = await request(app).get(`/api/projects/${project.id}/events/stats`);
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ totalEvents: 0, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: "waiting" });
+    expect(response.body).toEqual({ totalEvents: 0, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: "awaiting_first_event" });
   });
 
   test("counts events, the last receivedAt and only active keys", async () => {
@@ -320,14 +320,28 @@ describe("GET /api/projects/:projectId/events/stats", () => {
     expect(body).toEqual({ totalEvents: 2, lastEventReceivedAt: latest.receivedAt, activeApiKeys: 1, connectionStatus: "connected" });
   });
 
-  test("is inactive when the last event is older than 24 hours", async () => {
+  test("stays connected when the last event is old, as long as its key is active", async () => {
     const { project, key } = await setup();
     await send(key, { type: "error", message: "old" });
-    await mongoose.connection.db?.collection("events").updateMany({}, { $set: { receivedAt: new Date(Date.now() - 25 * 3600 * 1000) } });
+    await mongoose.connection.db?.collection("events").updateMany({}, { $set: { receivedAt: new Date(Date.now() - 30 * 24 * 3600 * 1000) } });
 
     const { body } = await request(app).get(`/api/projects/${project.id}/events/stats`);
 
-    expect(body.connectionStatus).toBe("inactive");
+    expect(body.connectionStatus).toBe("connected");
+  });
+
+  test("is offline when the only key is revoked, and awaiting the first event when only a revoked key sent events", async () => {
+    const { project, key } = await setup();
+    await send(key, { type: "error", message: "one" });
+    const keys = (await request(app).get(`/api/api-keys?projectId=${project.id}`)).body;
+    await request(app).post(`/api/api-keys/${keys[0].id}/revoke?projectId=${project.id}`);
+
+    const offline = await request(app).get(`/api/projects/${project.id}/events/stats`);
+    expect(offline.body).toMatchObject({ activeApiKeys: 0, totalEvents: 1, connectionStatus: "offline" });
+
+    await createApiKey(project.id, "New key");
+    const awaiting = await request(app).get(`/api/projects/${project.id}/events/stats`);
+    expect(awaiting.body).toMatchObject({ activeApiKeys: 1, connectionStatus: "awaiting_first_event" });
   });
 
   test("counts only this project, and is 404 for an unknown one", async () => {

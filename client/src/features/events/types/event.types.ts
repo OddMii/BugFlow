@@ -8,7 +8,7 @@ export interface ProjectEvent {
   receivedAt: string;
 }
 
-export type ConnectionStatus = 'waiting' | 'connected' | 'inactive';
+export type ConnectionStatus = 'offline' | 'awaiting_first_event' | 'connected';
 
 export interface EventStats {
   totalEvents: number;

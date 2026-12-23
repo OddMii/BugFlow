@@ -1,18 +1,14 @@
 import type { ClientSession } from "mongoose";
-import { countActiveApiKeys } from "../apiKeys";
+import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { toEventResponse } from "./events.dto";
 import EventModel from "./events.model";
 import type { ConnectionStatus, Event, EventAck, EventInput, EventStats } from "./events.types";
 
-// An app that sent an event in the last 24 hours counts as connected.
-export const CONNECTED_WITHIN_MS = 24 * 60 * 60 * 1000;
-
-// waiting: no event yet. connected: a recent event. inactive: events came, but not lately.
-export const getConnectionStatus = (lastEventReceivedAt: Date | null, now: Date = new Date()): ConnectionStatus => {
-  if (!lastEventReceivedAt) return "waiting";
-  return now.getTime() - lastEventReceivedAt.getTime() <= CONNECTED_WITHIN_MS ? "connected" : "inactive";
+export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey: boolean): ConnectionStatus => {
+  if (activeApiKeys === 0) return "offline";
+  return hasEventFromActiveKey ? "connected" : "awaiting_first_event";
 };
 
 // Only a receipt goes back: the sender does not need its event again.
@@ -49,16 +45,17 @@ export const listRecentEvents = async (projectId: string, limit: number): Promis
 
 export const getEventStats = async (projectId: string): Promise<EventStats> => {
   await assertProjectExists(projectId);
-  const [totalEvents, latest, activeApiKeys] = await Promise.all([
+  const [totalEvents, latest, activeKeyIds] = await Promise.all([
     EventModel.countDocuments({ projectId }),
     EventModel.findOne({ projectId }, { receivedAt: 1 }).sort({ receivedAt: -1, _id: -1 }).lean(),
-    countActiveApiKeys(projectId),
+    findActiveApiKeyIds(projectId),
   ]);
+  const fromActiveKey = activeKeyIds.length > 0 && (await EventModel.exists({ projectId, apiKeyId: { $in: activeKeyIds } })) !== null;
   const last = latest?.receivedAt ?? null;
   return {
     totalEvents,
     lastEventReceivedAt: last ? last.toISOString() : null,
-    activeApiKeys,
-    connectionStatus: getConnectionStatus(last),
+    activeApiKeys: activeKeyIds.length,
+    connectionStatus: getConnectionStatus(activeKeyIds.length, fromActiveKey),
   };
 };

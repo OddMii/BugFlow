@@ -49,9 +49,11 @@ export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [
         const own = state.events.filter((event) => event.projectId === id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
         if (keyId !== 'stats') return json(200, own.slice(0, Number(url.searchParams.get('limit') ?? 5)));
         const last = own[0]?.receivedAt ?? null;
-        const isRecent = last !== null && Date.now() - new Date(last).getTime() < 86_400_000;
-        const activeApiKeys = state.apiKeys.filter((key) => key.projectId === id && !key.revokedAt).length;
-        return json(200, { totalEvents: own.length, lastEventReceivedAt: last, activeApiKeys, connectionStatus: last === null ? 'waiting' : isRecent ? 'connected' : 'inactive' });
+        const activeKeys = state.apiKeys.filter((key) => key.projectId === id && !key.revokedAt);
+        // An event with no apiKeyId counts as sent by an active key (test data is short).
+        const fromActiveKey = own.some((event) => !('apiKeyId' in event) || activeKeys.some((key) => key.id === (event as { apiKeyId?: string }).apiKeyId));
+        const connectionStatus = activeKeys.length === 0 ? 'offline' : fromActiveKey ? 'connected' : 'awaiting_first_event';
+        return json(200, { totalEvents: own.length, lastEventReceivedAt: last, activeApiKeys: activeKeys.length, connectionStatus });
       }
       if (method === 'POST' && sub === 'api-keys' && action === 'revoke') {
         const key = state.apiKeys.find((item) => item.id === keyId && item.projectId === id);

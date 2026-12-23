@@ -399,3 +399,24 @@ test('a long error message is cut to two lines with Show more', async () => {
   expect(within(panel).getByRole('button', { name: /Show less/ })).toBeInTheDocument();
   vi.restoreAllMocks();
 });
+
+test('a new event appears in Recent Events and Connection Status after 5 seconds, with no refresh', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const api = installFakeApi({ apiKeys: seedKeys() });
+    renderApp('/project-001/integration');
+    const panel = await screen.findByRole('region', { name: 'Recent Events' });
+    const card = await screen.findByRole('region', { name: 'Connection Status' });
+    expect(await within(card).findByText('Awaiting first event')).toBeInTheDocument();
+
+    // Like Postman sending POST /api/events while the page stays open.
+    api.state.events.push(seedEvent('e1', 'Sent from Postman', minutesAgo(0), 'production', 'orders-api'));
+    await vi.advanceTimersByTimeAsync(5_100);
+
+    expect(await within(panel).findByText('Sent from Postman')).toBeInTheDocument();
+    expect(await within(card).findByText('Connected')).toBeInTheDocument();
+    expect(within(card).getByText('Events Received').nextSibling).toHaveTextContent('1');
+  } finally {
+    vi.useRealTimers();
+  }
+});

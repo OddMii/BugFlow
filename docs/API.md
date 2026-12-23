@@ -355,7 +355,8 @@ Saves one event. The external app calls it with its API key.
 - **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
-- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB.
+- **Rate limits:** per IP address 300 requests a minute (checked before the key, so wrong keys count too) and per API key 100 requests a minute (checked after it). Over the limit gets `429` (`RATE_LIMIT_EXCEEDED`, "Too many requests") with `Retry-After` and `RateLimit-*` headers. The counts are in memory: they reset when the server restarts and are not shared between server instances. Behind a proxy the IP is the proxy's unless Express `trust proxy` is set.
+- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB; `429` rate limit.
 - Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
 
 ### GET /api/projects/:projectId/events
@@ -390,5 +391,6 @@ The most recent events of one project, newest first (by `receivedAt`, then id).
 | 404 | `NOT_FOUND` | Unknown route, project, environment or incident |
 | 409 | `CONFLICT` | A used name, a sixth environment, an incident that cannot be edited or moved to that status, or a status changed at the same time |
 | 413 | `PAYLOAD_TOO_LARGE` | The body is too large |
+| 429 | `RATE_LIMIT_EXCEEDED` | Too many events from one IP address or one API key (see `POST /api/events`) |
 | 503 | `DATABASE_UNAVAILABLE` | The server cannot reach MongoDB |
 | 500 | `INTERNAL_ERROR` | Anything else. The message is always "Internal server error" |

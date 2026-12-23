@@ -24,6 +24,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class TooManyRequestsError extends AppError {
+  constructor(message = "Too many requests") {
+    super(429, "RATE_LIMIT_EXCEEDED", message);
+    this.name = "TooManyRequestsError";
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(details: ErrorDetail[]) {
     super(400, "VALIDATION_ERROR", "Invalid request data", details);

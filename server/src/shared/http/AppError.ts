@@ -5,6 +5,7 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "PAYLOAD_TOO_LARGE"
+  | "RATE_LIMIT_EXCEEDED"
   | "DATABASE_UNAVAILABLE"
   | "INTERNAL_ERROR";
 

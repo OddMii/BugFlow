@@ -4,6 +4,7 @@ export interface ProjectEvent {
   type: string;
   message: string;
   environment?: string;
+  service?: string;
   timestamp: string;
   receivedAt: string;
 }

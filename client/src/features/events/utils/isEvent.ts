@@ -5,7 +5,8 @@ export const isProjectEvent = (value: unknown): value is ProjectEvent => {
   const event = value as Record<string, unknown>;
   return (
     ['id', 'projectId', 'type', 'message', 'timestamp', 'receivedAt'].every((field) => typeof event[field] === 'string') &&
-    (event.environment === undefined || typeof event.environment === 'string')
+    (event.environment === undefined || typeof event.environment === 'string') &&
+    (event.service === undefined || typeof event.service === 'string')
   );
 };
 

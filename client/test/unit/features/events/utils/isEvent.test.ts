@@ -5,6 +5,8 @@ const event = { id: 'e1', projectId: 'p1', type: 'error', message: 'Boom', times
 
 test('accepts events with or without an environment and rejects wrong shapes', () => {
   expect(isProjectEventList([event, { ...event, environment: 'production' }])).toBe(true);
+  expect(isProjectEventList([{ ...event, service: 'checkout-api' }])).toBe(true);
+  expect(isProjectEventList([{ ...event, service: 5 }])).toBe(false);
   expect(isProjectEventList([{ ...event, message: 5 }])).toBe(false);
   expect(isProjectEventList({})).toBe(false);
 });

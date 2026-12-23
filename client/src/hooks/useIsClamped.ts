@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Checks if the text in incident details is clamped
+// Checks if a clamped text is cut off
 const useIsClamped = <T extends HTMLElement>(text: string, isExpanded: boolean) => {
   const ref = useRef<T>(null);
   const [isClamped, setIsClamped] = useState(false);

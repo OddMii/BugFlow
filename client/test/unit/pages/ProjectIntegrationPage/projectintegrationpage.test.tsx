@@ -240,8 +240,8 @@ test('the copy button copies the env variables', async () => {
 });
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const seedEvent = (id: string, message: string, receivedAt: string, environment?: string) => ({
-  id, projectId: 'project-001', type: 'error', message, environment, timestamp: receivedAt, receivedAt,
+const seedEvent = (id: string, message: string, receivedAt: string, environment?: string, service?: string) => ({
+  id, projectId: 'project-001', type: 'error', message, environment, service, timestamp: receivedAt, receivedAt,
 });
 
 test('before any event, Recent Events is empty and the status is Awaiting first event', async () => {
@@ -257,7 +257,7 @@ test('lists recent events of this project, newest first, with the status Connect
     apiKeys: seedKeys(),
     events: [
       seedEvent('e1', 'Request timeout', minutesAgo(12), 'production'),
-      seedEvent('e2', 'Database connection failed', minutesAgo(5), 'production'),
+      seedEvent('e2', 'Database connection failed', minutesAgo(5), 'production', 'checkout-api'),
       { ...seedEvent('e3', 'Other project event', minutesAgo(1)), projectId: 'project-002' },
     ],
   });
@@ -268,7 +268,8 @@ test('lists recent events of this project, newest first, with the status Connect
   const rows = within(panel).getAllByRole('listitem');
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveTextContent('Database connection failed');
-  expect(rows[0]).toHaveTextContent(/production · 5 minutes ago/);
+  expect(rows[0]).toHaveTextContent(/production · checkout-api/);
+  expect(rows[0]).toHaveTextContent(/5 minutes ago/);
   expect(within(rows[0]).getByText('Received')).toBeInTheDocument();
   expect(within(panel).queryByText('Other project event')).not.toBeInTheDocument();
 });
@@ -357,4 +358,44 @@ test('a newcomer can follow the guide: where to get the key, how to run each exa
   userEvent.click(within(guide).getByRole('tab', { name: 'Python' }));
   expect(within(guide).getByText(/pip install requests python-dotenv/)).toBeInTheDocument();
   expect(within(guide).getByText(/It worked if you see 201/)).toBeInTheDocument();
+});
+
+test('Recent Events shows only the 5 newest events and asks the server for 5', async () => {
+  const api = installFakeApi({
+    apiKeys: seedKeys(),
+    events: Array.from({ length: 7 }, (_, i) => seedEvent(`e${i}`, `Event ${i}`, minutesAgo(10 - i))),
+  });
+  renderApp('/project-001/integration');
+  const panel = await screen.findByRole('region', { name: 'Recent Events' });
+
+  const rows = await within(panel).findAllByRole('listitem');
+  expect(rows).toHaveLength(5);
+  expect(rows[0]).toHaveTextContent('Event 6');
+  expect(within(panel).queryByText('Event 1')).not.toBeInTheDocument();
+  expect(api.requests.some((request) => request.path.includes('/events') && request.path.includes('limit=5'))).toBe(true);
+});
+
+test('an event leaves out the environment and service that were not sent', async () => {
+  installFakeApi({
+    apiKeys: seedKeys(),
+    events: [seedEvent('e1', 'Only service', minutesAgo(2), undefined, 'auth-api'), seedEvent('e2', 'Bare', minutesAgo(3))],
+  });
+  renderApp('/project-001/integration');
+  const panel = await screen.findByRole('region', { name: 'Recent Events' });
+
+  const [onlyService, bare] = await within(panel).findAllByRole('listitem');
+  expect(onlyService).toHaveTextContent(/Only serviceauth-api2 minutes ago/);
+  expect(bare).toHaveTextContent(/^Bare3 minutes agoReceived$/);
+});
+
+test('a long error message is cut to two lines with Show more', async () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(100);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(40);
+  installFakeApi({ apiKeys: seedKeys(), events: [seedEvent('e1', 'x'.repeat(500), minutesAgo(1))] });
+  renderApp('/project-001/integration');
+  const panel = await screen.findByRole('region', { name: 'Recent Events' });
+
+  userEvent.click(await within(panel).findByRole('button', { name: /Show more/ }));
+  expect(within(panel).getByRole('button', { name: /Show less/ })).toBeInTheDocument();
+  vi.restoreAllMocks();
 });

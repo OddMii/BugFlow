@@ -1,4 +1,6 @@
-import { Card, Header, Title, Side, RefreshButton, List, Row, Received, Empty } from './RecentEvents.styled';
+import { Card, Header, Title, Side, RefreshButton, List, Row, Info, EventMessage, Meta, Received, Empty } from './RecentEvents.styled';
+import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
+import { theme } from '../../../../styles/theme';
 import ConnectionBadge from '../ConnectionBadge/ConnectionBadge';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
 import useEventsOverview from '../../hooks/useEventsOverview';
@@ -28,11 +30,16 @@ const RecentEvents = ({ projectId }: Props) => {
         <List>
           {events.map((event) => (
             <Row key={event.id}>
-              <div>
-                <strong>{event.message}</strong>
-                <br />
-                <span>{event.environment ? `${event.environment} · ` : ''}{formatRelativeTime(event.receivedAt)}</span>
-              </div>
+              <Info>
+                <EventMessage>
+                  <ExpandableText text={event.message} color={theme.TextPrimary} lines={2} />
+                </EventMessage>
+                {/* Optional fields that are missing are left out. */}
+                {(event.environment || event.service) && (
+                  <Meta>{[event.environment, event.service].filter(Boolean).join(' · ')}</Meta>
+                )}
+                <Meta>{formatRelativeTime(event.receivedAt)}</Meta>
+              </Info>
               <Received>Received</Received>
             </Row>
           ))}

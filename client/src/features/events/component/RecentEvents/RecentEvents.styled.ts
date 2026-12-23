@@ -50,7 +50,7 @@ export const List = styled.ul`
 
 export const Row = styled.li`
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   padding: 14px 0;
@@ -58,16 +58,22 @@ export const Row = styled.li`
   & + & {
     border-top: 1px solid ${theme.border};
   }
+`;
 
-  strong {
-    color: ${theme.TextPrimary};
-    font-size: 15px;
-  }
+export const Info = styled.div`
+  min-width: 0;
+`;
 
-  span {
-    color: ${theme.TextSecondary};
-    font-size: 13px;
-  }
+export const EventMessage = styled.div`
+  font-weight: 600;
+  overflow-wrap: anywhere;
+`;
+
+export const Meta = styled.span`
+  display: block;
+  margin-top: 2px;
+  color: ${theme.TextSecondary};
+  font-size: 13px;
 `;
 
 export const Received = styled.em`

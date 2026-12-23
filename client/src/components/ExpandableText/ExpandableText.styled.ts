@@ -1,5 +1,5 @@
 import styled, { css } from 'styled-components';
-import { theme } from '../../../../styles/theme';
+import { theme } from '../../styles/theme';
 
 export const Text = styled.p<{ $color?: string; $isExpanded: boolean; $lines: number }>`
   margin: 0;

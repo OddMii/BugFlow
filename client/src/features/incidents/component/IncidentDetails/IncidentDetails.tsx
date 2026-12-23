@@ -15,7 +15,7 @@ import {
 import StatusBadge from '../StatusBadge/StatusBadge';
 import StatusDropdown from '../StatusDropdown/StatusDropdown';
 import ActivityHistory from '../ActivityHistory/ActivityHistory';
-import ExpandableText from '../ExpandableText/ExpandableText';
+import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
 import GeneralInformation from '../GeneralInformation/GeneralInformation';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';

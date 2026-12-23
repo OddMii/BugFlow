@@ -214,7 +214,7 @@ describe("using a key", () => {
     const viaHeader = await request(app).get("/api/api-keys/verify").set("X-API-Key", key);
 
     expect(rejected.status).toBe(401);
-    expect(rejected.body.error.code).toBe("UNAUTHORIZED");
+    expect(rejected.body.error.code).toBe("INVALID_API_KEY");
     expect(viaHeader.status).toBe(401);
     const stored = await rawKeys();
     expect(stored).toHaveLength(1);

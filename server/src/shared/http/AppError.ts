@@ -1,7 +1,7 @@
 export type ErrorCode =
   | "BAD_REQUEST"
   | "VALIDATION_ERROR"
-  | "UNAUTHORIZED"
+  | "INVALID_API_KEY"
   | "NOT_FOUND"
   | "CONFLICT"
   | "PAYLOAD_TOO_LARGE"

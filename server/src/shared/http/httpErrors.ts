@@ -17,10 +17,11 @@ export class ConflictError extends AppError {
   }
 }
 
-export class UnauthorizedError extends AppError {
-  constructor(message = "Authentication required") {
-    super(401, "UNAUTHORIZED", message);
-    this.name = "UnauthorizedError";
+// One fixed answer for a missing, unknown and revoked key, so nobody learns which one it was.
+export class InvalidApiKeyError extends AppError {
+  constructor() {
+    super(401, "INVALID_API_KEY", "Invalid or missing API key");
+    this.name = "InvalidApiKeyError";
   }
 }
 

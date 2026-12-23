@@ -1,10 +1,7 @@
 import type { RequestHandler } from "express";
-import { UnauthorizedError } from "../../shared/http/httpErrors";
+import { InvalidApiKeyError } from "../../shared/http/httpErrors";
 import ApiKeyModel from "./apiKeys.model";
 import { hashApiKey } from "./apiKeys.service";
-
-// One message for a missing, unknown and revoked key, so the answer does not tell which one it was.
-const REJECTED = "Invalid or revoked API key";
 
 // What a request with a valid API key carries: the key and the project it belongs to.
 export interface Integration {
@@ -28,13 +25,13 @@ const readKey = (authorization?: string, header?: string): string | undefined =>
   return bearer ?? (header?.trim() || undefined);
 };
 
-// Allows only active keys (revoked or unknown is 401); sets req.integration and lastUsedAt.
+// Allows only active keys (missing, unknown or revoked is the same 401); sets req.integration and lastUsedAt.
 export const requireApiKey: RequestHandler = async (req, _res, next) => {
   const key = readKey(req.header("authorization"), req.header("x-api-key"));
-  if (!key) throw new UnauthorizedError("API key required");
+  if (!key) throw new InvalidApiKeyError();
 
   const stored = await ApiKeyModel.findOne({ keyHash: hashApiKey(key) }, { projectId: 1, name: 1, revokedAt: 1 }).lean();
-  if (!stored || stored.revokedAt) throw new UnauthorizedError(REJECTED);
+  if (!stored || stored.revokedAt) throw new InvalidApiKeyError();
 
   // The filter repeats "not revoked", so a key revoked a moment ago is not marked as used.
   await ApiKeyModel.updateOne({ _id: stored._id, revokedAt: null }, { $set: { lastUsedAt: new Date() } });

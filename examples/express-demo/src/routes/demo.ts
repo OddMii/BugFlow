@@ -1,35 +1,32 @@
 import { Router } from "express";
+import { HttpError } from "../errors.js";
 
 const router = Router();
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 router.get("/", (_req, res) => {
   res.json({
-    message: "Open one of these to trigger an error that is reported to BugFlow",
-    routes: ["/demo/sync-error", "/demo/async-error", "/demo/type-error", "/demo/db-error"],
+    message: "Open one of these to trigger a scenario",
+    routes: ["/api/demo/success", "/api/demo/database-error", "/api/demo/timeout", "/api/demo/server-error"],
   });
 });
 
-router.get("/sync-error", () => {
-  throw new Error("Demo: something broke in a sync route");
+// A normal request: nothing is reported.
+router.get("/success", (_req, res) => {
+  res.status(200).json({ message: "Success" });
 });
 
-router.get("/async-error", async () => {
-  await wait(100);
-  throw new Error("Demo: something broke in an async route");
+// Simulated: no real database is used.
+router.get("/database-error", () => {
+  throw new HttpError("Database connection failed", 500, "DatabaseError");
 });
 
-router.get("/type-error", () => {
-  const user = null as unknown as { name: string };
-  return user.name.toUpperCase();
+// Simulated: the error is created at once, there is no real waiting.
+router.get("/timeout", () => {
+  throw new HttpError("Upstream service did not respond in time", 504, "TimeoutError");
 });
 
-router.get("/db-error", async () => {
-  await wait(50);
-  const error = new Error("Demo: connection to the database timed out");
-  error.name = "DatabaseError";
-  throw error;
+router.get("/server-error", () => {
+  throw new Error("Internal server error");
 });
 
 export default router;

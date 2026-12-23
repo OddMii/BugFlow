@@ -9,7 +9,7 @@ const app = express();
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: config.serviceName });
 });
-app.use("/demo", demoRouter);
+app.use("/api/demo", demoRouter);
 app.use(notFound);
 app.use(errorHandler);
 

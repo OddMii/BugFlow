@@ -44,8 +44,10 @@ How modules work together without knowing each other:
 
 - **Incident numbers:** `incidents` calls `reserveIncidentNumber` from `projects`. The project's `incidentCounter` goes up by one each time, so a BUG number is never reused.
 - **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
-- **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject` and `deleteApiKeysOfProject`. The project, its incidents and its API keys are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
-- **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments`, which sets `environmentId` to `null` on the incidents ("unknown environment").
+- **Sending an event:** `events` uses `requireApiKey` from `apiKeys` (the key gives the project) and `findEnvironmentIdByName` from `projects` (links the environment by name).
+- **Reading events:** `events` has a second router (`projectEventsRouter`, mounted at `/api/projects/:projectId/events` in `app.ts`) for the recent events and the stats. It uses `assertProjectExists` from `projects` and `countActiveApiKeys` from `apiKeys`.
+- **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
+- **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
 Every request goes through `validate(...)` (Zod), and every error leaves through `errorHandler` in one shape: `{ "error": { "code", "message", "details?" } }`.
 

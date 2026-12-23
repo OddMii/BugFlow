@@ -1,7 +1,7 @@
 # BugFlow REST API
 
 Base URL in development: `http://localhost:5000` (the client reaches it through the dev proxy at `/api`).
-All requests and responses are JSON (`Content-Type: application/json`). There is no authentication yet.
+All requests and responses are JSON (`Content-Type: application/json`). There is no user login. Only `POST /api/events` and `GET /api/api-keys/verify` need an API key (reading events and stats needs none yet).
 
 You can try every endpoint with the [Postman collection](../server/postman/BugFlow.postman_collection.json).
 
@@ -13,6 +13,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - [Environments](#environments)
 - [Incidents](#incidents)
 - [API keys](#api-keys)
+- [Events](#events)
 - [Error codes](#error-codes)
 
 ## Conventions
@@ -333,6 +334,45 @@ Checks an API key. It is also the pattern for any route that must be called with
 - **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - **Response 200:** `id`, `projectId`, `name` of the key. Sets `lastUsedAt`.
 - **Errors:** `401` (`UNAUTHORIZED`) when the key is missing, unknown or revoked. A revoked key always gets 401, with the same message as an unknown key, and is not counted as used.
+
+## Events
+
+An event is one occurrence of an error in an external app. An incident groups related events (not connected yet).
+
+### POST /api/events
+
+Saves one event. The external app calls it with its API key.
+
+- **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`. The key is checked first, so a bad key gets `401` before the body is read. A valid key also sets its `lastUsedAt`.
+- **Body, required:** `type` (only `error` for now) and `message` (trimmed, 1–2000 characters).
+- **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
+- **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
+- **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
+- **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
+- **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
+- **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
+- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB.
+- Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
+
+### GET /api/projects/:projectId/events
+
+The most recent events of one project, newest first (by `receivedAt`, then id).
+
+- **Query:** `limit`, a whole number from 1 to 100. Default 5. Anything else (`0`, `101`, `abc`, `2.5`, empty) is a `400` naming `query.limit`.
+- **Response 200:** an array of events (empty when there are none): `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (or `null`), `timestamp`, `receivedAt`, plus the optional fields that were sent (`errorName`, `stackTrace`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`).
+- **Errors:** `400` bad project id or limit; `404` unknown project.
+
+### GET /api/projects/:projectId/events/stats
+
+```json
+{ "totalEvents": 24, "lastEventReceivedAt": "2026-12-22T14:00:01.000Z", "activeApiKeys": 2, "connectionStatus": "connected" }
+```
+
+- `totalEvents`: all events of the project.
+- `lastEventReceivedAt`: `receivedAt` of the newest event, or `null` when there is none.
+- `activeApiKeys`: keys of the project that are not revoked.
+- `connectionStatus`: `waiting` (no event yet), `connected` (last event received within 24 hours) or `inactive` (events came, but the last is older than 24 hours).
+- **Errors:** `400` bad project id; `404` unknown project.
 
 ---
 

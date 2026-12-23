@@ -59,3 +59,7 @@ export const listApiKeys = async (projectId: string): Promise<ApiKeyResponse[]> 
   const stored = await ApiKeyModel.find({ projectId }, API_KEY_PUBLIC_PROJECTION).sort({ createdAt: -1 }).lean();
   return stored.map(toApiKeyResponse);
 };
+
+// For the events module (connection status): keys that were not revoked.
+export const countActiveApiKeys = async (projectId: string): Promise<number> =>
+  ApiKeyModel.countDocuments({ projectId, revokedAt: null });

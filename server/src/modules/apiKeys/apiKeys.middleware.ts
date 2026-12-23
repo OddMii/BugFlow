@@ -28,9 +28,7 @@ const readKey = (authorization?: string, header?: string): string | undefined =>
   return bearer ?? (header?.trim() || undefined);
 };
 
-// Lets a request through only with an active key. A revoked key (revokedAt set) is always a 401.
-// The key is found by its hash; the key itself is never stored. On success the key's id and
-// project are in req.integration and lastUsedAt is updated.
+// Allows only active keys (revoked or unknown is 401); sets req.integration and lastUsedAt.
 export const requireApiKey: RequestHandler = async (req, _res, next) => {
   const key = readKey(req.header("authorization"), req.header("x-api-key"));
   if (!key) throw new UnauthorizedError("API key required");

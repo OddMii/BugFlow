@@ -29,3 +29,15 @@ export const createEventBody = z.object({
   projectId: z.undefined().optional(),
   apiKeyId: z.undefined().optional(),
 });
+
+export const DEFAULT_EVENTS_LIMIT = 5;
+export const MAX_EVENTS_LIMIT = 100;
+
+export const projectEventsParams = z.object({
+  projectId: z.string().regex(/^[0-9a-f]{24}$/i, "Must be a valid id"),
+});
+
+// A query value is text, so it is converted; "abc", "0", "2.5" and "101" are all a 400.
+export const listEventsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_EVENTS_LIMIT).default(DEFAULT_EVENTS_LIMIT),
+});

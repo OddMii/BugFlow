@@ -48,3 +48,13 @@ export type EventInput = Pick<Event, "type" | "message"> &
       | "timestamp"
     >
   >;
+
+export type ConnectionStatus = "waiting" | "connected" | "inactive";
+
+// What GET /api/projects/:projectId/events/stats answers.
+export interface EventStats {
+  totalEvents: number;
+  lastEventReceivedAt: string | null;
+  activeApiKeys: number;
+  connectionStatus: ConnectionStatus;
+}

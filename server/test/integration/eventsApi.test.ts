@@ -253,3 +253,89 @@ describe("removing environments and projects", () => {
     expect(keys).toHaveLength(1);
   });
 });
+
+describe("GET /api/projects/:projectId/events", () => {
+  test("lists the newest events first and honors the limit", async () => {
+    const { project, key } = await setup();
+    for (const message of ["one", "two", "three"]) await send(key, { type: "error", message });
+
+    const all = await request(app).get(`/api/projects/${project.id}/events`);
+    const two = await request(app).get(`/api/projects/${project.id}/events?limit=2`);
+
+    expect(all.status).toBe(200);
+    expect(all.body.map((e: { message: string }) => e.message)).toEqual(["three", "two", "one"]);
+    expect(two.body.map((e: { message: string }) => e.message)).toEqual(["three", "two"]);
+    expect(all.body[0]).toMatchObject({ projectId: project.id, type: "error", environmentId: null });
+  });
+
+  test("shows only the events of this project", async () => {
+    const a = await setup("Project A");
+    const b = await setup("Project B");
+    await send(a.key, { type: "error", message: "from A" });
+    await send(b.key, { type: "error", message: "from B" });
+
+    const response = await request(app).get(`/api/projects/${a.project.id}/events`);
+
+    expect(response.body.map((e: { message: string }) => e.message)).toEqual(["from A"]);
+  });
+
+  test("does not leak the key hash or any extra field", async () => {
+    const { project, key } = await setup();
+    await send(key, { type: "error", message: "Boom" });
+
+    const [event] = (await request(app).get(`/api/projects/${project.id}/events`)).body;
+
+    expect(Object.keys(event).sort()).toEqual(["apiKeyId", "environmentId", "id", "message", "projectId", "receivedAt", "timestamp", "type"]);
+  });
+
+  test("is an empty list for a project without events, 404 for an unknown project, 400 for a bad limit", async () => {
+    const { project } = await setup();
+
+    expect((await request(app).get(`/api/projects/${project.id}/events`)).body).toEqual([]);
+    expect((await request(app).get("/api/projects/64b7f0c2a1b2c3d4e5f60718/events")).status).toBe(404);
+    expect((await request(app).get(`/api/projects/${project.id}/events?limit=101`)).status).toBe(400);
+  });
+});
+
+describe("GET /api/projects/:projectId/events/stats", () => {
+  test("is waiting with zero events for a new project", async () => {
+    const { project } = await setup();
+
+    const response = await request(app).get(`/api/projects/${project.id}/events/stats`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ totalEvents: 0, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: "waiting" });
+  });
+
+  test("counts events, the last receivedAt and only active keys", async () => {
+    const { project, key } = await setup();
+    const second = await createApiKey(project.id, "Staging");
+    await request(app).post(`/api/api-keys/${second.apiKey.id}/revoke?projectId=${project.id}`);
+    await send(key, { type: "error", message: "one" });
+    await send(key, { type: "error", message: "two" });
+    const [latest] = (await request(app).get(`/api/projects/${project.id}/events?limit=1`)).body;
+
+    const { body } = await request(app).get(`/api/projects/${project.id}/events/stats`);
+
+    expect(body).toEqual({ totalEvents: 2, lastEventReceivedAt: latest.receivedAt, activeApiKeys: 1, connectionStatus: "connected" });
+  });
+
+  test("is inactive when the last event is older than 24 hours", async () => {
+    const { project, key } = await setup();
+    await send(key, { type: "error", message: "old" });
+    await mongoose.connection.db?.collection("events").updateMany({}, { $set: { receivedAt: new Date(Date.now() - 25 * 3600 * 1000) } });
+
+    const { body } = await request(app).get(`/api/projects/${project.id}/events/stats`);
+
+    expect(body.connectionStatus).toBe("inactive");
+  });
+
+  test("counts only this project, and is 404 for an unknown one", async () => {
+    const a = await setup("Project A");
+    const b = await setup("Project B");
+    await send(b.key, { type: "error", message: "from B" });
+
+    expect((await request(app).get(`/api/projects/${a.project.id}/events/stats`)).body.totalEvents).toBe(0);
+    expect((await request(app).get("/api/projects/64b7f0c2a1b2c3d4e5f60718/events/stats")).status).toBe(404);
+  });
+});

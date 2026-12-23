@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import EventModel from "../../../../src/modules/events/events.model";
-import { clearDeletedEnvironments, createEvent, deleteEventsOfProject } from "../../../../src/modules/events/events.service";
+import { CONNECTED_WITHIN_MS, clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listRecentEvents } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 import * as projects from "../../../../src/modules/projects";
 
@@ -109,4 +109,51 @@ test("clearDeletedEnvironments unlinks only the removed environments of that pro
     { projectId: integration.projectId, environmentId: { $in: ["64b7f0c2a1b2c3d4e5f60bbb"] } },
     { $set: { environmentId: null } },
   );
+});
+
+describe("getConnectionStatus", () => {
+  const now = new Date("2026-12-23T12:00:00.000Z");
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+
+  test("is waiting when no event was received", () => {
+    expect(getConnectionStatus(null, now)).toBe("waiting");
+  });
+
+  test("is connected for an event inside 24 hours, also exactly 24 hours", () => {
+    expect(getConnectionStatus(ago(1000), now)).toBe("connected");
+    expect(getConnectionStatus(ago(CONNECTED_WITHIN_MS), now)).toBe("connected");
+  });
+
+  test("is inactive for an older event", () => {
+    expect(getConnectionStatus(ago(CONNECTED_WITHIN_MS + 1), now)).toBe("inactive");
+  });
+});
+
+describe("listRecentEvents", () => {
+  const stored = {
+    _id: "64b7f0c2a1b2c3d4e5f60aaa", projectId: integration.projectId, apiKeyId: integration.id, type: "error", message: "Boom",
+    environmentId: null, timestamp: savedAt, receivedAt: savedAt,
+  };
+
+  test("sorts newest first, limits, and filters by project", async () => {
+    const lean = vi.fn().mockResolvedValue([stored]);
+    const limit = vi.fn().mockReturnValue({ lean });
+    const sort = vi.fn().mockReturnValue({ limit });
+    const find = vi.spyOn(EventModel, "find").mockReturnValue({ sort } as never);
+
+    const events = await listRecentEvents(integration.projectId, 5);
+
+    expect(find).toHaveBeenCalledWith({ projectId: integration.projectId });
+    expect(sort).toHaveBeenCalledWith({ receivedAt: -1, _id: -1 });
+    expect(limit).toHaveBeenCalledWith(5);
+    expect(events).toEqual([expect.objectContaining({ id: stored._id, environmentId: null, receivedAt: savedAt.toISOString() })]);
+  });
+
+  test("is a 404 for an unknown project", async () => {
+    vi.mocked(projects.assertProjectExists).mockRejectedValueOnce(new NotFoundError("Project"));
+    const find = vi.spyOn(EventModel, "find");
+
+    await expect(listRecentEvents(integration.projectId, 5)).rejects.toBeInstanceOf(NotFoundError);
+    expect(find).not.toHaveBeenCalled();
+  });
 });

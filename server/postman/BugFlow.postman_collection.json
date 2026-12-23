@@ -4235,19 +4235,17 @@
               }
             },
             {
-              "name": "Body cannot choose the project",
+              "name": "Body cannot choose the project (400)",
               "event": [
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
-                      "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
-                      "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
-                      "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names the forbidden fields\", () => {",
+                      "  const fields = pm.response.json().error.details.map(d => d.field);",
+                      "  pm.expect(fields).to.include.members([\"body.projectId\", \"body.apiKeyId\"]);",
                       "});"
                     ]
                   }
@@ -4898,6 +4896,291 @@
                   "path": [
                     "api",
                     "events"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read events and stats",
+          "item": [
+            {
+              "name": "List recent events (default limit 5)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const list = pm.response.json();",
+                      "pm.test(\"An array of at most 5 events, newest first\", () => {",
+                      "  pm.expect(list).to.be.an(\"array\");",
+                      "  pm.expect(list.length).to.be.at.most(5);",
+                      "  const times = list.map(e => Date.parse(e.receivedAt));",
+                      "  pm.expect(times).to.eql([...times].sort((a, b) => b - a));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/events",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "events"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List recent events with limit=2",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"At most 2 events\", () => pm.expect(pm.response.json().length).to.be.at.most(2));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/events?limit=2",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "2"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List events: limit=0 is 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"Names query.limit\", () => pm.expect(pm.response.json().error.details[0].field).to.eql(\"query.limit\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/events?limit=0",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "0"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List events: limit=101 is 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/events?limit=101",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "101"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List events: limit=abc is 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/events?limit=abc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "abc"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List events: unknown project is 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}/events",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}",
+                    "events"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Event stats",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const s = pm.response.json();",
+                      "pm.test(\"Has the four fields\", () => pm.expect(Object.keys(s)).to.have.members([\"totalEvents\", \"lastEventReceivedAt\", \"activeApiKeys\", \"connectionStatus\"]));",
+                      "pm.test(\"Counts events sent in this run\", () => pm.expect(s.totalEvents).to.be.at.least(1));",
+                      "pm.test(\"Connected after a fresh event\", () => pm.expect(s.connectionStatus).to.eql(\"connected\"));",
+                      "pm.test(\"Has an active key\", () => pm.expect(s.activeApiKeys).to.be.at.least(1));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{projectId}}/events/stats",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{projectId}}",
+                    "events",
+                    "stats"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Event stats: unknown project is 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/projects/{{missingId}}/events/stats",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "projects",
+                    "{{missingId}}",
+                    "events",
+                    "stats"
                   ]
                 }
               }

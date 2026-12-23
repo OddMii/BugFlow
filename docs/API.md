@@ -1,7 +1,7 @@
 # BugFlow REST API
 
 Base URL in development: `http://localhost:5000` (the client reaches it through the dev proxy at `/api`).
-All requests and responses are JSON (`Content-Type: application/json`). There is no user login. Only `POST /api/events` and `GET /api/api-keys/verify` need an API key.
+All requests and responses are JSON (`Content-Type: application/json`). There is no user login. Only `POST /api/events` and `GET /api/api-keys/verify` need an API key (reading events and stats needs none yet).
 
 You can try every endpoint with the [Postman collection](../server/postman/BugFlow.postman_collection.json).
 
@@ -353,6 +353,26 @@ Saves one event. The external app calls it with its API key.
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
 - **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB.
 - Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
+
+### GET /api/projects/:projectId/events
+
+The most recent events of one project, newest first (by `receivedAt`, then id).
+
+- **Query:** `limit`, a whole number from 1 to 100. Default 5. Anything else (`0`, `101`, `abc`, `2.5`, empty) is a `400` naming `query.limit`.
+- **Response 200:** an array of events (empty when there are none): `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (or `null`), `timestamp`, `receivedAt`, plus the optional fields that were sent (`errorName`, `stackTrace`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`).
+- **Errors:** `400` bad project id or limit; `404` unknown project.
+
+### GET /api/projects/:projectId/events/stats
+
+```json
+{ "totalEvents": 24, "lastEventReceivedAt": "2026-12-22T14:00:01.000Z", "activeApiKeys": 2, "connectionStatus": "connected" }
+```
+
+- `totalEvents`: all events of the project.
+- `lastEventReceivedAt`: `receivedAt` of the newest event, or `null` when there is none.
+- `activeApiKeys`: keys of the project that are not revoked.
+- `connectionStatus`: `waiting` (no event yet), `connected` (last event received within 24 hours) or `inactive` (events came, but the last is older than 24 hours).
+- **Errors:** `400` bad project id; `404` unknown project.
 
 ---
 

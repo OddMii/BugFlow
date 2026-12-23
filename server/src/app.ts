@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env";
 import { apiKeysRouter, deleteApiKeysOfProject } from "./modules/apiKeys";
-import { clearEventEnvironments, deleteEventsOfProject, eventsRouter } from "./modules/events";
+import { clearEventEnvironments, deleteEventsOfProject, eventsRouter, projectEventsRouter } from "./modules/events";
 import { healthRouter } from "./modules/health";
 import { clearDeletedEnvironments, deleteIncidentsOfProject, incidentsRouter } from "./modules/incidents";
 import { onEnvironmentsDeleted, onProjectDeleted, projectsRouter } from "./modules/projects";
@@ -23,6 +23,7 @@ onEnvironmentsDeleted(clearDeletedEnvironments);
 onEnvironmentsDeleted(clearEventEnvironments);
 
 app.use("/api/health", healthRouter);
+app.use("/api/projects/:projectId/events", projectEventsRouter);
 app.use("/api/projects", projectsRouter);
 app.use("/api/incidents", incidentsRouter);
 app.use("/api/api-keys", apiKeysRouter);

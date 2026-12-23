@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { Nav, List } from './ProjectTabs.styled';
-import { getProjectDetailsPath, getProjectIncidentsPath, getProjectSettingsPath } from '../../../../routes/paths';
+import { getProjectDetailsPath, getProjectIncidentsPath, getProjectIntegrationPath, getProjectSettingsPath } from '../../../../routes/paths';
 import type { Project } from '../../../../pages/types/project.types';
 
 interface Props {
@@ -15,6 +15,9 @@ const ProjectTabs = ({ projectId }: Props) => (
       </li>
       <li>
         <NavLink to={getProjectIncidentsPath(projectId)}>Incidents</NavLink>
+      </li>
+      <li>
+        <NavLink to={getProjectIntegrationPath(projectId)}>Integration</NavLink>
       </li>
       <li>
         <NavLink to={getProjectSettingsPath(projectId)}>Settings</NavLink>

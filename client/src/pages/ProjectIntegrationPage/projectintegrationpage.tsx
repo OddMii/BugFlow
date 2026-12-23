@@ -1,7 +1,7 @@
 import { useParams } from 'react-router-dom';
 import ProjectPageLayout from '../../features/projects/component/ProjectPageLayout/ProjectPageLayout';
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
-import ProjectIntegration from '../../features/projects/component/ProjectIntegration/ProjectIntegration';
+import ApiKeysPanel from '../../features/apiKeys/component/ApiKeysPanel/ApiKeysPanel';
 import PageStatus from '../../components/PageStatus/PageStatus';
 import useProject from '../../features/projects/hooks/useProject';
 
@@ -14,7 +14,7 @@ const ProjectIntegrationPage = () => {
 
   return (
     <ProjectPageLayout project={project}>
-      <ProjectIntegration />
+      <ApiKeysPanel key={project.id} projectId={project.id} />
     </ProjectPageLayout>
   );
 };

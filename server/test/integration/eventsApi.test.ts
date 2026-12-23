@@ -25,26 +25,35 @@ describe("POST /api/events", () => {
     const response = await send(key, { type: "error", message: "Connection failed" });
 
     expect(response.status).toBe(201);
-    expect(response.body).toMatchObject({
-      projectId: project.id, apiKeyId: String(apiKey._id), type: "error", message: "Connection failed", environmentId: null,
-    });
+    expect(response.body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{24}$/), status: "received" });
     const [raw] = await stored();
     expect(String(raw?._id)).toBe(response.body.id);
     expect(String(raw?.projectId)).toBe(project.id);
+    expect(String(raw?.apiKeyId)).toBe(String(apiKey._id));
+    expect(raw?.message).toBe("Connection failed");
+    expect(raw?.environmentId).toBeNull();
     expect(raw?.receivedAt).toBeInstanceOf(Date);
     expect(raw?.timestamp).toBeInstanceOf(Date);
+  });
+
+  test("answers only with the id and the receipt, never the saved data", async () => {
+    const { key } = await setup();
+
+    const response = await send(key, { type: "error", message: "Boom", stackTrace: "trace", environment: "production" });
+
+    expect(Object.keys(response.body).sort()).toEqual(["id", "status"]);
   });
 
   test("links the environment by name, in any letter case", async () => {
     const { project, key } = await setup();
 
-    const response = await send(key, { type: "error", message: "Boom", environment: "production" });
-    const unknown = await send(key, { type: "error", message: "Boom", environment: "staging" });
+    await send(key, { type: "error", message: "Boom", environment: "production" }).expect(201);
+    await send(key, { type: "error", message: "Boom", environment: "staging" }).expect(201);
 
-    expect(response.body.environmentId).toBe(project.environments[0]?.id);
-    expect(response.body.environment).toBe("production");
-    expect(unknown.status).toBe(201);
-    expect(unknown.body.environmentId).toBeNull();
+    const [known, unknown] = await stored();
+    expect(String(known?.environmentId)).toBe(project.environments[0]?.id);
+    expect(known?.environment).toBe("production");
+    expect(unknown?.environmentId).toBeNull();
   });
 
   test("keeps the optional fields and the timestamp the app sent", async () => {
@@ -58,28 +67,89 @@ describe("POST /api/events", () => {
     const response = await send(key, body);
 
     expect(response.status).toBe(201);
-    expect(response.body).toMatchObject(body);
+    const [raw] = await stored();
+    expect(raw).toMatchObject({ ...body, timestamp: new Date(body.timestamp) });
   });
 
   test("a body cannot choose the project or the key", async () => {
     const first = await setup("First");
     const second = await setup("Second");
 
-    const response = await send(first.key, {
+    await send(first.key, {
       type: "error", message: "Boom", projectId: second.project.id, apiKeyId: String(second.apiKey._id),
-    });
+    }).expect(201);
 
-    expect(response.body.projectId).toBe(first.project.id);
-    expect(response.body.apiKeyId).toBe(String(first.apiKey._id));
+    const [raw] = await stored();
+    expect(String(raw?.projectId)).toBe(first.project.id);
+    expect(String(raw?.apiKeyId)).toBe(String(first.apiKey._id));
   });
 
-  test("rejects bad input with 400 and saves nothing", async () => {
+  test.each([
+    ["an empty body", {}],
+    ["an unknown type", { type: "warning", message: "Boom" }],
+    ["a missing message", { type: "error" }],
+    ["a blank message", { type: "error", message: "   " }],
+    ["a message over 2000 characters", { type: "error", message: "x".repeat(2001) }],
+    ["a message that is not text", { type: "error", message: 42 }],
+    ["an errorName over 100 characters", { type: "error", message: "Boom", errorName: "x".repeat(101) }],
+    ["a stackTrace over 20000 characters", { type: "error", message: "Boom", stackTrace: "x".repeat(20001) }],
+    ["an environment over 50 characters", { type: "error", message: "Boom", environment: "x".repeat(51) }],
+    ["a service over 100 characters", { type: "error", message: "Boom", service: "x".repeat(101) }],
+    ["an endpoint over 500 characters", { type: "error", message: "Boom", endpoint: "x".repeat(501) }],
+    ["an unknown method", { type: "error", message: "Boom", method: "FETCH" }],
+    ["a status code of 99", { type: "error", message: "Boom", statusCode: 99 }],
+    ["a status code of 600", { type: "error", message: "Boom", statusCode: 600 }],
+    ["a status code as text", { type: "error", message: "Boom", statusCode: "500" }],
+    ["a negative response time", { type: "error", message: "Boom", responseTime: -1 }],
+    ["an appVersion over 50 characters", { type: "error", message: "Boom", appVersion: "x".repeat(51) }],
+    ["a bad timestamp", { type: "error", message: "Boom", timestamp: "yesterday" }],
+  ])("rejects %s with 400 and saves nothing", async (_label, body) => {
     const { key } = await setup();
 
-    const response = await send(key, { type: "warning" });
+    const response = await send(key, body);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    expect(await stored()).toHaveLength(0);
+  });
+
+  test("rejects a body that is not JSON with 400 and saves nothing", async () => {
+    const { key } = await setup();
+
+    const response = await request(app)
+      .post("/api/events")
+      .set("X-API-Key", key)
+      .set("Content-Type", "application/json")
+      .send("{ not json");
 
     expect(response.status).toBe(400);
     expect(await stored()).toHaveLength(0);
+  });
+
+  test("rejects a request with no body with 400 and saves nothing", async () => {
+    const { key } = await setup();
+
+    expect((await request(app).post("/api/events").set("X-API-Key", key)).status).toBe(400);
+    expect(await stored()).toHaveLength(0);
+  });
+
+  test("rejects an event over 64KB with 413 and saves nothing", async () => {
+    const { key } = await setup();
+
+    const response = await send(key, { type: "error", message: "Boom", extra: "x".repeat(70 * 1024) });
+
+    expect(response.status).toBe(413);
+    expect(await stored()).toHaveLength(0);
+  });
+
+  test("saves the text with passwords and tokens removed", async () => {
+    const { key } = await setup();
+
+    await send(key, { type: "error", message: "Login failed password=hunter2", endpoint: "/cb?token=abc123" }).expect(201);
+
+    const [raw] = await stored();
+    expect(raw?.message).toBe("Login failed password=[REDACTED]");
+    expect(raw?.endpoint).toBe("/cb?token=[REDACTED]");
   });
 
   test("answers 401 for no key, an unknown key and a revoked key, and saves nothing", async () => {

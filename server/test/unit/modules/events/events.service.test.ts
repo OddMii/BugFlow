@@ -15,30 +15,39 @@ describe("createEvent", () => {
   test("takes the project and the key from the integration, not from the input", async () => {
     const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
 
-    const event = await createEvent(integration, { type: "error", message: "Boom" });
+    await createEvent(integration, { type: "error", message: "Boom" });
 
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ projectId: integration.projectId, apiKeyId: integration.id });
-    expect(event).toMatchObject({ projectId: integration.projectId, apiKeyId: integration.id, message: "Boom" });
-    expect(event.receivedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ projectId: integration.projectId, apiKeyId: integration.id, message: "Boom" });
+    expect(create.mock.calls[0]?.[0]).toHaveProperty("receivedAt", expect.any(Date));
+  });
+
+  test("answers only with the id and a receipt, not the saved event", async () => {
+    vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+
+    const answer = await createEvent(integration, { type: "error", message: "Boom", stackTrace: "trace" });
+
+    expect(answer).toEqual({ id: "64b7f0c2a1b2c3d4e5f60aaa", status: "received" });
   });
 
   test("links the environment by name", async () => {
     vi.mocked(projects.findEnvironmentIdByName).mockResolvedValue("64b7f0c2a1b2c3d4e5f60bbb");
-    vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
 
-    const event = await createEvent(integration, { type: "error", message: "Boom", environment: "production" });
+    await createEvent(integration, { type: "error", message: "Boom", environment: "production" });
 
     expect(projects.findEnvironmentIdByName).toHaveBeenCalledWith(integration.projectId, "production");
-    expect(event.environmentId).toBe("64b7f0c2a1b2c3d4e5f60bbb");
-    expect(event.environment).toBe("production");
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ environmentId: "64b7f0c2a1b2c3d4e5f60bbb", environment: "production" });
   });
 
   test("environmentId is null when the name is unknown or not sent", async () => {
     vi.mocked(projects.findEnvironmentIdByName).mockResolvedValue(null);
-    vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
 
-    expect((await createEvent(integration, { type: "error", message: "a", environment: "qa" })).environmentId).toBeNull();
-    expect((await createEvent(integration, { type: "error", message: "b" })).environmentId).toBeNull();
+    await createEvent(integration, { type: "error", message: "a", environment: "qa" });
+    await createEvent(integration, { type: "error", message: "b" });
+
+    expect(create.mock.calls[0]?.[0]).toHaveProperty("environmentId", null);
+    expect(create.mock.calls[1]?.[0]).toHaveProperty("environmentId", null);
     expect(projects.findEnvironmentIdByName).toHaveBeenCalledOnce();
   });
 });

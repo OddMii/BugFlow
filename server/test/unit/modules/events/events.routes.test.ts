@@ -9,7 +9,7 @@ vi.mock("../../../../src/modules/events/events.service");
 
 const KEY = "bf_testkey";
 const stored = { _id: "64b7f0c2a1b2c3d4e5f60999", projectId: "64b7f0c2a1b2c3d4e5f60718", name: "CI" };
-const created = { id: "64b7f0c2a1b2c3d4e5f60aaa", type: "error", message: "Boom" };
+const created = { id: "64b7f0c2a1b2c3d4e5f60aaa", status: "received" };
 
 const send = (body: object) => request(app).post("/api/events").set("Authorization", `Bearer ${KEY}`).send(body);
 const fields = (body: { error: { details: { field: string }[] } }) => body.error.details.map((d) => d.field);

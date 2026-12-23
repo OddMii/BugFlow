@@ -348,7 +348,7 @@ Saves one event. The external app calls it with its API key.
 - **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
 - **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. These keys in the body are ignored.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
-- **Response 201:** `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (string or `null`), `timestamp`, `receivedAt` and the optional fields that were sent.
+- **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
 - **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked; `413` body over 64KB.

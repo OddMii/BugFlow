@@ -26,6 +26,12 @@ export interface Event {
   receivedAt: string; // ISO date
 }
 
+// What the API answers after saving an event.
+export interface EventAck {
+  id: string;
+  status: "received";
+}
+
 export type EventInput = Pick<Event, "type" | "message"> &
   Partial<
     Pick<

@@ -1,7 +1,7 @@
 # BugFlow REST API
 
 Base URL in development: `http://localhost:5000` (the client reaches it through the dev proxy at `/api`).
-All requests and responses are JSON (`Content-Type: application/json`). There is no authentication yet.
+All requests and responses are JSON (`Content-Type: application/json`). There is no user login. Only `POST /api/events` and `GET /api/api-keys/verify` need an API key.
 
 You can try every endpoint with the [Postman collection](../server/postman/BugFlow.postman_collection.json).
 
@@ -13,6 +13,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - [Environments](#environments)
 - [Incidents](#incidents)
 - [API keys](#api-keys)
+- [Events](#events)
 - [Error codes](#error-codes)
 
 ## Conventions
@@ -333,6 +334,23 @@ Checks an API key. It is also the pattern for any route that must be called with
 - **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - **Response 200:** `id`, `projectId`, `name` of the key. Sets `lastUsedAt`.
 - **Errors:** `401` (`UNAUTHORIZED`) when the key is missing, unknown or revoked. A revoked key always gets 401, with the same message as an unknown key, and is not counted as used.
+
+## Events
+
+An event is one occurrence of an error in an external app. An incident groups related events (not connected yet).
+
+### POST /api/events
+
+Saves one event. The external app calls it with its API key.
+
+- **Header:** `Authorization: Bearer <key>` or `X-API-Key: <key>`. The key is checked first, so a bad key gets `401` before the body is read. A valid key also sets its `lastUsedAt`.
+- **Body, required:** `type` (only `error` for now) and `message` (trimmed, 1–2000 characters).
+- **Body, optional:** `errorName` (200), `stackTrace` (20000), `environment` (a name, 100), `service` (200), `endpoint` (2000), `method` (20), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (100) and `timestamp` (ISO date with time, when it happened; default: now).
+- **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. These keys in the body are ignored.
+- **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
+- **Response 201:** `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (string or `null`), `timestamp`, `receivedAt` and the optional fields that were sent.
+- **Errors:** `400` bad body; `401` (`UNAUTHORIZED`) key missing, unknown or revoked.
+- Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
 
 ---
 

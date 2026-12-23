@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env";
 import { apiKeysRouter, deleteApiKeysOfProject } from "./modules/apiKeys";
+import { deleteEventsOfProject, eventsRouter } from "./modules/events";
 import { healthRouter } from "./modules/health";
 import { clearDeletedEnvironments, deleteIncidentsOfProject, incidentsRouter } from "./modules/incidents";
 import { onEnvironmentsDeleted, onProjectDeleted, projectsRouter } from "./modules/projects";
@@ -13,15 +14,17 @@ const app = express();
 app.use(cors(createCorsOptions(env.CLIENT_URL)));
 app.use(express.json());
 
-// Modules do not import each other here, so this is where deleting a project or an environment is connected to its incidents and API keys.
+// Modules do not import each other here, so this is where deleting a project or an environment is connected to its incidents, API keys and events.
 onProjectDeleted(deleteIncidentsOfProject);
 onProjectDeleted(deleteApiKeysOfProject);
+onProjectDeleted(deleteEventsOfProject);
 onEnvironmentsDeleted(clearDeletedEnvironments);
 
 app.use("/api/health", healthRouter);
 app.use("/api/projects", projectsRouter);
 app.use("/api/incidents", incidentsRouter);
 app.use("/api/api-keys", apiKeysRouter);
+app.use("/api/events", eventsRouter);
 
 // These two must stay last.
 app.use(notFoundHandler);

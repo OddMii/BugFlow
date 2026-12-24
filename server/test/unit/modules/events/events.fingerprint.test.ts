@@ -21,6 +21,26 @@ describe("createFingerprint", () => {
     expect(print()).toBe(print());
   });
 
+  // A fixed value also catches a change of the rules, which would break the match with older events.
+  it("gives the same known hash on every run", () => {
+    expect(print()).toBe("7945775187933fa9fc3fe6c9d1ef58448617a0904db95ac07b26b1dd72f206d7");
+  });
+
+  it("does not depend on the order of the input fields", () => {
+    const { projectId, message, ...rest } = base;
+    expect(createFingerprint({ message, ...rest, projectId })).toBe(print());
+  });
+
+  it("does not change its input", () => {
+    const input = Object.freeze({ ...base });
+    createFingerprint(input);
+    expect(input).toEqual(base);
+  });
+
+  it("treats a missing environmentId like null", () => {
+    expect(print({ environmentId: undefined })).toBe(print({ environmentId: null }));
+  });
+
   it.each<[string, Partial<FingerprintInput>]>([
     ["projectId", { projectId: "c".repeat(24) }],
     ["environmentId", { environmentId: "c".repeat(24) }],
@@ -67,6 +87,14 @@ describe("createFingerprint", () => {
 
   it("matches occurrences that differ only in ids", () => {
     expect(print({ message: "Order 987 failed", endpoint: "/orders/987?page=2" })).toBe(print());
+  });
+
+  it.each(["/api/users/123", "/api/users/456"])("matches %s with the route pattern /api/users/:id", (endpoint) => {
+    expect(print({ endpoint })).toBe(print({ endpoint: "/api/users/:id" }));
+  });
+
+  it("does not mix up values when text moves from one field to the next", () => {
+    expect(print({ service: "ab", errorName: "c" })).not.toBe(print({ service: "a", errorName: "bc" }));
   });
 
   it("keeps errors with different status numbers apart", () => {

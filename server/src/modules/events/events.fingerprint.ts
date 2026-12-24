@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
 import { normalizeEndpoint, normalizeMessage } from "./events.normalize";
-import type { Event } from "./events.types";
 
 // Only these fields decide whether two events are the same error.
-export type FingerprintInput = Pick<
-  Event,
-  "projectId" | "environmentId" | "environment" | "service" | "errorName" | "message" | "endpoint" | "method"
->;
+export interface FingerprintInput {
+  projectId: string;
+  environmentId?: string | null;
+  environment?: string;
+  service?: string;
+  errorName?: string;
+  message: string;
+  endpoint?: string;
+  method?: string;
+}
 
 const optional = (value: string | undefined) => value?.trim() || null;
 
@@ -17,16 +22,16 @@ const environmentPart = ({ environmentId, environment }: FingerprintInput) => {
   return name ? ["name", name] : null;
 };
 
-export const createFingerprint = (event: FingerprintInput): string => {
-  const endpoint = optional(event.endpoint);
+export const createFingerprint = (input: FingerprintInput): string => {
+  const endpoint = optional(input.endpoint);
   const parts = [
-    event.projectId,
-    environmentPart(event),
-    optional(event.service),
-    optional(event.errorName),
-    normalizeMessage(event.message),
+    input.projectId,
+    environmentPart(input),
+    optional(input.service),
+    optional(input.errorName),
+    normalizeMessage(input.message),
     endpoint && normalizeEndpoint(endpoint),
-    optional(event.method)?.toUpperCase() ?? null,
+    optional(input.method)?.toUpperCase() ?? null,
   ];
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 };

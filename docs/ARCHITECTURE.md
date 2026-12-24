@@ -194,6 +194,8 @@ So the developer still sees which user or resource failed.
 
 To support another resource, add its name to `RESOURCE_NAMES`.
 
-**Normalizing `endpoint`:** the host, query and `#` part are removed, extra slashes are dropped, and a part that is a number, UUID or 24-character id becomes `:id`.
+**Normalizing `endpoint`:** the host, query and `#` part are removed, extra slashes are dropped, and a part that is a number, UUID or 24-character id becomes `:id`. So `/api/users/123`, `/api/users/456` and `/api/users/:id` are equal. Other changing parts (such as a user name) stay, so it is best when the app sends the route pattern itself (`/api/users/:id`).
+
+**Why a JSON array is hashed:** the field order is fixed, and `JSON.stringify` keeps the fields apart. With plain joined text, `ab` + `c` and `a` + `bc` would be the same.
 
 **Known limits:** other changing values in a message (emails, dates, ids after other words) stay, so they give different fingerprints. An environment name that BugFlow learns later gives a new fingerprint (by id instead of name).

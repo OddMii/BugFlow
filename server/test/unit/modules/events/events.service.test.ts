@@ -49,6 +49,14 @@ describe("createEvent", () => {
     expect(answer).toEqual({ id: "64b7f0c2a1b2c3d4e5f60aaa", status: "received" });
   });
 
+  test("saves the message as it was sent, not the normalized one", async () => {
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+
+    await createEvent(integration, { type: "error", message: "User 123  not found" });
+
+    expect(create.mock.calls[0]?.[0]).toHaveProperty("message", "User 123  not found");
+  });
+
   test("links the environment by name", async () => {
     vi.mocked(projects.findEnvironmentIdByName).mockResolvedValue("64b7f0c2a1b2c3d4e5f60bbb");
     const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);

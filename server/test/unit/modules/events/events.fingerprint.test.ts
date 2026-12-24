@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createFingerprint } from "../../../../src/modules/events/events.fingerprint";
+import type { FingerprintInput } from "../../../../src/modules/events/events.fingerprint";
+import type { Event } from "../../../../src/modules/events/events.types";
+
+const base: FingerprintInput = {
+  projectId: "a".repeat(24),
+  environmentId: "b".repeat(24),
+  environment: "Production",
+  service: "billing",
+  errorName: "TypeError",
+  message: "Order 123 failed",
+  endpoint: "/orders/123",
+  method: "POST",
+};
+const print = (change: Partial<FingerprintInput> = {}) => createFingerprint({ ...base, ...change });
+
+describe("createFingerprint", () => {
+  it("is a stable SHA-256 hex text", () => {
+    expect(print()).toMatch(/^[0-9a-f]{64}$/);
+    expect(print()).toBe(print());
+  });
+
+  it.each<[string, Partial<FingerprintInput>]>([
+    ["projectId", { projectId: "c".repeat(24) }],
+    ["environmentId", { environmentId: "c".repeat(24) }],
+    ["service", { service: "auth" }],
+    ["errorName", { errorName: "RangeError" }],
+    ["message", { message: "Payment failed" }],
+    ["endpoint", { endpoint: "/users/123" }],
+    ["method", { method: "GET" }],
+  ])("changes with %s", (_field, change) => {
+    expect(print(change)).not.toBe(print());
+  });
+
+  it("ignores the fields that are not part of it", () => {
+    const extra: Partial<Event> = {
+      apiKeyId: "d".repeat(24),
+      timestamp: "2026-01-01T00:00:00.000Z",
+      responseTime: 900,
+      stackTrace: "at x",
+      appVersion: "2.0.0",
+      statusCode: 502,
+    };
+    expect(createFingerprint({ ...base, ...extra })).toBe(print());
+  });
+
+  it("ignores a renamed environment that has an id", () => {
+    expect(print({ environment: "Live" })).toBe(print());
+  });
+
+  it("uses the name, without case, for an unknown environment", () => {
+    const unknown = (environment?: string) => print({ environmentId: null, environment });
+    expect(unknown("QA")).toBe(unknown(" qa "));
+    expect(unknown("QA")).not.toBe(unknown("dev"));
+    expect(unknown("QA")).not.toBe(unknown());
+  });
+
+  it("treats a missing and an empty optional field the same", () => {
+    const missing = print({ service: undefined, errorName: undefined, endpoint: undefined, method: undefined });
+    expect(print({ service: "", errorName: " ", endpoint: "", method: "" })).toBe(missing);
+  });
+
+  it("does not mix up values of different fields", () => {
+    expect(print({ service: "x", errorName: undefined })).not.toBe(print({ service: undefined, errorName: "x" }));
+  });
+
+  it("matches occurrences that differ only in ids", () => {
+    expect(print({ message: "Order 987 failed", endpoint: "/orders/987?page=2" })).toBe(print());
+  });
+
+  it("keeps errors with different status numbers apart", () => {
+    expect(print({ message: "Request failed with status 404" })).not.toBe(print({ message: "Request failed with status 500" }));
+  });
+});

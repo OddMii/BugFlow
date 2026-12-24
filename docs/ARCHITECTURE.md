@@ -46,6 +46,7 @@ How modules work together without knowing each other:
 - **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
 - **Sending an event:** `events` uses `requireApiKey` from `apiKeys` (the key gives the project) and `findEnvironmentIdByName` from `projects` (links the environment by name).
 - **Reading events:** `events` has a second router (`projectEventsRouter`, mounted at `/api/projects/:projectId/events` in `app.ts`) for the recent events and the stats. It uses `assertProjectExists` from `projects` and `findActiveApiKeyIds` from `apiKeys`. The connection status is `offline` (no active key), `awaiting_first_event` (active key, no event through an active key) or `connected` (an event came through a key that is still active; it does not prove the app is up now).
+- **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
@@ -150,3 +151,49 @@ The main choices and why we made them. Each one also says what we give up.
 - **Server integration tests** (`server/test/integration`): Supertest against a real MongoDB test database.
 - **Client unit and component tests** (`client/test/unit`): use a fake server (`client/test/fakeServer.ts`) that follows the same rules as the real one. When the real API changes, change the fake server too.
 - **End-to-end** (Playwright): `test/e2e` with the fake server; `test/e2e-real` against the real server and MongoDB.
+
+## Event fingerprint rules
+
+Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). It is **not saved or used for grouping yet**.
+
+| Field | Included | How it is compared | Why |
+|---|---|---|---|
+| `projectId` | yes | as is | keeps projects apart |
+| `environmentId` / `environment` | yes | the id; without an id, the sent name (no case); else `null` | keeps environments apart, and a rename changes nothing |
+| `service` | yes | trimmed | keeps services apart |
+| `errorName` | yes | trimmed | kind of error |
+| `message` | yes | normalized (below) | what went wrong |
+| `endpoint` | yes | normalized (below) | which operation failed |
+| `method` | yes | upper case | HTTP action |
+| `apiKeyId` | no | | a new key is not a new error |
+| `timestamp`, `responseTime` | no | | change every time |
+| `stackTrace`, `appVersion` | no | | can differ between versions |
+| `statusCode` | no | | not an identity rule for now |
+
+- A missing or empty optional field is `null`.
+- `message`, `errorName`, `service` and `endpoint` are case-sensitive.
+- The text is compared after secrets were removed from it (`redactSecrets`).
+
+**Sanitizing and normalizing are two separate steps:**
+
+| Step | File | Purpose | Saved in the event? |
+|---|---|---|---|
+| Sanitizing | `events.sanitize.ts` | removes secrets | yes, this is the saved message |
+| Normalizing | `events.normalize.ts` | makes messages of the same error equal | no, only used for the fingerprint |
+
+So the developer still sees which user or resource failed.
+
+**Normalizing `message`** uses only a few rules on purpose:
+
+| Rule | Original | Normalized |
+|---|---|---|
+| A UUID becomes `:uuid` | `User 550e8400-e29b-41d4-a716-446655440000 not found` | `User :uuid not found` |
+| A whole number right after `user`, `order` or `product` (any case) becomes `:id` | `User 123 not found` | `User :id not found` |
+| Repeated spaces become one | `Database   connection failed` | `Database connection failed` |
+| Everything else stays | `Request failed with status 404` | `Request failed with status 404` |
+
+To support another resource, add its name to `RESOURCE_NAMES`.
+
+**Normalizing `endpoint`:** the host, query and `#` part are removed, extra slashes are dropped, and a part that is a number, UUID or 24-character id becomes `:id`.
+
+**Known limits:** other changing values in a message (emails, dates, ids after other words) stay, so they give different fingerprints. An environment name that BugFlow learns later gives a new fingerprint (by id instead of name).

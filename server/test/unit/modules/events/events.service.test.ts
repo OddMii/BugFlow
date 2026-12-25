@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { createFingerprint } from "../../../../src/modules/events/events.fingerprint";
 import EventModel from "../../../../src/modules/events/events.model";
 import { clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listRecentEvents } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
@@ -55,6 +56,19 @@ describe("createEvent", () => {
     await createEvent(integration, { type: "error", message: "User 123  not found" });
 
     expect(create.mock.calls[0]?.[0]).toHaveProperty("message", "User 123  not found");
+  });
+
+  test("saves the fingerprint of the event, using the environment id that was found", async () => {
+    const environmentId = "64b7f0c2a1b2c3d4e5f60bbb";
+    vi.mocked(projects.findEnvironmentIdByName).mockResolvedValueOnce(environmentId);
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+    const input = { type: "error" as const, message: "User 123 not found", environment: "production", service: "api", endpoint: "/users/123", method: "GET" };
+
+    await createEvent(integration, input);
+
+    const expected = createFingerprint({ ...input, projectId: integration.projectId, environmentId });
+    expect(create.mock.calls[0]?.[0]).toHaveProperty("fingerprint", expected);
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty("incidentId");
   });
 
   test("links the environment by name", async () => {

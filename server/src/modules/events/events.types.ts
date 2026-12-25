@@ -5,23 +5,20 @@ export interface Event {
   id: string;
   projectId: string;
   apiKeyId: string;
-
   type: EventType;
   message: string;
   errorName?: string;
   stackTrace?: string;
-
   environmentId: string | null; // null when no BugFlow environment matches
   environment?: string;
   service?: string;
-
   endpoint?: string;
   method?: string;
   statusCode?: number;
   responseTime?: number; // milliseconds
-
   appVersion?: string;
-
+  fingerprint?: string;
+  incidentId?: string;
   timestamp: string; // ISO date of when it happened
   receivedAt: string; // ISO date
 }

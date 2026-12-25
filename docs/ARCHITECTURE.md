@@ -138,7 +138,7 @@ The main choices and why we made them. Each one also says what we give up.
 | Decision | Why | Trade-off |
 |---|---|---|
 | SHA-256 hashing of API keys | A key is 32 random bytes, so it cannot be guessed, and a plain fast hash is enough (slow hashes such as bcrypt protect weak passwords). Only the hash is stored, so a leaked database does not leak working keys. The hash is also an exact lookup, so each request finds its key with one indexed query | A lost key cannot be shown again: the user creates a new one. The full key is shown once |
-| Separate Events collection | There can be very many events, and a project or an incident should stay small. A separate collection grows on its own, has its own indexes (`projectId + receivedAt`) and can be cleaned or sharded later without touching projects | Reading events is a second query, not part of the project |
+| Separate Events collection | There can be very many events, and a project or an incident should stay small. A separate collection grows on its own, has its own indexes (`projectId + receivedAt`, `apiKeyId + receivedAt`, `projectId + fingerprint`) and can be cleaned or sharded later without touching projects | Reading events is a second query, not part of the project |
 | Project association via the API key | The key proves who is sending, so the body cannot claim another project (sending `projectId` is a 400). The sender has one secret to set up, not two values to keep in step, and a revoked key stops one app without affecting others | Every key belongs to exactly one project |
 | TanStack Query polling | The dashboard asks for new events every 5 seconds (paused in a hidden tab). It is plain HTTP, easy to test and needs nothing extra on the server | A new event can take up to 5 seconds to show. Many open dashboards mean many requests, so a WebSocket or SSE is the next step if that grows |
 | In-memory rate limiting | One server process needs no extra service, and the limits (300 a minute per IP, 100 per key) protect the database from floods and key guessing | Counts reset on restart and are not shared between instances. With several instances, move the store to Redis |
@@ -154,7 +154,7 @@ The main choices and why we made them. Each one also says what we give up.
 
 ## Event fingerprint rules
 
-Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). It is **not saved or used for grouping yet**.
+Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It is **not used for grouping yet**: `incidentId` (the incident an event belongs to) exists on the event but nothing sets it. The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
 
 | Field | Included | How it is compared | Why |
 |---|---|---|---|

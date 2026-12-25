@@ -78,10 +78,14 @@ Project 1 ──── * Incident
 | `title`, `description`, `category`, `severity` | Required |
 | `status` | `open`, `investigating` or `resolved`. Starts as `open` |
 | `environmentId` | An environment id of the same project, or `null` for unknown |
-| `source` | `manual` for now. Set by the server |
+| `source` | `manual` or `automatic` (created from events; nothing creates these yet). Set by the server |
+| `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below. The model requires all five when `source` is `automatic` |
+| `occurrenceCount` | How many events belong to the incident, at least 1 |
+| `firstSeenAt`, `lastSeenAt` | When the error was received for the first and the last time |
+| `latestEventId` | The id of the last event received |
 | `stepsToReproduce`, `expectedBehavior`, `actualBehavior`, `affectedUrl` | Optional |
 | `resolvedAt`, `resolutionNote` | Exist only while the status is `resolved` |
-| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note` |
+| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note`, `triggeredBy` (`user` or `system`; missing on older records; nothing writes `system` yet) |
 | `createdAt`, `updatedAt` | Set by the server |
 
 Things to remember:

@@ -55,6 +55,23 @@ test.each([
   expect(isValidWith({ [key]: value })).toBe(false);
 });
 
+const eventFields = {
+  fingerprint: 'abc',
+  occurrenceCount: 3,
+  firstSeenAt: '2026-12-15T10:00:00Z',
+  lastSeenAt: '2026-12-16T10:00:00Z',
+  latestEventId: 'event-1',
+};
+
+test('accepts an automatic incident with its event fields', () => {
+  expect(isValidWith({ source: 'automatic', ...eventFields })).toBe(true);
+});
+
+test.each(Object.keys(eventFields))('rejects %s of the wrong type', (key) => {
+  expect(isValidWith({ source: 'automatic', ...eventFields, [key]: true })).toBe(false);
+  expect(isValidWith({ source: 'automatic', ...eventFields, [key]: null })).toBe(false);
+});
+
 test('one invalid incident rejects the whole list', () => {
   expect(isIncidentList([valid, { ...valid, severity: 'Urgent' }])).toBe(false);
 });
@@ -77,6 +94,10 @@ test('accepts resolution details and a status history', () => {
   expect(isValidWith({ statusHistory: [] })).toBe(true);
 });
 
+test.each(['user', 'system'])('accepts a status change triggered by %s', (triggeredBy) => {
+  expect(isValidWith({ statusHistory: [{ ...change, triggeredBy }] })).toBe(true);
+});
+
 test.each(['resolvedAt', 'resolutionNote'])('rejects %s that is not a string', (key) => {
   expect(isValidWith({ [key]: 1 })).toBe(false);
   expect(isValidWith({ [key]: null })).toBe(false);
@@ -90,6 +111,7 @@ test.each([
   [{ ...change, previousStatus: 'closed' }],
   [{ ...change, newStatus: undefined }],
   [{ ...change, changedAt: 1 }],
+  [{ ...change, triggeredBy: 'robot' }],
 ])('rejects the status history %j', (statusHistory) => {
   expect(isValidWith({ statusHistory })).toBe(false);
 });

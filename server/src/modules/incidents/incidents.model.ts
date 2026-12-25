@@ -24,7 +24,9 @@ export const INCIDENT_CATEGORIES = [
 ] as const;
 export const INCIDENT_SEVERITIES = ["Low", "Medium", "High", "Critical"] as const;
 export const INCIDENT_STATUSES = ["open", "investigating", "resolved"] as const;
-export const INCIDENT_SOURCES = ["manual"] as const;
+export const STATUS_CHANGE_TRIGGERS = ["user", "system"] as const;
+export const INCIDENT_SOURCES = ["manual", "automatic"] as const;
+export type IncidentSource = (typeof INCIDENT_SOURCES)[number];
 
 // The client accepts any valid URL here, so this only checks that the text can be read as one.
 const isUrl = (value: string) => {
@@ -47,6 +49,7 @@ const statusChangeSchema = new Schema(
     changedAt: { type: Date, required: true, default: Date.now },
     // Only a resolving change keeps the resolution note.
     note: { type: String, trim: true, maxlength: RESOLUTION_NOTE_MAX_LENGTH },
+    triggeredBy: { type: String, enum: STATUS_CHANGE_TRIGGERS },
   },
   { _id: true, toJSON: { transform: withPublicId } },
 );
@@ -55,9 +58,12 @@ const optionalText = (maxlength: number) => ({
   type: String,
   trim: true,
   maxlength,
-  // An empty box means "not filled in"; undefined must pass too, or Mongoose silently keeps the old value.
   set: (value?: string) => (value === undefined || value.trim() === "" ? undefined : value),
 });
+
+function isAutomatic(this: { source?: IncidentSource | null }) {
+  return this.source === "automatic";
+}
 
 const incidentSchema = new Schema(
   {
@@ -79,6 +85,13 @@ const incidentSchema = new Schema(
     // The id of an environment of the project. null means the environment is unknown.
     environmentId: { type: Schema.Types.ObjectId, default: null },
     source: { type: String, enum: INCIDENT_SOURCES, default: "manual" },
+    // Identifies the group of errors this incident stands for.
+    fingerprint: { type: String, required: isAutomatic },
+    // How many events belong to this incident.
+    occurrenceCount: { type: Number, required: isAutomatic, min: 1 },
+    firstSeenAt: { type: Date, required: isAutomatic },
+    lastSeenAt: { type: Date, required: isAutomatic },
+    latestEventId: { type: Schema.Types.ObjectId, ref: "Event", required: isAutomatic },
     stepsToReproduce: optionalText(STEPS_MAX_LENGTH),
     expectedBehavior: optionalText(BEHAVIOR_MAX_LENGTH),
     actualBehavior: optionalText(BEHAVIOR_MAX_LENGTH),

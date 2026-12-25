@@ -193,7 +193,8 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
       "previousStatus": "open",
       "newStatus": "resolved",
       "changedAt": "2026-12-02T09:00:00.000Z",
-      "note": "Fixed in release 1.4"
+      "note": "Fixed in release 1.4",
+      "triggeredBy": "user"
     }
   ],
   "createdAt": "2026-12-01T10:30:00.000Z",
@@ -203,6 +204,8 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
 
 `number` is the BUG number inside the project (BUG-001 is `1`). It is never reused. Optional fields that are empty are left out of the answer. `resolvedAt` and `resolutionNote` exist only while the status is `resolved`.
 
+`triggeredBy` in a history record says who changed the status: `user` (a person) or `system` (BugFlow itself; nothing writes this yet). The server sets it. Older records do not have it.
+
 | Field | Rules |
 |---|---|
 | `title` | 2–120 characters |
@@ -211,7 +214,11 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
 | `severity` | `Low`, `Medium`, `High`, `Critical` |
 | `status` | `open`, `investigating`, `resolved`. Set by the server (`open` at creation) |
 | `environmentId` | the id of an environment of the same project, or `null` for unknown |
-| `source` | `manual`. Set by the server |
+| `source` | `manual` or `automatic`. Set by the server (`manual` for `POST /api/incidents`; nothing creates `automatic` incidents yet) |
+| `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below |
+| `occurrenceCount` | How many events belong to the incident, at least 1 |
+| `firstSeenAt`, `lastSeenAt` | When the error was received for the first and the last time |
+| `latestEventId` | The id of the last event received |
 | `stepsToReproduce` | up to 2000 characters |
 | `expectedBehavior`, `actualBehavior` | up to 1000 characters each |
 | `affectedUrl` | a valid URL, up to 2048 characters |

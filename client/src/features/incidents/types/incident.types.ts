@@ -3,7 +3,7 @@ import type { Environment } from '../../../types/environment.types';
 import type { BugCategory, BugSeverity } from './bugReport.types';
 
 export type IncidentStatus = (typeof STATUS_OPTIONS)[number];
-export type IncidentSource = 'manual';
+export type IncidentSource = 'manual' | 'automatic';
 
 export interface IncidentStatusChange {
   id: string;
@@ -11,6 +11,7 @@ export interface IncidentStatusChange {
   newStatus: IncidentStatus;
   changedAt: string;
   note?: string;
+  triggeredBy?: 'user' | 'system';
 }
 
 export interface Incident {
@@ -25,6 +26,12 @@ export interface Incident {
   // null means the environment is unknown.
   environmentId: Environment['id'] | null;
   source: IncidentSource;
+  // Set by the server, only on automatic incidents.
+  fingerprint?: string;
+  occurrenceCount?: number;
+  firstSeenAt?: string;
+  lastSeenAt?: string;
+  latestEventId?: string;
   stepsToReproduce?: string;
   expectedBehavior?: string;
   actualBehavior?: string;

@@ -75,7 +75,7 @@ export const updateIncident = async (id: string, input: UpdateIncidentInput) => 
   return incident.save();
 };
 
-// The only way to change a status; status, resolution and history are written in one atomic update.
+// The only way a user changes a status; status, resolution and history are written in one atomic update.
 export const changeIncidentStatus = async (id: string, { status, resolutionNote }: ChangeStatusInput) => {
   const incident = await getIncident(id);
   const previousStatus = incident.status;
@@ -92,7 +92,9 @@ export const changeIncidentStatus = async (id: string, { status, resolutionNote 
     {
       $set: { status, ...(resolving && { resolvedAt: now, ...(note && { resolutionNote: note }) }) },
       ...(!resolving && { $unset: { resolvedAt: "", resolutionNote: "" } }),
-      $push: { statusHistory: { previousStatus, newStatus: status, changedAt: now, ...(note && { note }) } },
+      $push: {
+        statusHistory: { previousStatus, newStatus: status, changedAt: now, triggeredBy: "user", ...(note && { note }) },
+      },
     },
     { new: true },
   );

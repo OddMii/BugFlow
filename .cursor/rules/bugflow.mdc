@@ -21,7 +21,7 @@ Read `CLAUDE.md` (full rules and structure), `docs/ARCHITECTURE.md` (architectur
 
 ## Data model
 - Project: name, description, technologies, websiteUrl, icon, `environments[]` (max 5, own ids, unique names), `incidentCounter`.
-- Incident: `projectId`, `number` (BUG-001, never reused), title, description, category, severity, `status`, `environmentId` (or null = unknown), `source`, optional reproduction fields, `resolvedAt`, `resolutionNote`, `statusHistory[]`.
+- Incident: `projectId`, `number` (BUG-001, never reused), title, description, category, severity, `status`, `environmentId` (or null = unknown), `source` (`manual` / `automatic`), optional reproduction fields, `fingerprint`, `occurrenceCount`, `firstSeenAt`, `lastSeenAt`, `latestEventId` (required only when `automatic`), `resolvedAt`, `resolutionNote`, `statusHistory[]` (each record has an optional `triggeredBy`: `user` / `system`, set by the server).
 - Deleting a project deletes its incidents. Deleting an environment makes its incidents "unknown environment".
 
 ## Status rules

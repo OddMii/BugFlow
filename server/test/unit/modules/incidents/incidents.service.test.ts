@@ -292,7 +292,11 @@ describe("changeIncidentStatus", () => {
     expect(filter.status).toBe("resolved");
     expect(change.$set).toEqual({ status: "open" });
     expect(change.$unset).toEqual({ resolvedAt: "", resolutionNote: "" });
-    expect(change.$push.statusHistory).toMatchObject({ previousStatus: "resolved", newStatus: "open" });
+    expect(change.$push.statusHistory).toMatchObject({
+      previousStatus: "resolved",
+      newStatus: "open",
+      triggeredBy: "user",
+    });
   });
 
   test.each([

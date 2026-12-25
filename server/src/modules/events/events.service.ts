@@ -3,6 +3,7 @@ import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { toEventResponse } from "./events.dto";
+import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
 import type { ConnectionStatus, Event, EventAck, EventInput, EventStats } from "./events.types";
 
@@ -22,6 +23,7 @@ export const createEvent = async (integration: Pick<Integration, "id" | "project
     projectId: integration.projectId,
     apiKeyId: integration.id,
     environmentId,
+    fingerprint: createFingerprint({ ...input, projectId: integration.projectId, environmentId }),
     receivedAt,
   });
   return { id: String(saved._id), status: "received" };

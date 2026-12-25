@@ -48,6 +48,20 @@ describe("event model", () => {
     expect(await failedFields(full)).toEqual([]);
   });
 
+  test("accepts a fingerprint and an incidentId, and leaves them out when not set", async () => {
+    const incidentId = new Types.ObjectId();
+    expect(await failedFields({ ...valid(), fingerprint: "abc", incidentId })).toEqual([]);
+    expect(new EventModel({ ...valid(), fingerprint: "abc", incidentId }).toObject()).toMatchObject({ fingerprint: "abc", incidentId });
+
+    const without = new EventModel(valid()).toObject();
+    expect(without).not.toHaveProperty("fingerprint");
+    expect(without).not.toHaveProperty("incidentId");
+  });
+
+  test("rejects an incidentId that is not an id", async () => {
+    expect(await failedFields({ ...valid(), incidentId: "BUG-001" })).toContain("incidentId");
+  });
+
   test("rejects an unknown type", async () => {
     expect(await failedFields({ ...valid(), type: "warning" })).toContain("type");
   });
@@ -71,5 +85,11 @@ describe("event model", () => {
     const indexes = EventModel.schema.indexes().map(([fields]) => fields);
     expect(indexes).toContainEqual({ projectId: 1, receivedAt: -1 });
     expect(indexes).toContainEqual({ apiKeyId: 1, receivedAt: -1 });
+  });
+
+  test("has an index for project and fingerprint that is not unique", () => {
+    const index = EventModel.schema.indexes().find(([fields]) => "fingerprint" in fields);
+    expect(index?.[0]).toEqual({ projectId: 1, fingerprint: 1 });
+    expect(index?.[1]?.unique).toBeFalsy();
   });
 });

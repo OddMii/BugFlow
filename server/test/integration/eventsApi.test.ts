@@ -36,6 +36,43 @@ describe("POST /api/events", () => {
     expect(raw?.timestamp).toBeInstanceOf(Date);
   });
 
+  test("saves the same fingerprint for the same error, as separate events", async () => {
+    const { key } = await setup();
+
+    await send(key, { type: "error", message: "User 123 not found" }).expect(201);
+    await send(key, { type: "error", message: "User 456 not found" }).expect(201);
+    await send(key, { type: "error", message: "Connection failed" }).expect(201);
+
+    const events = await stored();
+    const fingerprintOf = (message: string) => events.find((event) => event.message === message)?.fingerprint;
+    expect(events).toHaveLength(3);
+    expect(fingerprintOf("User 123 not found")).toMatch(/^[0-9a-f]{64}$/);
+    expect(fingerprintOf("User 456 not found")).toBe(fingerprintOf("User 123 not found"));
+    expect(fingerprintOf("Connection failed")).not.toBe(fingerprintOf("User 123 not found"));
+  });
+
+  test("ignores a fingerprint and an incidentId that the app sends", async () => {
+    const { key } = await setup();
+
+    await send(key, { type: "error", message: "Boom", fingerprint: "forged", incidentId: "64b7f0c2a1b2c3d4e5f60718" }).expect(201);
+
+    const [raw] = await stored();
+    expect(raw?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(raw).not.toHaveProperty("incidentId");
+  });
+
+  test("still lists an event saved before fingerprints existed", async () => {
+    const { project, apiKey } = await setup();
+    const now = new Date();
+    await mongoose.connection.db?.collection("events").insertOne({
+      projectId: new mongoose.Types.ObjectId(project.id), apiKeyId: apiKey._id, type: "error", message: "Old", environmentId: null, timestamp: now, receivedAt: now,
+    });
+
+    const response = await request(app).get(`/api/projects/${project.id}/events`).expect(200);
+
+    expect(response.body).toEqual([expect.objectContaining({ message: "Old" })]);
+  });
+
   test("answers only with the id and the receipt, never the saved data", async () => {
     const { key } = await setup();
 

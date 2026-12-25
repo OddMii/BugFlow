@@ -155,7 +155,7 @@ The limits below are the ones the server checks with Zod. Texts are trimmed firs
 | `stackTrace` | string | No | Up to 20000 characters |
 | `environment` | string | No | Up to 50 characters. A name such as `Production` |
 | `service` | string | No | Up to 100 characters |
-| `endpoint` | string | No | Up to 500 characters |
+| `endpoint` | string | No | Up to 500 characters. Send the route pattern when you have it (`/api/users/:id`, not `/api/users/123`) |
 | `method` | string | No | One of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`, `CONNECT`, in any letter case. Saved in upper case |
 | `statusCode` | number | No | Whole number, 100–599 |
 | `responseTime` | number | No | Milliseconds, 0 or more |

@@ -5,6 +5,9 @@ describe("normalizeMessage", () => {
   it.each([
     ["User 123 not found", "User :id not found"],
     ["Order 987 not found", "Order :id not found"],
+    ["Order 456 not found", "Order :id not found"],
+    ["Status 500", "Status 500"],
+    ["Database connection failed", "Database connection failed"],
     ["Product 456 is unavailable", "Product :id is unavailable"],
     ["User 550e8400-e29b-41d4-a716-446655440000 not found", "User :uuid not found"],
     ["Database   connection failed", "Database connection failed"],

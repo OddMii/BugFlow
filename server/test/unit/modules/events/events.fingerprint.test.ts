@@ -81,6 +81,14 @@ describe("createFingerprint", () => {
     expect(print({ service: "", errorName: " ", endpoint: "", method: "" })).toBe(missing);
   });
 
+  it("gives a valid fingerprint when only the required fields are sent", () => {
+    expect(createFingerprint({ projectId: base.projectId, message: "Database connection failed" })).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("matches events that differ only in the user id", () => {
+    expect(print({ message: "User 123 not found" })).toBe(print({ message: "User 456 not found" }));
+  });
+
   it("does not mix up values of different fields", () => {
     expect(print({ service: "x", errorName: undefined })).not.toBe(print({ service: undefined, errorName: "x" }));
   });

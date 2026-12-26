@@ -5230,7 +5230,7 @@
                       "const p = pm.response.json();",
                       "pm.test(\"Has the page fields\", () => pm.expect(p).to.include({ page: 1, limit: 1 }));",
                       "pm.test(\"Has one event on the page\", () => pm.expect(p.events).to.have.lengthOf(1));",
-                      "pm.test(\"Counts all events\", () => pm.expect(p.total).to.be.at.least(1));"
+                      "pm.test(\"Counts all events\", () => pm.expect(p.pagination.total).to.be.at.least(1));"
                     ]
                   }
                 }
@@ -5272,7 +5272,7 @@
                     "exec": [
                       "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                       "const p = pm.response.json();",
-                      "pm.test(\"Returns every event (up to 100 on a page)\", () => pm.expect(p.events).to.have.lengthOf(Math.min(p.total, 100)));",
+                      "pm.test(\"Returns every event (up to 50 on a page)\", () => pm.expect(p.events).to.have.lengthOf(Math.min(p.pagination.total, 50)));",
                       "pm.test(\"Every event belongs to this incident\", () => p.events.forEach((e) => pm.expect(e.incidentId).to.eql(pm.variables.get(\"autoIncidentId\"))));",
                       "pm.test(\"Newest first\", () => pm.expect(p.events.map((e) => e.receivedAt)).to.eql(p.events.map((e) => e.receivedAt).sort().reverse()));",
                       "pm.test(\"No internal fields\", () => p.events.forEach((e) => pm.expect(e).to.not.have.any.keys(\"apiKeyId\", \"environmentId\", \"fingerprint\")));"
@@ -5284,7 +5284,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?page=1&limit=100",
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?page=1&limit=50",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -5301,7 +5301,7 @@
                     },
                     {
                       "key": "limit",
-                      "value": "100"
+                      "value": "50"
                     }
                   ]
                 }

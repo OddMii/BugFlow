@@ -33,7 +33,8 @@ export const createEventBody = z.object({
 export const DEFAULT_EVENTS_LIMIT = 5;
 export const MAX_EVENTS_LIMIT = 100;
 
-export const DEFAULT_INCIDENT_EVENTS_LIMIT = 20;
+export const DEFAULT_INCIDENT_EVENTS_LIMIT = 10;
+export const MAX_INCIDENT_EVENTS_LIMIT = 50;
 export const MAX_EVENTS_PAGE = 100_000;
 
 export const incidentEventsParams = z.object({
@@ -42,7 +43,7 @@ export const incidentEventsParams = z.object({
 
 export const listIncidentEventsQuery = z.object({
   page: z.coerce.number().int().min(1).max(MAX_EVENTS_PAGE).default(1),
-  limit: z.coerce.number().int().min(1).max(MAX_EVENTS_LIMIT).default(DEFAULT_INCIDENT_EVENTS_LIMIT),
+  limit: z.coerce.number().int().min(1).max(MAX_INCIDENT_EVENTS_LIMIT).default(DEFAULT_INCIDENT_EVENTS_LIMIT),
 });
 
 export const projectEventsParams = z.object({

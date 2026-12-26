@@ -28,9 +28,7 @@ export type IncidentEventItem = Omit<Event, "apiKeyId" | "environmentId" | "fing
 
 export interface EventPage {
   events: IncidentEventItem[];
-  page: number;
-  limit: number;
-  total: number;
+  pagination: { page: number; limit: number; total: number };
 }
 
 // What the API answers after saving an event.

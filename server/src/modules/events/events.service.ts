@@ -152,7 +152,7 @@ export const listIncidentEvents = async (incidentId: string, page: number, limit
     EventModel.find({ incidentId }).sort({ receivedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     EventModel.countDocuments({ incidentId }),
   ]);
-  return { events: stored.map(toIncidentEventResponse), page, limit, total };
+  return { events: stored.map(toIncidentEventResponse), pagination: { page, limit, total } };
 };
 
 export const getEventStats = async (projectId: string): Promise<EventStats> => {

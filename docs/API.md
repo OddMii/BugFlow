@@ -304,8 +304,8 @@ The only way to change a status. The server writes the new status, the history r
 
 The events that belong to one incident, newest first (by `receivedAt`), one page at a time.
 
-- **Query:** `page`, a whole number from 1 to 100000 (default 1), and `limit`, from 1 to 100 (default 20). Anything else is a `400`.
-- **Response 200:** `{ "events": [...], "page": 1, "limit": 20, "total": 57 }`. `total` counts the events on all pages. Each event has `id`, `incidentId`, `projectId`, `type`, `message`, `receivedAt`, `timestamp` and, when they were sent, `errorName`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion` and `stackTrace`. `apiKeyId`, `environmentId` and `fingerprint` are not sent. A manual incident, and a page after the last one, give an empty `events`.
+- **Query:** `page`, a whole number from 1 to 100000 (default 1), and `limit`, from 1 to 50 (default 10). Anything else is a `400`.
+- **Response 200:** `{ "events": [...], "pagination": { "page": 1, "limit": 10, "total": 57 } }`. `pagination.total` counts the events on all pages. Each event has `id`, `incidentId`, `projectId`, `type`, `message`, `receivedAt`, `timestamp` and, when they were sent, `errorName`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion` and `stackTrace`. `apiKeyId`, `environmentId` and `fingerprint` are not sent. A manual incident, and a page after the last one, give an empty `events`.
 - **Errors:** `400` bad id, page or limit; `404` unknown incident.
 
 ### DELETE /api/incidents/:id

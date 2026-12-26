@@ -59,7 +59,7 @@ describe("linking events to incidents", () => {
 
     const [incident] = await list();
     expect(incident?.occurrenceCount).toBe(15);
-    expect((await eventsOf(incident?.id ?? "")).body.total).toBe(15);
+    expect((await eventsOf(incident?.id ?? "")).body.pagination.total).toBe(15);
   });
 
   test("every accepted event is linked to the incident with its project and fingerprint, and is found by the incident id", async () => {
@@ -95,7 +95,7 @@ describe("linking events to incidents", () => {
       const { body } = await request(app).get(`/api/incidents/${_id}/events`).expect(200);
       const ids = body.events.map(({ id }: { id: string }) => id);
       expect(occurrenceCount).toBe(3);
-      expect(body.total).toBe(3);
+      expect(body.pagination.total).toBe(3);
       expect(ids).toContain(String(latestEventId));
       fetched.push(...ids);
     }
@@ -143,7 +143,31 @@ describe("GET /api/incidents/:incidentId/events", () => {
 
     expect(pages.map(({ events }) => events.map((event: { message: string }) => event.message)))
       .toEqual([["Event 4", "Event 3"], ["Event 2", "Event 1"], ["Event 0"], []]);
-    expect(pages[1]).toMatchObject({ page: 2, limit: 2, total: 5 });
+    expect(pages[1]).toMatchObject({ pagination: { page: 2, limit: 2, total: 5 } });
+  });
+
+  test.each([
+    ["no parameters", {}, 10, { page: 1, limit: 10, total: 55 }],
+    ["a smaller limit", { limit: 3 }, 3, { page: 1, limit: 3, total: 55 }],
+    ["the largest limit", { limit: 50 }, 50, { page: 1, limit: 50, total: 55 }],
+    ["the last page", { page: 2, limit: 50 }, 5, { page: 2, limit: 50, total: 55 }],
+    ["a page after the last", { page: 9 }, 0, { page: 9, limit: 10, total: 55 }],
+  ])("with %s returns the right amount and pagination", async (_case, query, count, pagination) => {
+    const { project, eventsOf, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    await saveEvents(id, Array.from({ length: 55 }, (_, second) => new Date(Date.UTC(2026, 11, 1, 10, 0, second))));
+
+    const { body } = await eventsOf(id, query).expect(200);
+
+    expect(body.events).toHaveLength(count);
+    expect(body.pagination).toEqual(pagination);
+  });
+
+  test("refuses a limit over 50", async () => {
+    const { project, eventsOf } = await setup();
+    const { id } = await createIncident(project.id);
+
+    await eventsOf(id, { limit: 51 }).expect(400);
   });
 
   test("events with the same date appear once each", async () => {
@@ -171,7 +195,7 @@ describe("GET /api/incidents/:incidentId/events", () => {
     const { project, eventsOf } = await setup();
     const { id } = await createIncident(project.id);
 
-    expect((await eventsOf(id).expect(200)).body).toEqual({ events: [], page: 1, limit: 20, total: 0 });
+    expect((await eventsOf(id).expect(200)).body).toEqual({ events: [], pagination: { page: 1, limit: 10, total: 0 } });
     await eventsOf(MISSING_ID).expect(404);
   });
 });

@@ -1,10 +1,13 @@
 import type { ClientSession } from "mongoose";
 import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
+import { createIncidentForNewError } from "../incidents";
+import type { IncidentEvent } from "../incidents";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { toEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
+import { normalizeMessage } from "./events.normalize";
 import type { ConnectionStatus, Event, EventAck, EventInput, EventStats } from "./events.types";
 
 export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey: boolean): ConnectionStatus => {
@@ -12,21 +15,42 @@ export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey
   return hasEventFromActiveKey ? "connected" : "awaiting_first_event";
 };
 
+// The event is already saved, so a failure here must not make the app send it again.
+const reportToIncidents = async (event: IncidentEvent) => {
+  try {
+    await createIncidentForNewError(event);
+  } catch (error) {
+    console.error(`No incident was created for event ${event.id}:`, error instanceof Error ? error.message : error);
+  }
+};
+
 // Only a receipt goes back: the sender does not need its event again.
 export const createEvent = async (integration: Pick<Integration, "id" | "projectId">, input: EventInput): Promise<EventAck> => {
   await assertProjectExists(integration.projectId);
   const environmentId = input.environment ? await findEnvironmentIdByName(integration.projectId, input.environment) : null;
   const receivedAt = new Date();
+  const fingerprint = createFingerprint({ ...input, projectId: integration.projectId, environmentId });
   const saved = await EventModel.create({
     ...input,
     timestamp: input.timestamp ?? receivedAt,
     projectId: integration.projectId,
     apiKeyId: integration.id,
     environmentId,
-    fingerprint: createFingerprint({ ...input, projectId: integration.projectId, environmentId }),
+    fingerprint,
     receivedAt,
   });
-  return { id: String(saved._id), status: "received" };
+  const id = String(saved._id);
+  await reportToIncidents({
+    id,
+    projectId: integration.projectId,
+    environmentId,
+    fingerprint,
+    message: input.message,
+    normalizedMessage: normalizeMessage(input.message),
+    statusCode: input.statusCode,
+    receivedAt,
+  });
+  return { id, status: "received" };
 };
 
 export const deleteEventsOfProject = async (projectId: string, session?: ClientSession) => {

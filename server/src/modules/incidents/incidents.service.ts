@@ -1,6 +1,8 @@
 import type { ClientSession, SortOrder } from "mongoose";
 import { assertProjectEnvironment, reserveIncidentNumber } from "../projects";
 import { ConflictError, NotFoundError } from "../../shared/http/httpErrors";
+import { toAutomaticIncident } from "./incidents.automatic";
+import type { IncidentEvent } from "./incidents.automatic";
 import IncidentModel, { INCIDENT_SEVERITIES } from "./incidents.model";
 import type { IncidentDocument } from "./incidents.model";
 import { UNKNOWN_ENVIRONMENT } from "./incidents.schemas";
@@ -64,6 +66,13 @@ export const createIncident = async ({ projectId, ...fields }: CreateIncidentInp
   // If saving fails after this, the number is simply skipped. Numbers are never reused.
   const number = await reserveIncidentNumber(projectId);
   return IncidentModel.create({ ...fields, projectId, number });
+};
+
+export const createIncidentForNewError = async (event: IncidentEvent) => {
+  const { projectId, fingerprint } = event;
+  if (await IncidentModel.exists({ projectId, fingerprint, source: "automatic" })) return;
+  const number = await reserveIncidentNumber(projectId);
+  await IncidentModel.create({ ...toAutomaticIncident(event), number });
 };
 
 export const updateIncident = async (id: string, input: UpdateIncidentInput) => {

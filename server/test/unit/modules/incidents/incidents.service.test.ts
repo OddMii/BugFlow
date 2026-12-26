@@ -4,6 +4,7 @@ import {
   changeIncidentStatus,
   clearDeletedEnvironments,
   createIncident,
+  createIncidentForNewError,
   deleteIncident,
   deleteIncidentsOfProject,
   getIncident,
@@ -50,6 +51,33 @@ const mockFind = (result: unknown[] = []) => {
   const find = vi.spyOn(IncidentModel, "find").mockReturnValue({ sort } as unknown as ReturnType<typeof IncidentModel.find>);
   return { find, sort };
 };
+
+describe("createIncidentForNewError", () => {
+  const event = {
+    id: "64b7f0c2a1b2c3d4e5f60aaa", projectId: PROJECT_ID, environmentId: ENV_ID, fingerprint: "a".repeat(64),
+    message: "User 1 not found", normalizedMessage: "User :id not found", receivedAt: new Date(),
+  };
+
+  test("creates an incident with the next BUG number", async () => {
+    const exists = vi.spyOn(IncidentModel, "exists").mockResolvedValue(null);
+    const create = vi.spyOn(IncidentModel, "create").mockResolvedValue([] as never);
+
+    await createIncidentForNewError(event);
+
+    expect(exists).toHaveBeenCalledWith({ projectId: PROJECT_ID, fingerprint: event.fingerprint, source: "automatic" });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ number: 7, source: "automatic", title: "User :id not found" });
+  });
+
+  test("does nothing when the error already has an incident", async () => {
+    vi.spyOn(IncidentModel, "exists").mockResolvedValue({ _id: ID } as never);
+    const create = vi.spyOn(IncidentModel, "create");
+
+    await createIncidentForNewError(event);
+
+    expect(create).not.toHaveBeenCalled();
+    expect(projects.reserveIncidentNumber).not.toHaveBeenCalled();
+  });
+});
 
 describe("listIncidents", () => {
   test("finds the incidents of one project only", async () => {

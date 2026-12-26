@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import app from "../../src/app";
+import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
 import IncidentModel from "../../src/modules/incidents/incidents.model";
 import { changeStatus, createIncident, createProject, incidentBody } from "./helpers";
 import { clearTestDb, connectTestDb, dropAndDisconnect } from "./testDb";
@@ -19,7 +20,7 @@ const EVENT_FIELDS = {
   latestEventId: EVENT_ID,
 };
 
-// No API creates automatic incidents yet, so the tests save them through the model.
+// Saved through the model, so the tests can choose every field.
 const saveAutomatic = (projectId: string, overrides: object = {}) =>
   new IncidentModel({ ...incidentBody(projectId), number: 50, source: "automatic", ...EVENT_FIELDS, ...overrides }).save();
 
@@ -66,6 +67,108 @@ describe("automatic incidents", () => {
     const { body } = await request(app).get("/api/incidents").query({ projectId: project.id });
 
     expect(body.map((incident: { source: string }) => incident.source).sort()).toEqual(["automatic", "manual"]);
+  });
+});
+
+describe("incidents created from events", () => {
+  const setup = async (name = "Shop API") => {
+    const project = await createProject({ name });
+    const { key } = await createApiKey(project.id, "Production server");
+    const send = (body: object) =>
+      request(app).post("/api/events").set("X-API-Key", key).send({ type: "error", ...body }).expect(201);
+    const list = async () => (await request(app).get("/api/incidents").query({ projectId: project.id }).expect(200)).body;
+    return { project, send, list };
+  };
+
+  test("a new error opens an incident with data from the event", async () => {
+    const { project, send, list } = await setup();
+
+    const { body: receipt } = await send({ message: "User 123 failed, password=hunter2", environment: "production", statusCode: 500 });
+
+    const event = await mongoose.connection.collection("events").findOne({});
+    const receivedAt = event?.receivedAt.toISOString();
+    const [incident, ...others] = await list();
+    expect(others).toEqual([]);
+    expect(incident).toMatchObject({
+      projectId: project.id,
+      number: 1,
+      title: "User :id failed, password=[REDACTED]",
+      description: "User 123 failed, password=[REDACTED]",
+      category: "Backend",
+      severity: "High",
+      status: "open",
+      source: "automatic",
+      environmentId: project.environments[0]?.id,
+      fingerprint: event?.fingerprint,
+      occurrenceCount: 1,
+      firstSeenAt: receivedAt,
+      lastSeenAt: receivedAt,
+      latestEventId: receipt.id,
+      statusHistory: [],
+    });
+  });
+
+  test.each([
+    ["only the required fields", { message: "Boom" }],
+    ["every field", {
+      message: "Boom", errorName: "TypeError", stackTrace: "at pay()", environment: "production", service: "api",
+      endpoint: "/orders/1", method: "POST", statusCode: 503, responseTime: 12, appVersion: "1.4.0", timestamp: "2026-12-01T10:00:00.000Z",
+    }],
+  ])("an event with %s gives an incident with every field the model requires", async (_name, body) => {
+    const { project, send } = await setup();
+    await send(body);
+
+    // Read as MongoDB stores it, so the model cannot fill in a missing field.
+    const raw = await incidents().findOne({});
+    const required = new IncidentModel({ source: "automatic" }).validateSync()?.errors ?? {};
+    expect(Object.keys(required)).toEqual(expect.arrayContaining(["projectId", "number", "title", ...Object.keys(EVENT_FIELDS)]));
+    for (const field of [...Object.keys(required), "status", "source", "environmentId", "statusHistory", "createdAt", "updatedAt"]) {
+      expect(raw, field).toHaveProperty(field);
+    }
+    expect(new IncidentModel(raw ?? {}).validateSync()).toBeUndefined();
+
+    const event = await mongoose.connection.collection("events").findOne({});
+    expect(String(raw?.projectId)).toBe(project.id);
+    expect(raw?.latestEventId).toEqual(event?._id);
+    expect(raw?.environmentId).toEqual(event?.environmentId);
+    expect(raw?.firstSeenAt).toEqual(event?.receivedAt);
+    expect(raw?.lastSeenAt).toEqual(event?.receivedAt);
+  });
+
+  test("a repeated error opens no second incident and keeps the severity the user chose", async () => {
+    const { send, list } = await setup();
+    await send({ message: "User 1 not found", statusCode: 404 });
+    const [{ id, severity }] = await list();
+    expect(severity).toBe("Medium");
+    await request(app).patch(`/api/incidents/${id}`).send({ severity: "Critical" }).expect(200);
+
+    await send({ message: "User 2 not found", statusCode: 500 });
+
+    const incidentsNow = await list();
+    expect(incidentsNow).toHaveLength(1);
+    expect(incidentsNow[0]).toMatchObject({ id, severity: "Critical" });
+  });
+
+  test("different errors and different projects get their own incidents", async () => {
+    const shop = await setup();
+    const blog = await setup("Blog");
+
+    await shop.send({ message: "Boom" });
+    await shop.send({ message: "Connection failed" });
+    await blog.send({ message: "Boom" });
+
+    expect(await shop.list()).toHaveLength(2);
+    expect(await blog.list()).toHaveLength(1);
+  });
+
+  test("the shortest and the longest message both open an incident", async () => {
+    const { send, list } = await setup();
+
+    await send({ message: "x" });
+    await send({ message: "y".repeat(2000) });
+
+    const titles = (await list()).map((incident: { title: string }) => incident.title);
+    expect(titles.sort()).toEqual(["Error: x", `${"y".repeat(119)}…`]);
   });
 });
 

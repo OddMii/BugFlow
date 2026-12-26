@@ -12,14 +12,14 @@ BugFlow is a central system for developers to detect, document, manage and analy
 - **REST API & MongoDB Persistence:** a REST API ([documented here](docs/API.md)) stores everything in MongoDB. The browser keeps no data.
 - **API Key Management:** create keys (shown in full only once), see when they were last used, and revoke them. Only a hash of the key is stored.
 - **External Application Integration:** an Integration tab with an integration guide and examples (Node.js, cURL, Python). An external app sends events to `POST /api/events` with its API key. See [examples/express-demo](examples/express-demo/README.md).
-- **Automatic Error Event Reporting:** an app can report its errors as events, with no user action.
+- **Automatic Error Event Reporting:** an app can report its errors as events, with no user action. A new error opens an incident automatically.
 - **Integration Monitoring:** the connection status (Offline, Awaiting first event, Connected), counts and the most recent events, refreshed every few seconds.
 - **Rate Limiting & Payload Validation:** limits per IP and per API key, a 64 KB body limit and input validation.
 - **Sensitive Data Sanitization:** passwords and tokens are removed from event text before it is saved.
 - **Automated Testing:** unit, component, API, integration and end-to-end tests (Vitest, Supertest, Playwright) and a Postman collection.
 - **Loading and errors:** skeletons while data loads, spinners on buttons, and error dialogs with Try again.
 
-Not built yet: grouping events into incidents, AI and authentication. Until authentication exists, run the dashboard and the management API only on a private network; an API key can only send events. See [Access in the API docs](docs/API.md#conventions).
+Not built yet: counting repeated events in their incident, AI and authentication. Until authentication exists, run the dashboard and the management API only on a private network; an API key can only send events. See [Access in the API docs](docs/API.md#conventions).
 
 ## Screenshots
 

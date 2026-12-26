@@ -3,9 +3,11 @@ import { createFingerprint } from "../../../../src/modules/events/events.fingerp
 import EventModel from "../../../../src/modules/events/events.model";
 import { clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listRecentEvents } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
+import * as incidents from "../../../../src/modules/incidents";
 import * as projects from "../../../../src/modules/projects";
 
 vi.mock("../../../../src/modules/projects");
+vi.mock("../../../../src/modules/incidents");
 
 const integration = { id: "64b7f0c2a1b2c3d4e5f60999", projectId: "64b7f0c2a1b2c3d4e5f60718" };
 const savedAt = new Date("2026-12-23T10:00:00.000Z");
@@ -69,6 +71,36 @@ describe("createEvent", () => {
     const expected = createFingerprint({ ...input, projectId: integration.projectId, environmentId });
     expect(create.mock.calls[0]?.[0]).toHaveProperty("fingerprint", expected);
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty("incidentId");
+  });
+
+  test("gives the saved event to the incidents module, with both messages", async () => {
+    vi.mocked(projects.findEnvironmentIdByName).mockResolvedValueOnce("64b7f0c2a1b2c3d4e5f60bbb");
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+
+    await createEvent(integration, { type: "error", message: "User 123 not found", environment: "production", statusCode: 503 });
+
+    const saved = create.mock.calls[0]?.[0] as unknown as { fingerprint: string; receivedAt: Date };
+    expect(incidents.createIncidentForNewError).toHaveBeenLastCalledWith({
+      id: "64b7f0c2a1b2c3d4e5f60aaa",
+      projectId: integration.projectId,
+      environmentId: "64b7f0c2a1b2c3d4e5f60bbb",
+      fingerprint: saved.fingerprint,
+      message: "User 123 not found",
+      normalizedMessage: "User :id not found",
+      statusCode: 503,
+      receivedAt: saved.receivedAt,
+    });
+  });
+
+  test("still answers with a receipt when the incident cannot be created", async () => {
+    vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(incidents.createIncidentForNewError).mockRejectedValueOnce(new Error("database down"));
+
+    const answer = await createEvent(integration, { type: "error", message: "Boom" });
+
+    expect(answer.status).toBe("received");
+    expect(log).toHaveBeenCalledOnce();
   });
 
   test("links the environment by name", async () => {

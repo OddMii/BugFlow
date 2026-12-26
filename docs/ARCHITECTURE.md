@@ -46,6 +46,7 @@ How modules work together without knowing each other:
 - **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
 - **Sending an event:** `events` uses `requireApiKey` from `apiKeys` (the key gives the project) and `findEnvironmentIdByName` from `projects` (links the environment by name).
 - **Reading events:** `events` has a second router (`projectEventsRouter`, mounted at `/api/projects/:projectId/events` in `app.ts`) for the recent events and the stats. It uses `assertProjectExists` from `projects` and `findActiveApiKeyIds` from `apiKeys`. The connection status is `offline` (no active key), `awaiting_first_event` (active key, no event through an active key) or `connected` (an event came through a key that is still active; it does not prove the app is up now).
+- **Opening an incident:** after saving an event, `events` calls `createIncidentForNewError` from `incidents`. See [Automatic incidents](#automatic-incidents).
 - **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
@@ -78,7 +79,7 @@ Project 1 ──── * Incident
 | `title`, `description`, `category`, `severity` | Required |
 | `status` | `open`, `investigating` or `resolved`. Starts as `open` |
 | `environmentId` | An environment id of the same project, or `null` for unknown |
-| `source` | `manual` or `automatic` (created from events; nothing creates these yet). Set by the server |
+| `source` | `manual` or `automatic` (created from an event). Set by the server |
 | `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below. The model requires all five when `source` is `automatic` |
 | `occurrenceCount` | How many events belong to the incident, at least 1 |
 | `firstSeenAt`, `lastSeenAt` | When the error was received for the first and the last time |
@@ -156,9 +157,32 @@ The main choices and why we made them. Each one also says what we give up.
 - **Client unit and component tests** (`client/test/unit`): use a fake server (`client/test/fakeServer.ts`) that follows the same rules as the real one. When the real API changes, change the fake server too.
 - **End-to-end** (Playwright): `test/e2e` with the fake server; `test/e2e-real` against the real server and MongoDB.
 
+## Automatic incidents
+
+When an event is saved and no automatic incident of the project has its fingerprint, the server opens one. The data comes from the event (`toAutomaticIncident` in `server/src/modules/incidents/incidents.automatic.ts`):
+
+| Incident field | Value |
+|---|---|
+| `projectId`, `environmentId`, `fingerprint` | from the event |
+| `number` | the next BUG number of the project |
+| `title` | the normalized message, at most 120 characters |
+| `description` | the sanitized message, at most 2000 characters |
+| `category` | `Backend` |
+| `severity` | `High` for status codes 500–599, otherwise `Medium` (also without a code). Never `Critical`: one failed request does not prove the whole system is down |
+| `status`, `source` | `open`, `automatic` |
+| `occurrenceCount` | `1` |
+| `firstSeenAt`, `lastSeenAt` | the event's `receivedAt` |
+| `latestEventId` | the event's id |
+| `statusHistory` | empty |
+
+- A longer text is cut and ends with `…`. A one-character message becomes `Error: x`, because an incident text needs 2 characters.
+- When the error already has an incident (open or resolved), nothing changes, so a severity the user chose stays.
+- If opening the incident fails, the event is still saved and the app still gets `201`. The failure is logged, and the next event of the same error tries again.
+- **Not built yet:** protection against two events arriving at the same moment (both can open an incident), counting repeated events and reopening a resolved incident.
+
 ## Event fingerprint rules
 
-Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It is **not used for grouping yet**: `incidentId` (the incident an event belongs to) exists on the event but nothing sets it. The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
+Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It decides whether an event opens an incident (see [Automatic incidents](#automatic-incidents)), but events are not linked yet: `incidentId` (the incident an event belongs to) exists on the event but nothing sets it. The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
 
 | Field | Included | How it is compared | Why |
 |---|---|---|---|
@@ -183,7 +207,7 @@ Two events are the same error when their fingerprints are equal. The fingerprint
 | Step | File | Purpose | Saved in the event? |
 |---|---|---|---|
 | Sanitizing | `events.sanitize.ts` | removes secrets | yes, this is the saved message |
-| Normalizing | `events.normalize.ts` | makes messages of the same error equal | no, only used for the fingerprint |
+| Normalizing | `events.normalize.ts` | makes messages of the same error equal | no, only used for the fingerprint and the incident title |
 
 So the developer still sees which user or resource failed.
 

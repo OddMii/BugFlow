@@ -340,18 +340,26 @@ test('a refusal has no Try again button, and the page loads the incident again',
   expect(await screen.findByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
 });
 
-test.each([
-  ['a manual incident', {}, '1'],
-  ['an automatic incident', { source: 'automatic', occurrenceCount: 48, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-02T09:30:00Z' }, '48'],
-] as [string, Partial<Incident>, string][])('shows the occurrences of %s under its title', async (_name, changes, count) => {
-  await open(changes);
+test('shows the count and the time range of an automatic incident under its title', async () => {
+  await open({ source: 'automatic', occurrenceCount: 48, firstSeenAt: '2026-12-01T09:30:00', lastSeenAt: '2026-12-02T09:30:00' });
 
   const label = screen.getByText('Occurrences');
-  expect(label.nextElementSibling).toHaveTextContent(count);
-  expect(screen.getByText('First Seen')).toBeInTheDocument();
-  expect(screen.getByText('Last Seen')).toBeInTheDocument();
+  expect(label.nextElementSibling).toHaveTextContent('48');
+  expect(screen.getByText('First Seen').parentElement).toHaveTextContent('Dec 1, 2026');
+  expect(screen.getByText('Last Seen').parentElement).toHaveTextContent('Dec 2, 2026');
+  expect(screen.queryByText('Reported At')).not.toBeInTheDocument();
   const title = screen.getByRole('heading', { name: incident.title });
   expect(title.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('a manual incident shows when it was reported and updated instead of occurrences', async () => {
+  await open();
+
+  expect(screen.getByText('Reported At')).toBeInTheDocument();
+  expect(screen.getByText('Last Updated')).toBeInTheDocument();
+  for (const label of ['Occurrences', 'First Seen', 'Last Seen']) {
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+  }
 });
 
 test.each([

@@ -18,6 +18,7 @@ import ActivityHistory from '../ActivityHistory/ActivityHistory';
 import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
 import GeneralInformation from '../GeneralInformation/GeneralInformation';
 import OccurrenceSummary from '../OccurrenceSummary/OccurrenceSummary';
+import ReportSummary from '../ReportSummary/ReportSummary';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
@@ -60,7 +61,7 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
         </Badge>
         {isResolved && <ReopenButton type="button" onClick={onReopen}>Reopen incident</ReopenButton>}
       </Badges>
-      <OccurrenceSummary incident={incident} />
+      {incident.source === 'automatic' ? <OccurrenceSummary incident={incident} /> : <ReportSummary incident={incident} />}
       <Columns>
         <div>
           <Card aria-labelledby="incident-description">

@@ -252,3 +252,20 @@ test('the time of an incident sits at the right edge of its row', async ({ page 
   // The menu button must stay above the time and not cover it.
   expect((menu?.y ?? 0) + (menu?.height ?? 0)).toBeLessThanOrEqual(time?.y ?? 0);
 });
+
+test('an automatic incident shows its occurrences and time range without scrolling', async ({ page, api }) => {
+  const incident = api.state.incidents[0];
+  Object.assign(incident, {
+    source: 'automatic',
+    occurrenceCount: 48,
+    firstSeenAt: '2026-12-01T09:30:00Z',
+    lastSeenAt: '2026-12-02T09:30:00Z',
+  });
+  await page.goto(`/${incident.projectId}/incidents/${incident.id}`);
+
+  const summary = page.getByLabel('Occurrences of this incident');
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(summary).toContainText('48');
+  await expect(summary).toContainText('Dec 1, 2026');
+  await expect(summary).toContainText('Dec 2, 2026');
+});

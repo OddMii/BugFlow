@@ -72,5 +72,11 @@ export interface IncidentDetails extends Incident {
 // Events are always sorted by the time the server received them.
 export type IncidentEventSort = 'newest' | 'oldest';
 
+export interface IncidentEventsParams {
+  page: number;
+  limit: number;
+  sort: IncidentEventSort;
+}
+
 // What GET /api/incidents/:incidentId/events answers.
 export type IncidentEventsResponse = PaginatedResponse<IncidentEvent>;

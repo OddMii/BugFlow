@@ -23,6 +23,13 @@ export const Header = styled.div`
   }
 `;
 
+// Sits at the right end, next to the Copy button.
+export const Badge = styled.span`
+  margin-left: auto;
+  color: ${theme.TextSecondary};
+  font-size: 12px;
+`;
+
 export const Code = styled.pre`
   margin: 0;
   padding: 10px 12px;

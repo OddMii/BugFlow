@@ -64,3 +64,11 @@ test.each([undefined, '', '  \n '])('shows the empty state for %j', (stackTrace)
   expect(screen.getByText('No stack trace available')).toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
+
+test('says it belongs to the latest event only when asked to', () => {
+  const { rerender } = render(<StackTrace stackTrace="Error: Boom" />);
+  expect(screen.queryByText('Latest event')).not.toBeInTheDocument();
+
+  rerender(<StackTrace stackTrace="Error: Boom" isLatest />);
+  expect(screen.getByText('Latest event')).toBeInTheDocument();
+});

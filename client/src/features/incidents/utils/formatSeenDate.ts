@@ -13,6 +13,11 @@ export const formatEventDate = (isoDate: string, now = new Date()) => {
   return format(date, isSameYear(date, now) ? 'MMM d, HH:mm:ss' : 'MMM d, yyyy, HH:mm:ss');
 };
 
+export const formatEventRowDate = (isoDate: string, now = new Date()) => {
+  const date = new Date(isoDate);
+  return format(date, isSameYear(date, now) ? 'MMM d, HH:mm' : 'MMM d, yyyy, HH:mm');
+};
+
 export const formatReportedDate = (isoDate: string, now = new Date()) => {
   const date = new Date(isoDate);
   return format(date, isSameYear(date, now) ? 'MMM d, h:mm a' : 'MMM d, yyyy, h:mm a');

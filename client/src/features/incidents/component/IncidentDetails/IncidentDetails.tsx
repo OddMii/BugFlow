@@ -21,6 +21,7 @@ import OccurrenceSummary from '../OccurrenceSummary/OccurrenceSummary';
 import ReportSummary from '../ReportSummary/ReportSummary';
 import ErrorContext from '../ErrorContext/ErrorContext';
 import StackTrace from '../StackTrace/StackTrace';
+import EventHistory from '../EventHistory/EventHistory';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
@@ -73,7 +74,8 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
           {incident.source === 'automatic' && (
             <>
               <ErrorContext event={incident.latestEvent} />
-              <StackTrace key={incident.latestEvent?.id} stackTrace={incident.latestEvent?.stackTrace} />
+              <StackTrace key={incident.latestEvent?.id} stackTrace={incident.latestEvent?.stackTrace} isLatest={Boolean(incident.latestEvent)} />
+              <EventHistory key={incident.id} incidentId={incident.id} />
             </>
           )}
           {(stepsToReproduce || hasResult) && (

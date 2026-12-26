@@ -401,10 +401,12 @@ test('says the error context is unavailable when an automatic incident has no ev
   expect(screen.getByText('Error context unavailable')).toBeInTheDocument();
 });
 
-test('a manual incident has no Error Context or Stack Trace card', async () => {
-  await open();
+test('a manual incident has no Error Context, Stack Trace or Event History card', async () => {
+  const api = await open();
 
   await screen.findByRole('heading', { name: incident.title });
   expect(screen.queryByRole('region', { name: 'Error Context' })).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Stack Trace' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Event History' })).not.toBeInTheDocument();
+  expect(api.requests.filter((request) => request.path.includes('/events'))).toEqual([]);
 });

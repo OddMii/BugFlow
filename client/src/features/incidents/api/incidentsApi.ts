@@ -4,7 +4,7 @@ import { isIncident, isIncidentDetails, isIncidentEventsResponse, isIncidentList
 import type {
   Incident,
   IncidentDetails,
-  IncidentEventSort,
+  IncidentEventsParams,
   IncidentEventsResponse,
   IncidentStatus,
 } from '../types/incident.types';
@@ -35,7 +35,7 @@ export const getIncident = async (id: Incident['id']): Promise<IncidentDetails> 
 
 export const listIncidentEvents = async (
   id: Incident['id'],
-  { page, limit, sort }: { page?: number; limit?: number; sort?: IncidentEventSort } = {},
+  { page, limit, sort }: Partial<IncidentEventsParams> = {},
 ): Promise<IncidentEventsResponse> =>
   expectShape(
     await request(`/incidents/${id}/events`, { query: { page: page?.toString(), limit: limit?.toString(), sort } }),

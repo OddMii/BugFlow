@@ -42,6 +42,19 @@ test('an older resolution does not take the current note', () => {
   expect(getActivityEvents(incident)[0]?.note).toBeUndefined();
 });
 
+test('an automatic reopening shows its own note', () => {
+  const incident: Incident = {
+    ...base, source: 'automatic',
+    statusHistory: [
+      { id: 'a', previousStatus: 'open', newStatus: 'resolved', changedAt: '2026-01-02T00:00:00Z', note: 'Fixed', triggeredBy: 'user' },
+      { id: 'b', previousStatus: 'resolved', newStatus: 'open', changedAt: '2026-01-03T00:00:00Z', note: 'A new matching error was received.', triggeredBy: 'system' },
+    ],
+  };
+  expect(getActivityEvents(incident).map((e) => [e.kind, e.note])).toEqual([
+    ['reopened', 'A new matching error was received.'], ['resolved', 'Fixed'], ['created', undefined],
+  ]);
+});
+
 test('the note on a record wins', () => {
   const incident: Incident = {
     ...base, status: 'resolved', resolutionNote: 'other',

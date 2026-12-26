@@ -64,18 +64,19 @@ describe("upsertAutomaticIncident", () => {
     $min: { firstSeenAt: event.receivedAt },
     $max: { lastSeenAt: event.receivedAt },
   };
+  const cameBack = { status: "resolved", resolvedAt: { $lt: event.receivedAt } };
   const latestUpdate = [
-    { ...filter, lastSeenAt: { $lte: event.receivedAt } },
+    { ...filter, lastSeenAt: { $lte: event.receivedAt }, $nor: [cameBack] },
     { ...occurrence, $set: { latestEventId: event.id } },
   ];
-  const lateUpdate = [{ ...filter, lastSeenAt: { $gt: event.receivedAt } }, occurrence];
+  const lateUpdate = [{ ...filter, lastSeenAt: { $gt: event.receivedAt }, $nor: [cameBack] }, occurrence];
   const duplicateKey = Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
   const matched = (matchedCount: number) => ({ matchedCount, upsertedCount: 0 }) as never;
   const upserted = { matchedCount: 0, upsertedCount: 1 } as never;
-  // Nothing matches while the incident does not exist: two checks with two updates each.
+  // Nothing matches while the incident does not exist: two checks with four updates each.
   const mockNoIncidentYet = () => {
     const updateOne = vi.spyOn(IncidentModel, "updateOne");
-    for (let i = 0; i < 4; i++) updateOne.mockResolvedValueOnce(matched(0));
+    for (let i = 0; i < 8; i++) updateOne.mockResolvedValueOnce(matched(0));
     return updateOne;
   };
 
@@ -95,6 +96,30 @@ describe("upsertAutomaticIncident", () => {
     await upsertAutomaticIncident(event);
 
     expect(updateOne.mock.calls).toEqual([latestUpdate, lateUpdate]);
+    expect(projects.reserveIncidentNumber).not.toHaveBeenCalled();
+  });
+
+  test("reopens a resolved incident and counts the event in one update", async () => {
+    const updateOne = vi.spyOn(IncidentModel, "updateOne")
+      .mockResolvedValueOnce(matched(0)).mockResolvedValueOnce(matched(0)).mockResolvedValueOnce(matched(1));
+
+    await upsertAutomaticIncident(event);
+
+    expect(updateOne).toHaveBeenCalledTimes(3);
+    expect(updateOne).toHaveBeenLastCalledWith(
+      { ...filter, lastSeenAt: { $lte: event.receivedAt }, ...cameBack },
+      {
+        ...occurrence,
+        $set: { status: "open", latestEventId: event.id },
+        $unset: { resolvedAt: "", resolutionNote: "" },
+        $push: {
+          statusHistory: {
+            previousStatus: "resolved", newStatus: "open", changedAt: expect.any(Date), triggeredBy: "system",
+            note: "A new matching error was received.",
+          },
+        },
+      },
+    );
     expect(projects.reserveIncidentNumber).not.toHaveBeenCalled();
   });
 
@@ -128,7 +153,7 @@ describe("upsertAutomaticIncident", () => {
 
     await upsertAutomaticIncident(event);
 
-    expect(updateOne).toHaveBeenCalledTimes(6);
+    expect(updateOne).toHaveBeenCalledTimes(10);
     expect(updateOne).toHaveBeenLastCalledWith(...latestUpdate);
   });
 

@@ -194,15 +194,112 @@ describe("incidents created from events", () => {
     expect((await list()).map((incident: { number: number }) => incident.number).sort()).toEqual([1, 2]);
   });
 
-  test("a repeated error is counted on a resolved incident without reopening it", async () => {
-    const { send, list } = await setup();
-    await send({ message: "Boom" });
-    const [{ id }] = await list();
-    await changeStatus(id, { status: "resolved" });
+  describe("when the error of an existing incident comes back", () => {
+    const REOPENED = {
+      previousStatus: "resolved", newStatus: "open", triggeredBy: "system", note: "A new matching error was received.",
+    };
+    const resolvedIncident = async () => {
+      const context = await setup();
+      await context.send({ message: "Boom" });
+      const [{ id }] = await context.list();
+      const { body } = await changeStatus(id, { status: "resolved", resolutionNote: "Fixed in 1.4" });
+      // The next event must be received in a later millisecond than the resolution.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { ...context, id, resolved: body };
+    };
+    const lateEvent = (incident: { projectId: string; fingerprint: string }, receivedAt: Date) => ({
+      id: EVENT_ID, projectId: incident.projectId, environmentId: null, fingerprint: incident.fingerprint,
+      message: "Boom", normalizedMessage: "Boom", receivedAt,
+    });
 
-    await send({ message: "Boom" });
+    test("a resolved incident is reopened, and the old note stays only in the history", async () => {
+      const { send, list, id, resolved } = await resolvedIncident();
 
-    expect(await list()).toEqual([expect.objectContaining({ id, status: "resolved", occurrenceCount: 2 })]);
+      const { body: receipt } = await send({ message: "Boom" });
+
+      const [incident, ...others] = await list();
+      expect(others).toEqual([]);
+      expect(incident).toMatchObject({
+        id, status: "open", occurrenceCount: 2, firstSeenAt: resolved.firstSeenAt, latestEventId: receipt.id,
+      });
+      expect(incident).not.toHaveProperty("resolvedAt");
+      expect(incident).not.toHaveProperty("resolutionNote");
+      expect(incident.statusHistory).toEqual([
+        ...resolved.statusHistory,
+        { ...REOPENED, id: expect.any(String), changedAt: expect.any(String) },
+      ]);
+      expect(resolved.statusHistory[0].note).toBe("Fixed in 1.4");
+      expect(Date.parse(incident.statusHistory[1].changedAt)).toBeGreaterThan(Date.parse(resolved.resolvedAt));
+    });
+
+    test.each(["open", "investigating"])("an incident that is %s keeps its status and history", async (status) => {
+      const { send, list } = await setup();
+      await send({ message: "Boom" });
+      const [{ id }] = await list();
+      if (status === "investigating") await changeStatus(id, { status });
+      const [before] = await list();
+
+      await send({ message: "Boom" });
+
+      expect(await list()).toEqual([
+        expect.objectContaining({ status, occurrenceCount: 2, statusHistory: before.statusHistory }),
+      ]);
+    });
+
+    test("many events at the same moment reopen it once and are all counted", async () => {
+      const { send, list } = await resolvedIncident();
+
+      await Promise.all(Array.from({ length: 20 }, () => send({ message: "Boom" })));
+
+      const [incident] = await list();
+      expect(incident).toMatchObject({ status: "open", occurrenceCount: 21 });
+      expect(incident.statusHistory).toHaveLength(2);
+    });
+
+    test.each([
+      ["before", -1],
+      ["at the same moment as", 0],
+    ])("an event received %s the resolution is counted without reopening", async (_name, offset) => {
+      const { list, resolved } = await resolvedIncident();
+
+      await upsertAutomaticIncident(lateEvent(resolved, new Date(Date.parse(resolved.resolvedAt) + offset)));
+
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          status: "resolved", occurrenceCount: 2, resolvedAt: resolved.resolvedAt, resolutionNote: "Fixed in 1.4",
+          statusHistory: resolved.statusHistory,
+        }),
+      ]);
+    });
+
+    test("an event after the resolution reopens it also when a newer event was already counted", async () => {
+      const { list, id, resolved } = await resolvedIncident();
+      const newest = new Date(Date.parse(resolved.resolvedAt) + 2000);
+      await IncidentModel.updateOne({ _id: id }, { $set: { lastSeenAt: newest } });
+
+      await upsertAutomaticIncident(lateEvent(resolved, new Date(Date.parse(resolved.resolvedAt) + 1000)));
+
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          status: "open", occurrenceCount: 2, lastSeenAt: newest.toISOString(), latestEventId: resolved.latestEventId,
+        }),
+      ]);
+    });
+
+    test("it can be resolved and reopened again", async () => {
+      const { send, list, id } = await resolvedIncident();
+      await send({ message: "Boom" });
+      await changeStatus(id, { status: "resolved" });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      await send({ message: "Boom" });
+
+      const [incident] = await list();
+      expect(incident).toMatchObject({ status: "open", occurrenceCount: 3 });
+      expect(incident.statusHistory.map(({ triggeredBy }: { triggeredBy: string }) => triggeredBy)).toEqual([
+        "user", "system", "user", "system",
+      ]);
+    });
   });
 
   test("many events of a new error at the same moment save every event and open one incident", async () => {

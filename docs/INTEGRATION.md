@@ -24,7 +24,7 @@ Your app can report its errors to BugFlow with one HTTP request. Each report is 
 - You send events to `POST /api/events`.
 - Events are saved in the project that owns your API key.
 - You see them on the project's **Integration** tab, under Recent Events.
-- The first event of a new error opens an incident on the **Incidents** tab. Repeats of the same error do not open another one; they are counted in it.
+- The first event of a new error opens an incident on the **Incidents** tab. Repeats of the same error do not open another one; they are counted in it. If the incident was already resolved, a new repeat reopens it.
 
 This page covers sending events. For every other endpoint, see [API.md](API.md).
 

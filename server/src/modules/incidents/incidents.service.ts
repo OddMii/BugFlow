@@ -1,10 +1,10 @@
-import type { ClientSession, SortOrder } from "mongoose";
+import type { ClientSession, QueryFilter, SortOrder, UpdateQuery } from "mongoose";
 import { assertProjectEnvironment, reserveIncidentNumber } from "../projects";
 import { ConflictError, NotFoundError } from "../../shared/http/httpErrors";
 import { toAutomaticIncident } from "./incidents.automatic";
 import type { IncidentEvent } from "./incidents.automatic";
 import IncidentModel, { INCIDENT_SEVERITIES } from "./incidents.model";
-import type { IncidentDocument } from "./incidents.model";
+import type { Incident, IncidentDocument } from "./incidents.model";
 import { UNKNOWN_ENVIRONMENT } from "./incidents.schemas";
 import type {
   ChangeStatusInput,
@@ -15,7 +15,6 @@ import type {
 
 type Status = IncidentDocument["status"];
 
-// Same rules as the client. Once resolved, an incident can only be reopened.
 const STATUS_TRANSITIONS: Record<Status, readonly Status[]> = {
   open: ["investigating", "resolved"],
   investigating: ["open", "resolved"],
@@ -26,12 +25,10 @@ const SORTS: Record<ListIncidentsQuery["sort"], Record<string, SortOrder>> = {
   updated: { updatedAt: -1 },
   newest: { createdAt: -1 },
   oldest: { createdAt: 1 },
-  // Severity is a word, so its order is applied after the query (see listIncidents).
   "severity-desc": { updatedAt: -1 },
   "severity-asc": { updatedAt: -1 },
 };
 
-// The search text is typed by a user, so special regex characters must be treated as plain text.
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const severityRank = (incident: { severity: string }) =>
@@ -73,20 +70,46 @@ const isDuplicateKeyError = (error: unknown) => error instanceof Error && "code"
 // Incidents being opened right now: other events of the same error wait, so only one BUG number is used.
 const openingIncidents = new Map<string, Promise<void>>();
 
+const REOPENED_NOTE = "A new matching error was received.";
+
 export const upsertAutomaticIncident = async (event: IncidentEvent) => {
   const filter = { projectId: event.projectId, fingerprint: event.fingerprint, source: "automatic" as const };
   const { receivedAt } = event;
   const occurrence = { $inc: { occurrenceCount: 1 }, $min: { firstSeenAt: receivedAt }, $max: { lastSeenAt: receivedAt } };
+  const isLatest = { lastSeenAt: { $lte: receivedAt } };
+  const isLate = { lastSeenAt: { $gt: receivedAt } };
+  const cameBack = { status: "resolved" as const, resolvedAt: { $lt: receivedAt } };
 
-  // Only the latest event also sets latestEventId.
+  // Each update counts the event once, and at most one of them matches.
   const updateExisting = async () => {
-    const latest = await IncidentModel.updateOne(
-      { ...filter, lastSeenAt: { $lte: receivedAt } },
-      { ...occurrence, $set: { latestEventId: event.id } },
-    );
-    if (latest.matchedCount > 0) return true;
-    const late = await IncidentModel.updateOne({ ...filter, lastSeenAt: { $gt: receivedAt } }, occurrence);
-    return late.matchedCount > 0;
+    const latestEvent = { latestEventId: event.id };
+    const reopened = { status: "open" as const };
+    const reopening = {
+      ...occurrence,
+      $unset: { resolvedAt: "", resolutionNote: "" },
+      $push: {
+        statusHistory: {
+          previousStatus: "resolved" as const,
+          newStatus: "open" as const,
+          changedAt: new Date(),
+          triggeredBy: "system" as const,
+          note: REOPENED_NOTE,
+        },
+      },
+    };
+    // Only the latest event also sets latestEventId.
+    const updates: [QueryFilter<Incident>, UpdateQuery<Incident>][] = [
+      [{ ...filter, ...isLatest, $nor: [cameBack] }, { ...occurrence, $set: latestEvent }],
+      [{ ...filter, ...isLate, $nor: [cameBack] }, occurrence],
+      // The filter needs a resolved status, so only one of several events can reopen.
+      [{ ...filter, ...isLatest, ...cameBack }, { ...reopening, $set: { ...reopened, ...latestEvent } }],
+      [{ ...filter, ...isLate, ...cameBack }, { ...reopening, $set: reopened }],
+    ];
+    for (const [match, update] of updates) {
+      const { matchedCount } = await IncidentModel.updateOne(match, update);
+      if (matchedCount > 0) return true;
+    }
+    return false;
   };
 
   const openIncident = async () => {

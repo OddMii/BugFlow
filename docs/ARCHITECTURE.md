@@ -86,7 +86,7 @@ Project 1 ──── * Incident
 | `latestEventId` | The id of the event with the latest `receivedAt`, the same event as `lastSeenAt` |
 | `stepsToReproduce`, `expectedBehavior`, `actualBehavior`, `affectedUrl` | Optional |
 | `resolvedAt`, `resolutionNote` | Exist only while the status is `resolved` |
-| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note`, `triggeredBy` (`user` or `system`; missing on older records; nothing writes `system` yet) |
+| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note`, `triggeredBy` (`user` or `system`; missing on older records; `system` marks an automatic reopening) |
 | `createdAt`, `updatedAt` | Set by the server |
 
 Things to remember:
@@ -112,7 +112,7 @@ open ⇄ investigating
 | `investigating` | `open`, `resolved` |
 | `resolved` | `open` |
 
-- A status changes **only** through `POST /api/incidents/:id/status`. `PATCH` never changes it.
+- A user changes a status **only** through `POST /api/incidents/:id/status`. The one automatic change is reopening a resolved incident when its error comes back (see [Automatic incidents](#automatic-incidents)). `PATCH` never changes it.
 - Every change appends one record to `statusHistory`. Old records are never edited or removed.
 - **Resolving** sets `resolvedAt` and may carry a `resolutionNote` (the note is also kept in the history record).
 - **Reopening** clears `resolvedAt` and `resolutionNote`. The history keeps the old note.
@@ -176,13 +176,15 @@ When an event is saved and no automatic incident of the project has its fingerpr
 | `statusHistory` | empty |
 
 - A longer text is cut and ends with `…`. A one-character message becomes `Error: x`, because an incident text needs 2 characters.
-- **Repeated error (upsert):** when the error already has an incident, the event is still saved, and the incident is updated: `occurrenceCount` goes up by one (`$inc`), `lastSeenAt` and `latestEventId` move to the newest event, and `updatedAt` changes. Everything else stays, such as the status (also `resolved`) and a severity the user chose. No BUG number is used.
+- **Repeated error (upsert):** when the error already has an incident, the event is still saved, and the incident is updated: `occurrenceCount` goes up by one (`$inc`), `lastSeenAt` and `latestEventId` move to the newest event, and `updatedAt` changes. Everything else stays, such as a severity the user chose and the status, unless it is `resolved` (see the next point). No BUG number is used.
+- **Reopening:** when the incident is `resolved` and the event was received after `resolvedAt`, the same update also sets the status to `open`, removes `resolvedAt` and `resolutionNote`, and adds a history record with `triggeredBy: "system"` and the note `A new matching error was received.` The old resolution note stays in the history. An `open` or `investigating` incident keeps its status.
+- **Reopened only once:** the update matches only a `resolved` incident, so of several events at the same moment one reopens it and the others are only counted. An event received before the resolution but processed late is counted and does not reopen.
+- **No history record per event:** `statusHistory` holds status changes only. The errors themselves are in the `events` collection.
 - **Order of events:** only `receivedAt` (the server's clock) counts, never the app's `timestamp`. Events can finish out of order, so `firstSeenAt` uses `$min` and `lastSeenAt` uses `$max`. `latestEventId` changes only when the event's `receivedAt` is not earlier than `lastSeenAt`, so both always describe the same event. An event that finishes late is still counted.
 - **No duplicates:** a unique index on `projectId + fingerprint` lets MongoDB refuse a second automatic incident for the same error, also when two events arrive at the same moment. The refused event is then counted on the existing incident. The index is partial (`source: "automatic"`), so manual incidents, which have no fingerprint, are not limited.
 - **BUG numbers:** when many events of a new error arrive together, the first one opens the incident and the others wait for it, so only one BUG number is used. The waiting works inside one server process; with several servers, each may skip one number.
 - **The index really exists:** `ensureIndexes` (`server/src/shared/database/db.ts`) builds the indexes of all models before the server starts to listen. If one fails, for example because duplicates are already saved, the server does not start and says why.
 - If opening or updating the incident fails, the event is still saved and the app still gets `201`. The failure is logged, and the next event of the same error tries again.
-- **Not built yet:** reopening a resolved incident when its error comes back.
 
 ## Event fingerprint rules
 

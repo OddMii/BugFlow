@@ -22,12 +22,12 @@ Read `CLAUDE.md` (full rules and structure), `docs/ARCHITECTURE.md` (architectur
 ## Data model
 - Project: name, description, technologies, websiteUrl, icon, `environments[]` (max 5, own ids, unique names), `incidentCounter`.
 - Incident: `projectId`, `number` (BUG-001, never reused), title, description, category, severity, `status`, `environmentId` (or null = unknown), `source` (`manual` / `automatic`), optional reproduction fields, `fingerprint`, `occurrenceCount`, `firstSeenAt`, `lastSeenAt`, `latestEventId` (required only when `automatic`), `resolvedAt`, `resolutionNote`, `statusHistory[]` (each record has an optional `triggeredBy`: `user` / `system`, set by the server).
-- The first event of a new fingerprint opens an `automatic` incident (`incidents.automatic.ts` builds it: category Backend, severity High for 5xx, else Medium). Later events only update `occurrenceCount` (`$inc`), `firstSeenAt` (`$min`), `lastSeenAt` (`$max`) and `latestEventId` (only when the event is the latest), always by `receivedAt`, never the app's `timestamp` (`upsertAutomaticIncident`). A partial unique index on `projectId + fingerprint` prevents duplicates; `ensureIndexes` builds all indexes at startup.
+- The first event of a new fingerprint opens an `automatic` incident (`incidents.automatic.ts` builds it: category Backend, severity High for 5xx, else Medium). Later events only update `occurrenceCount` (`$inc`), `firstSeenAt` (`$min`), `lastSeenAt` (`$max`) and `latestEventId` (only when the event is the latest), always by `receivedAt`, never the app's `timestamp` (`upsertAutomaticIncident`). An event received after `resolvedAt` also reopens a resolved incident in the same atomic update (history record with `triggeredBy: system`); open and investigating never change. A partial unique index on `projectId + fingerprint` prevents duplicates; `ensureIndexes` builds all indexes at startup.
 - Deleting a project deletes its incidents. Deleting an environment makes its incidents "unknown environment".
 
 ## Status rules
 - open → investigating | resolved; investigating → open | resolved; resolved → open (reopen).
-- Only `POST /api/incidents/:id/status` changes a status; PATCH never does. Each change appends a history record; creation is not a change.
+- Only `POST /api/incidents/:id/status` changes a status, except the automatic reopening by a new event; PATCH never does. Each change appends a history record; creation is not a change.
 - Resolving sets `resolvedAt` (+ optional note). Reopening clears them. A note is allowed only with `resolved`. A resolved incident cannot be edited (409).
 - If the status rules change, update server, client `statusTransitions`, `client/test/fakeServer.ts`, `docs/API.md` and `docs/ARCHITECTURE.md` together.
 

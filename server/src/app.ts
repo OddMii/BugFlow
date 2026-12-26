@@ -6,12 +6,19 @@ import {
   clearEventEnvironments,
   deleteEventsOfProject,
   eventsRouter,
+  findIncidentEvent,
   incidentEventsRouter,
   projectEventsRouter,
   unlinkEventsOfIncident,
 } from "./modules/events";
 import { healthRouter } from "./modules/health";
-import { clearDeletedEnvironments, deleteIncidentsOfProject, incidentsRouter, onIncidentDeleted } from "./modules/incidents";
+import {
+  clearDeletedEnvironments,
+  deleteIncidentsOfProject,
+  incidentsRouter,
+  onIncidentDeleted,
+  setLatestEventFinder,
+} from "./modules/incidents";
 import { onEnvironmentsDeleted, onProjectDeleted, projectsRouter } from "./modules/projects";
 import { createCorsOptions } from "./shared/http/corsOptions";
 import { errorHandler, notFoundHandler } from "./shared/http/errorHandler";
@@ -26,6 +33,7 @@ onProjectDeleted(deleteIncidentsOfProject);
 onProjectDeleted(deleteApiKeysOfProject);
 onProjectDeleted(deleteEventsOfProject);
 onIncidentDeleted(unlinkEventsOfIncident);
+setLatestEventFinder(findIncidentEvent);
 onEnvironmentsDeleted(clearDeletedEnvironments);
 onEnvironmentsDeleted(clearEventEnvironments);
 

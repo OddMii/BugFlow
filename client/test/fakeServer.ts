@@ -2,14 +2,15 @@ import { changeIncidentStatus } from '../src/features/incidents/utils/changeInci
 import { canChangeStatus } from '../src/features/incidents/utils/statusTransitions';
 import type { ApiKey } from '../src/features/apiKeys/types/apiKey.types';
 import type { ProjectEvent } from '../src/features/events/types/event.types';
-import type { Incident } from '../src/features/incidents/types/incident.types';
+import type { Incident, IncidentDetails, IncidentEvent } from '../src/features/incidents/types/incident.types';
 import type { Project } from '../src/pages/types/project.types';
 
 export interface FakeServerData {
   projects: Project[];
-  incidents: Incident[];
+  incidents: IncidentDetails[];
   apiKeys?: ApiKey[];
   events?: ProjectEvent[];
+  incidentEvents?: IncidentEvent[];
 }
 
 export interface FakeResponse {
@@ -23,8 +24,8 @@ const json = (status: number, body?: unknown): FakeResponse => ({ status, body }
 
 const apiError = (status: number, message: string) => json(status, { error: { code: 'ERROR', message } });
 
-export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [] }: FakeServerData) => {
-  const state = { projects, incidents, apiKeys, events };
+export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [], incidentEvents = [] }: FakeServerData) => {
+  const state = { projects, incidents, apiKeys, events, incidentEvents };
   let nextId = 1;
   const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
@@ -103,10 +104,12 @@ export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [
     }
 
     if (collection === 'incidents') {
+      // Like the real server: only the details answer has latestEvent.
+      const withoutEvent = ({ latestEvent, ...incident }: IncidentDetails): Incident => incident;
       const index = state.incidents.findIndex((incident) => incident.id === id);
       if (method === 'GET' && !id) {
         const projectId = url.searchParams.get('projectId');
-        return json(200, state.incidents.filter((incident) => incident.projectId === projectId));
+        return json(200, state.incidents.filter((incident) => incident.projectId === projectId).map(withoutEvent));
       }
       if (method === 'POST' && !id) {
         const projectId = String(body.projectId);
@@ -118,18 +121,30 @@ export const createFakeServer = ({ projects, incidents, apiKeys = [], events = [
       }
       if (index < 0) return apiError(404, 'Incident not found');
       const current = state.incidents[index];
-      if (method === 'GET' && !sub) return json(200, current);
+      if (method === 'GET' && !sub) return json(200, { ...current, latestEvent: current.latestEvent ?? null });
+      if (method === 'GET' && sub === 'events') {
+        const page = Number(url.searchParams.get('page') ?? 1);
+        const limit = Number(url.searchParams.get('limit') ?? 10);
+        const direction = url.searchParams.get('sort') === 'oldest' ? 1 : -1;
+        if (page < 1 || limit < 1 || limit > 50) return apiError(400, 'Invalid request data');
+        const own = state.incidentEvents
+          .filter((event) => event.incidentId === id)
+          .sort((a, b) => direction * (a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id)));
+        const totalPages = Math.ceil(own.length / limit);
+        const data = own.slice((page - 1) * limit, page * limit);
+        return json(200, { data, pagination: { page, limit, total: own.length, totalPages, hasNextPage: page < totalPages } });
+      }
       if (method === 'PATCH') {
         if (current.status === 'resolved') return apiError(409, 'A resolved incident cannot be edited.');
         const clean = Object.fromEntries(Object.entries(body).map(([key, value]) => [key, value === '' ? undefined : value]));
         state.incidents[index] = { ...current, ...clean, updatedAt: now } as Incident;
-        return json(200, state.incidents[index]);
+        return json(200, withoutEvent(state.incidents[index]));
       }
       if (method === 'POST' && sub === 'status') {
         const status = body.status as Incident['status'];
         if (!canChangeStatus(current.status, status)) return apiError(409, 'This status change is not allowed.');
         state.incidents[index] = changeIncidentStatus(current, status, new Date(), body.resolutionNote as string | undefined);
-        return json(200, state.incidents[index]);
+        return json(200, withoutEvent(state.incidents[index]));
       }
       if (method === 'DELETE') {
         state.incidents.splice(index, 1);

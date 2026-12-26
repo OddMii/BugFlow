@@ -2,6 +2,8 @@ import type { ClientSession, SortOrder } from "mongoose";
 import { assertProjectEnvironment, reserveIncidentNumber } from "../projects";
 import { runInTransaction } from "../../shared/database/transaction";
 import { ConflictError, NotFoundError } from "../../shared/http/httpErrors";
+import { toIncidentDetails } from "./incidents.dto";
+import type { LatestEvent } from "./incidents.dto";
 import IncidentModel, { INCIDENT_SEVERITIES } from "./incidents.model";
 import type { IncidentDocument } from "./incidents.model";
 import { UNKNOWN_ENVIRONMENT } from "./incidents.schemas";
@@ -55,6 +57,20 @@ export const getIncident = async (id: string) => {
   const incident = await IncidentModel.findById(id);
   if (!incident) throw new NotFoundError("Incident");
   return incident;
+};
+
+type LatestEventFinder = (incidentId: string, eventId: string) => Promise<LatestEvent | null>;
+let findLatestEvent: LatestEventFinder = async () => null;
+
+export const setLatestEventFinder = (finder: LatestEventFinder) => {
+  findLatestEvent = finder;
+};
+
+export const getIncidentDetails = async (id: string) => {
+  const incident = await getIncident(id);
+  const { source, latestEventId } = incident;
+  const latestEvent = source === "automatic" && latestEventId ? await findLatestEvent(id, String(latestEventId)) : null;
+  return toIncidentDetails(incident.toJSON(), latestEvent);
 };
 
 export const incidentExists = async (id: string) => (await IncidentModel.exists({ _id: id })) !== null;

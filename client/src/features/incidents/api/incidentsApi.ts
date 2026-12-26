@@ -1,7 +1,13 @@
 import { expectShape, request } from '../../../api/apiClient';
 import { normalizeDraft, type IncidentDraft } from '../utils/createIncident';
-import { isIncident, isIncidentList } from '../utils/isIncidentList';
-import type { Incident, IncidentStatus } from '../types/incident.types';
+import { isIncident, isIncidentDetails, isIncidentEventsResponse, isIncidentList } from '../utils/isIncidentList';
+import type {
+  Incident,
+  IncidentDetails,
+  IncidentEventSort,
+  IncidentEventsResponse,
+  IncidentStatus,
+} from '../types/incident.types';
 
 // An empty text tells the server to clear a field; a missing key would keep the old value (an edit must be able to clear it).
 export const toIncidentFields = (draft: IncidentDraft) => {
@@ -24,7 +30,17 @@ const readIncident = (data: unknown): Incident => expectShape(data, isIncident);
 export const listIncidents = async (projectId: Incident['projectId']): Promise<Incident[]> =>
   expectShape(await request('/incidents', { query: { projectId } }), isIncidentList);
 
-export const getIncident = async (id: Incident['id']): Promise<Incident> => readIncident(await request(`/incidents/${id}`));
+export const getIncident = async (id: Incident['id']): Promise<IncidentDetails> =>
+  expectShape(await request(`/incidents/${id}`), isIncidentDetails);
+
+export const listIncidentEvents = async (
+  id: Incident['id'],
+  { page, limit, sort }: { page?: number; limit?: number; sort?: IncidentEventSort } = {},
+): Promise<IncidentEventsResponse> =>
+  expectShape(
+    await request(`/incidents/${id}/events`, { query: { page: page?.toString(), limit: limit?.toString(), sort } }),
+    isIncidentEventsResponse,
+  );
 
 export const createIncident =async (projectId: Incident['projectId'], draft: IncidentDraft): Promise<Incident> =>
   readIncident(await request('/incidents', { method: 'POST', body: { ...toIncidentFields(draft), projectId } }));

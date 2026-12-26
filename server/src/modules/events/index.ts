@@ -4,8 +4,9 @@ export { default as projectEventsRouter } from "./events.projectRoutes";
 export {
   clearDeletedEnvironments as clearEventEnvironments,
   deleteEventsOfProject,
+  findIncidentEvent,
   unlinkEventsOfIncident,
 } from "./events.service";
 export { dropReplacedEventIndex } from "./events.model";
 export { EVENT_TYPES } from "./events.types";
-export type { ConnectionStatus, EventStats, Event, EventType, EventInput, EventAck, EventPage, EventSort } from "./events.types";
+export type { ConnectionStatus, EventStats, Event, EventType, EventInput, EventAck, EventSort, IncidentEventsResponse } from "./events.types";

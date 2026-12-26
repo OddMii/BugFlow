@@ -50,6 +50,7 @@ How modules work together without knowing each other:
 - **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
 - **Events of an incident:** `events` has a third router (`incidentEventsRouter`, mounted at `/api/incidents/:incidentId/events`). Its request is handled by `events.incidentController.ts`. It uses `assertIncidentExists` from `incidents`.
+- **Latest event of an incident:** `GET /api/incidents/:id` adds `latestEvent`. `events` already imports `incidents`, so `incidents` cannot import it back; `app.ts` connects `findIncidentEvent` (events) through `setLatestEventFinder` (incidents). The event is read when asked for and never copied into the incident; a missing one gives `null`.
 - **Deleting an incident:** `incidents` announces it (`onIncidentDeleted`). `app.ts` connects that to `unlinkEventsOfIncident`. See [Events of an incident](#events-of-an-incident).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
@@ -185,7 +186,7 @@ What happens in `POST /api/events`, in this order. The external app sees none of
 **Without transactions.** They need a replica set or a sharded cluster (Atlas is one). A plain local MongoDB (standalone) refuses them. BugFlow notices this on the first try, remembers it until it reconnects, and runs the steps one by one (`storeStepByStep`):
 
 - A failed save is tried twice more, after 100 ms and 300 ms (`retry`), with the same event id, so it cannot be saved twice. The counting is never repeated.
-- **Known limit:** if every try fails, the incident already counted the event. `occurrenceCount` is then one too high, and `latestEventId` can name an event that was not saved.
+- **Known limit:** if every try fails, the incident already counted the event. `occurrenceCount` is then one too high, and `latestEventId` can name an event that was not saved; the details then answer `latestEvent: null`.
 
 **Not covered: the same request sent twice.** If the app sends an event again, for example because it never got the answer, it is saved and counted as a new event. Preventing that needs an idempotency key, which is not built.
 

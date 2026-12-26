@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import useIncident from '../../../../../src/features/incidents/hooks/useIncident';
 import useIncidents from '../../../../../src/features/incidents/hooks/useIncidents';
 import { createQueryWrapper } from '../../../../queryWrapper';
-import { installFakeApi } from '../../../../fakeApi';
+import { installFakeApi, seedIncidents } from '../../../../fakeApi';
 
 test('loads one incident from the server', async () => {
   const api = installFakeApi();
@@ -60,4 +60,30 @@ test('follows a status change made through useIncidents', async () => {
     await result.current.all.updateIncidentStatus('incident-001', 'investigating');
   });
   await waitFor(() => expect(result.current.one.incident?.status).toBe('investigating'));
+});
+
+test('keeps the latest event through a status change, and then loads the newest one', async () => {
+  const eventWith = (id: string) => ({ id, incidentId: 'incident-001', projectId: 'project-001', type: 'error', message: 'Boom', timestamp: '2026-12-26T10:00:00Z', receivedAt: '2026-12-26T10:00:00Z' });
+  const incident = { ...seedIncidents()[0], source: 'automatic' as const, latestEventId: 'event-1', latestEvent: eventWith('event-1') };
+  const api = installFakeApi({ incidents: [incident] });
+  const seen: (string | undefined)[] = [];
+  const { result } = renderHook(
+    () => {
+      const one = useIncident(incident.id);
+      if (one.incident) seen.push(one.incident.latestEvent?.id);
+      return { one, all: useIncidents(incident.projectId) };
+    },
+    { wrapper: createQueryWrapper() },
+  );
+  await waitFor(() => expect(result.current.one.status).toBe('ready'));
+  await waitFor(() => expect(result.current.all.status).toBe('ready'));
+  api.state.incidents[0] = { ...incident, latestEventId: 'event-2', latestEvent: eventWith('event-2') };
+
+  await act(async () => {
+    await result.current.all.updateIncidentStatus(incident.id, 'investigating');
+  });
+
+  await waitFor(() => expect(result.current.one.incident?.latestEvent?.id).toBe('event-2'));
+  expect(result.current.one.incident?.status).toBe('investigating');
+  expect(seen).not.toContain(undefined);
 });

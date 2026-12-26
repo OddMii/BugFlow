@@ -110,6 +110,28 @@ describe("incidents created from events", () => {
     });
   });
 
+  test("the list has the summary fields without events or stack traces, and the details add only latestEvent", async () => {
+    const { project, send, list } = await setup();
+    await createIncident(project.id);
+    const event = { message: "Database connection failed", stackTrace: "Error: secret-frame at connect (db.ts:7)" };
+    await send(event);
+    await send(event);
+
+    const all: Record<string, unknown>[] = await list();
+    const listed = all.find((incident) => incident.source === "automatic");
+    const { body: details } = await request(app).get(`/api/incidents/${listed?.id}`).expect(200);
+
+    expect(details).toEqual({ ...listed, latestEvent: expect.objectContaining({ stackTrace: event.stackTrace }) });
+    expect(listed).toMatchObject({ occurrenceCount: 2, firstSeenAt: expect.any(String), lastSeenAt: expect.any(String) });
+    // The exact fields, so a new heavy field cannot slip into the list unnoticed.
+    expect(Object.keys(listed ?? {}).sort()).toEqual([
+      "category", "createdAt", "description", "environmentId", "fingerprint", "firstSeenAt", "id", "lastSeenAt",
+      "latestEventId", "number", "occurrenceCount", "projectId", "severity", "source", "status", "statusHistory",
+      "title", "updatedAt",
+    ]);
+    expect(JSON.stringify(all)).not.toContain("secret-frame");
+  });
+
   test.each([
     ["only the required fields", { message: "Boom" }],
     ["every field", {

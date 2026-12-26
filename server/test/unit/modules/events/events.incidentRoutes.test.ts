@@ -8,7 +8,7 @@ import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 vi.mock("../../../../src/modules/events/events.service");
 
 const ID = "64b7f0c2a1b2c3d4e5f60718";
-const answer = { events: [], pagination: { page: 1, limit: 10, total: 0 } };
+const answer = { data: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0, hasNextPage: false } };
 
 beforeEach(() => {
   vi.resetAllMocks();

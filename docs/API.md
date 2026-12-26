@@ -238,7 +238,7 @@ Lists the incidents of one project.
 | `environment` | no | An environment id, or `unknown` for incidents with no environment |
 | `sort` | no | `updated` (default), `newest`, `oldest`, `severity-desc`, `severity-asc` |
 
-- **Response 200:** an array of Incident objects.
+- **Response 200:** an array of Incident objects. Automatic incidents include `occurrenceCount`, `firstSeenAt` and `lastSeenAt`. Events and stack traces are never in the list; read them from [`GET /api/incidents/:incidentId/events`](#get-apiincidentsincidentidevents).
 - **Errors:** `400` missing or invalid parameter.
 
 ### POST /api/incidents
@@ -267,7 +267,7 @@ Creates an incident. The server sets `number`, `status` (`open`), `source` (`man
 
 ### GET /api/incidents/:id
 
-- **Response 200:** the Incident object.
+- **Response 200:** the Incident object, plus `latestEvent`: the event named by `latestEventId`, with the same fields as an event in [`GET /api/incidents/:incidentId/events`](#get-apiincidentsincidentidevents) (error context and `stackTrace`). It is `null` for a manual incident, and when that event is missing (for example, its save failed). Only this answer has `latestEvent`; the list and the answers to changes do not, and it is not stored in the incident.
 - **Errors:** `400` bad id, `404` unknown incident.
 
 ### PATCH /api/incidents/:id
@@ -306,7 +306,7 @@ The events that belong to one incident, one page at a time.
 
 - **Query:** `page`, a whole number from 1 to 100000 (default 1), `limit`, from 1 to 50 (default 10), and `sort`: `newest` (default) or `oldest`. Anything else is a `400`; a field name is not accepted as `sort`.
 - **Order:** by `receivedAt`. Events received in the same millisecond are ordered by their id, in the same direction, so the order is always the same.
-- **Response 200:** `{ "events": [...], "pagination": { "page": 1, "limit": 10, "total": 57 } }`. `pagination.total` counts the events on all pages. Each event has `id`, `incidentId`, `projectId`, `type`, `message`, `receivedAt`, `timestamp` and, when they were sent, `errorName`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion` and `stackTrace`. `apiKeyId`, `environmentId` and `fingerprint` are not sent. A manual incident, and a page after the last one, give an empty `events`.
+- **Response 200:** `{ "data": [...], "pagination": { "page": 1, "limit": 10, "total": 57, "totalPages": 6, "hasNextPage": true } }`. `total` counts the events on all pages; `totalPages` is `0` when there are none. Each event has `id`, `incidentId`, `projectId`, `type`, `message`, `receivedAt`, `timestamp` and, when they were sent, `errorName`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion` and `stackTrace`. `apiKeyId`, `environmentId` and `fingerprint` are not sent. A manual incident, and a page after the last one, give an empty `data`.
 - **Errors:** `400` bad id, page, limit or sort; `404` unknown incident.
 
 ### DELETE /api/incidents/:id

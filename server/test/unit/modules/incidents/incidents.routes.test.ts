@@ -163,7 +163,7 @@ describe("POST /api/incidents", () => {
 
 describe("GET /api/incidents/:id", () => {
   test("returns the incident", async () => {
-    vi.mocked(service.getIncident).mockResolvedValue(incident as never);
+    vi.mocked(service.getIncidentDetails).mockResolvedValue(incident as never);
 
     const response = await request(app).get(`/api/incidents/${ID}`);
 
@@ -172,7 +172,7 @@ describe("GET /api/incidents/:id", () => {
   });
 
   test("answers 404 when there is no such incident", async () => {
-    vi.mocked(service.getIncident).mockRejectedValue(new NotFoundError("Incident"));
+    vi.mocked(service.getIncidentDetails).mockRejectedValue(new NotFoundError("Incident"));
 
     const response = await request(app).get(`/api/incidents/${ID}`);
 
@@ -185,7 +185,7 @@ describe("GET /api/incidents/:id", () => {
 
     expect(response.status).toBe(400);
     expect(fieldsOf(response)).toEqual(["params.id"]);
-    expect(service.getIncident).not.toHaveBeenCalled();
+    expect(service.getIncidentDetails).not.toHaveBeenCalled();
   });
 });
 

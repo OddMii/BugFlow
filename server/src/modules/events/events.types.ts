@@ -1,3 +1,5 @@
+import type { PaginatedResponse } from "../../shared/http/pagination";
+
 export const EVENT_TYPES = ["error"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -29,10 +31,7 @@ export interface Event {
 // An event as GET /api/incidents/:incidentId/events sends it.
 export type IncidentEventItem = Omit<Event, "apiKeyId" | "environmentId" | "fingerprint">;
 
-export interface EventPage {
-  events: IncidentEventItem[];
-  pagination: { page: number; limit: number; total: number };
-}
+export type IncidentEventsResponse = PaginatedResponse<IncidentEventItem>;
 
 // What the API answers after saving an event.
 export interface EventAck {

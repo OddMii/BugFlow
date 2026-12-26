@@ -7,12 +7,13 @@ import type { IncidentEvent } from "../incidents";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { isDuplicateKeyError } from "../../shared/database/isDuplicateKeyError";
 import { runInTransaction } from "../../shared/database/transaction";
+import { toPaginatedResponse } from "../../shared/http/pagination";
 import { retry } from "../../shared/retry";
 import { toEventResponse, toIncidentEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
 import { normalizeMessage } from "./events.normalize";
-import type { ConnectionStatus, Event, EventAck, EventInput, EventPage, EventSort, EventStats } from "./events.types";
+import type { ConnectionStatus, Event, EventAck, EventInput, EventSort, EventStats, IncidentEventItem, IncidentEventsResponse } from "./events.types";
 
 export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey: boolean): ConnectionStatus => {
   if (activeApiKeys === 0) return "offline";
@@ -152,13 +153,23 @@ const SORT_ORDERS: Record<EventSort, Record<"receivedAt" | "_id", 1 | -1>> = {
   oldest: { receivedAt: 1, _id: 1 },
 };
 
-export const listIncidentEvents = async (incidentId: string, page: number, limit: number, sort: EventSort): Promise<EventPage> => {
+export const listIncidentEvents = async (
+  incidentId: string,
+  page: number,
+  limit: number,
+  sort: EventSort,
+): Promise<IncidentEventsResponse> => {
   await assertIncidentExists(incidentId);
   const [stored, total] = await Promise.all([
     EventModel.find({ incidentId }).sort(SORT_ORDERS[sort]).skip((page - 1) * limit).limit(limit).lean(),
     EventModel.countDocuments({ incidentId }),
   ]);
-  return { events: stored.map(toIncidentEventResponse), pagination: { page, limit, total } };
+  return toPaginatedResponse(stored.map(toIncidentEventResponse), page, limit, total);
+};
+
+export const findIncidentEvent = async (incidentId: string, eventId: string): Promise<IncidentEventItem | null> => {
+  const stored = await EventModel.findOne({ _id: eventId, incidentId }).lean();
+  return stored ? toIncidentEventResponse(stored) : null;
 };
 
 export const getEventStats = async (projectId: string): Promise<EventStats> => {

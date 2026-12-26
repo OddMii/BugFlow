@@ -1,5 +1,6 @@
 import type { STATUS_OPTIONS } from '../constants/bugReportOptions';
 import type { Environment } from '../../../types/environment.types';
+import type { PaginatedResponse } from '../../../types/pagination.types';
 import type { BugCategory, BugSeverity } from './bugReport.types';
 
 export type IncidentStatus = (typeof STATUS_OPTIONS)[number];
@@ -12,6 +13,26 @@ export interface IncidentStatusChange {
   changedAt: string;
   note?: string;
   triggeredBy?: 'user' | 'system';
+}
+
+// One event of an incident, with its error context.
+export interface IncidentEvent {
+  id: string;
+  incidentId: string;
+  projectId: string;
+  type: string;
+  message: string;
+  errorName?: string;
+  stackTrace?: string;
+  environment?: string;
+  service?: string;
+  endpoint?: string;
+  method?: string;
+  statusCode?: number;
+  responseTime?: number;
+  appVersion?: string;
+  timestamp: string;
+  receivedAt: string;
 }
 
 export interface Incident {
@@ -43,3 +64,13 @@ export interface Incident {
   statusHistory?: IncidentStatusChange[];
 }
 
+// What GET /api/incidents/:id answers.
+export interface IncidentDetails extends Incident {
+  latestEvent?: IncidentEvent | null;
+}
+
+// Events are always sorted by the time the server received them.
+export type IncidentEventSort = 'newest' | 'oldest';
+
+// What GET /api/incidents/:incidentId/events answers.
+export type IncidentEventsResponse = PaginatedResponse<IncidentEvent>;

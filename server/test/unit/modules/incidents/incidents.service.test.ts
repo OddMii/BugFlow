@@ -7,8 +7,10 @@ import {
   deleteIncident,
   deleteIncidentsOfProject,
   getIncident,
+  getIncidentDetails,
   listIncidents,
   onIncidentDeleted,
+  setLatestEventFinder,
   updateIncident,
 } from "../../../../src/modules/incidents/incidents.service";
 import * as projects from "../../../../src/modules/projects";
@@ -133,6 +135,43 @@ describe("getIncident", () => {
     vi.spyOn(IncidentModel, "findById").mockResolvedValue(null);
 
     await expect(getIncident(ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("getIncidentDetails", () => {
+  const EVENT_ID = "64b7f0c2a1b2c3d4e5f60720";
+  const event = { id: EVENT_ID, type: "error", message: "Boom", timestamp: "2026-12-26T10:00:00.000Z", receivedAt: "2026-12-26T10:00:00.000Z" };
+  const finder = vi.fn();
+  beforeEach(() => setLatestEventFinder(finder));
+  afterEach(() => setLatestEventFinder(async () => null));
+
+  test("adds the latest event to the fields of an automatic incident", async () => {
+    const { incident } = loadIncident(existingIncident({ source: "automatic", latestEventId: EVENT_ID }));
+    finder.mockResolvedValue(event);
+
+    expect(await getIncidentDetails(ID)).toEqual({ ...incident.toJSON(), latestEvent: event });
+    expect(finder).toHaveBeenCalledWith(ID, EVENT_ID);
+  });
+
+  test("gives null when the event is missing", async () => {
+    loadIncident(existingIncident({ source: "automatic", latestEventId: EVENT_ID }));
+    finder.mockResolvedValue(null);
+
+    expect(await getIncidentDetails(ID)).toMatchObject({ title: "Checkout fails", latestEvent: null });
+  });
+
+  test("looks for no event for a manual incident", async () => {
+    loadIncident();
+
+    expect((await getIncidentDetails(ID)).latestEvent).toBeNull();
+    expect(finder).not.toHaveBeenCalled();
+  });
+
+  test("a failed database read is still an error, not a missing event", async () => {
+    loadIncident(existingIncident({ source: "automatic", latestEventId: EVENT_ID }));
+    finder.mockRejectedValue(new Error("connection lost"));
+
+    await expect(getIncidentDetails(ID)).rejects.toThrow("connection lost");
   });
 });
 

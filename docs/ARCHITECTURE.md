@@ -49,7 +49,8 @@ How modules work together without knowing each other:
 - **Opening or updating an incident:** before saving an event, `events` calls `upsertAutomaticIncident` from `incidents`. See [Event processing pipeline](#event-processing-pipeline).
 - **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
-- **Events of an incident:** `events` has a third router (`incidentEventsRouter`, mounted at `/api/incidents/:incidentId/events`). It uses `assertIncidentExists` from `incidents`.
+- **Events of an incident:** `events` has a third router (`incidentEventsRouter`, mounted at `/api/incidents/:incidentId/events`). Its request is handled by `events.incidentController.ts`. It uses `assertIncidentExists` from `incidents`.
+- **Latest event of an incident:** `GET /api/incidents/:id` adds `latestEvent`. `events` already imports `incidents`, so `incidents` cannot import it back; `app.ts` connects `findIncidentEvent` (events) through `setLatestEventFinder` (incidents). The event is read when asked for and never copied into the incident; a missing one gives `null`.
 - **Deleting an incident:** `incidents` announces it (`onIncidentDeleted`). `app.ts` connects that to `unlinkEventsOfIncident`. See [Events of an incident](#events-of-an-incident).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
@@ -185,7 +186,7 @@ What happens in `POST /api/events`, in this order. The external app sees none of
 **Without transactions.** They need a replica set or a sharded cluster (Atlas is one). A plain local MongoDB (standalone) refuses them. BugFlow notices this on the first try, remembers it until it reconnects, and runs the steps one by one (`storeStepByStep`):
 
 - A failed save is tried twice more, after 100 ms and 300 ms (`retry`), with the same event id, so it cannot be saved twice. The counting is never repeated.
-- **Known limit:** if every try fails, the incident already counted the event. `occurrenceCount` is then one too high, and `latestEventId` can name an event that was not saved.
+- **Known limit:** if every try fails, the incident already counted the event. `occurrenceCount` is then one too high, and `latestEventId` can name an event that was not saved; the details then answer `latestEvent: null`.
 
 **Not covered: the same request sent twice.** If the app sends an event again, for example because it never got the answer, it is saved and counted as a new event. Preventing that needs an idempotency key, which is not built.
 
@@ -223,7 +224,7 @@ When an event arrives and no automatic incident of the project has its fingerpri
 An event stores the id of its incident in `incidentId`. The incident does not hold a list of its events: there can be very many, and a MongoDB document is limited to 16 MB.
 
 - **Linking:** `upsertAutomaticIncident` gives back the incident's id, and the event is saved with it, in one write. Failures are described in [Event processing pipeline](#event-processing-pipeline). Events saved before this feature have no link.
-- **Reading:** `GET /api/incidents/:incidentId/events` reads one page. The index `incidentId + receivedAt` (newest first) gives the page already in order.
+- **Reading:** `GET /api/incidents/:incidentId/events` reads one page, with `sort=newest` (default) or `sort=oldest`. The order is by `receivedAt`, then `_id`, because two events can be received in the same millisecond. The index `incidentId + receivedAt + _id` gives the page already in order; MongoDB reads it backwards for oldest first. It replaced the index `incidentId + receivedAt`, which `dropReplacedEventIndex` removes when the server starts.
 - **Deleting an incident keeps its events.** Only `incidentId` is removed, so the integration history and the project's event counts stay. The same error can later open a new incident; the old events are not added to it.
 - **No broken links:** the links are removed and the incident is deleted in one transaction when the database supports it. Without transactions the links go first, so a failure in between never leaves a link to a missing incident.
 - **An event that arrives during the deletion:** the links are removed once more after the deletion, and after saving an event the server checks that the incident still exists, removing the link if not. One of the two always catches it. The second check is needed only without transactions: with them, the deletion and the event change the same incident, so MongoDB makes one wait for the other.

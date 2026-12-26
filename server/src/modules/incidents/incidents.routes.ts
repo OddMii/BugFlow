@@ -11,7 +11,7 @@ import {
   changeIncidentStatus,
   createIncident,
   deleteIncident,
-  getIncident,
+  getIncidentDetails,
   listIncidents,
   updateIncident,
 } from "./incidents.service";
@@ -27,7 +27,7 @@ incidentsRouter.post("/", validate({ body: createIncidentBody }), async (req, re
 });
 
 incidentsRouter.get("/:id", validate({ params: incidentIdParams }), async (req, res) => {
-  res.json(await getIncident(req.params.id));
+  res.json(await getIncidentDetails(req.params.id));
 });
 
 incidentsRouter.patch("/:id", validate({ params: incidentIdParams, body: updateIncidentBody }), async (req, res) => {

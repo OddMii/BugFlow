@@ -5,6 +5,7 @@ export {
   deleteIncidentsOfProject,
   incidentExists,
   onIncidentDeleted,
+  setLatestEventFinder,
 } from "./incidents.service";
 export { upsertAutomaticIncident } from "./incidents.automatic.service";
 export type { IncidentEvent } from "./incidents.automatic";

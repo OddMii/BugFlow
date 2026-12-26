@@ -87,8 +87,8 @@ describe("event model", () => {
     expect(indexes).toContainEqual({ apiKeyId: 1, receivedAt: -1 });
   });
 
-  test("has an index for the events of an incident, newest first", () => {
-    expect(EventModel.schema.indexes().map(([fields]) => fields)).toContainEqual({ incidentId: 1, receivedAt: -1 });
+  test("has an index for the events of an incident that also covers the tie-break", () => {
+    expect(EventModel.schema.indexes().map(([fields]) => fields)).toContainEqual({ incidentId: 1, receivedAt: -1, _id: -1 });
   });
 
   test("has an index for project and fingerprint that is not unique", () => {

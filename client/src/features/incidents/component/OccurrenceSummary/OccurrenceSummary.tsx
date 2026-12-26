@@ -1,8 +1,7 @@
-import { Summary, Note } from './OccurrenceSummary.styled';
+import { Summary } from './OccurrenceSummary.styled';
 import { Card, Label, Value } from '../IncidentStats/IncidentStats.styled';
-import { formatSeenDay, formatSeenTime } from '../../utils/formatSeenDate';
+import { formatSeenDate } from '../../utils/formatSeenDate';
 import { getOccurrences } from '../../utils/getOccurrences';
-import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import type { Incident } from '../../types/incident.types';
 
 interface Props {
@@ -20,13 +19,11 @@ const OccurrenceSummary = ({ incident }: Props) => {
       </Card>
       <Card>
         <Label>First Seen</Label>
-        <Value>{formatSeenDay(firstSeenAt)}</Value>
-        <Note>{formatSeenTime(firstSeenAt)}</Note>
+        <Value>{formatSeenDate(firstSeenAt)}</Value>
       </Card>
       <Card>
         <Label>Last Seen</Label>
-        <Value>{formatRelativeTime(lastSeenAt)}</Value>
-        <Note>{formatSeenDay(lastSeenAt)}</Note>
+        <Value>{formatSeenDate(lastSeenAt)}</Value>
       </Card>
     </Summary>
   );

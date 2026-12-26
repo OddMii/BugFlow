@@ -8,7 +8,7 @@ import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 vi.mock("../../../../src/modules/events/events.service");
 
 const ID = "64b7f0c2a1b2c3d4e5f60718";
-const answer = { events: [], page: 1, limit: 20, total: 0 };
+const answer = { data: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0, hasNextPage: false } };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -16,23 +16,37 @@ beforeEach(() => {
 });
 
 describe("GET /api/incidents/:incidentId/events", () => {
-  test("gives the first 20 events by default", async () => {
+  test("gives the 10 newest events by default", async () => {
     const response = await request(app).get(`/api/incidents/${ID}/events`);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual(answer);
-    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 1, 20);
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 1, 10, "newest");
   });
 
   test("passes the page and the limit as numbers", async () => {
-    await request(app).get(`/api/incidents/${ID}/events?page=3&limit=100`);
+    await request(app).get(`/api/incidents/${ID}/events?page=3&limit=50`);
 
-    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 3, 100);
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 3, 50, "newest");
+  });
+
+  test.each(["newest", "oldest"])("passes sort=%s together with the page", async (sort) => {
+    await request(app).get(`/api/incidents/${ID}/events?page=2&limit=5&sort=${sort}`);
+
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 2, 5, sort);
+  });
+
+  test("rejects two sort values with 400", async () => {
+    const response = await request(app).get(`/api/incidents/${ID}/events?sort=newest&sort=oldest`);
+
+    expect(response.status).toBe(400);
+    expect(service.listIncidentEvents).not.toHaveBeenCalled();
   });
 
   test.each([
     ["page", "0"], ["page", "-1"], ["page", "abc"], ["page", "1.5"], ["page", "100001"],
-    ["limit", "0"], ["limit", "101"], ["limit", "abc"],
+    ["limit", "0"], ["limit", "51"], ["limit", "abc"],
+    ["sort", "receivedAt"], ["sort", "-_id"], ["sort", "message"], ["sort", "NEWEST"], ["sort", ""],
   ])("rejects %s=%s with 400", async (field, value) => {
     const response = await request(app).get(`/api/incidents/${ID}/events?${field}=${value}`);
 
@@ -52,5 +66,17 @@ describe("GET /api/incidents/:incidentId/events", () => {
     vi.mocked(service.listIncidentEvents).mockRejectedValue(new NotFoundError("Incident"));
 
     expect((await request(app).get(`/api/incidents/${ID}/events`)).status).toBe(404);
+  });
+  test.each([
+    ["a failed query", "MongoServerError", 500],
+    ["an unreachable database", "MongoNetworkError", 503],
+  ])("answers %s without the details of the error", async (_case, name, status) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(service.listIncidentEvents).mockRejectedValue(Object.assign(new Error("secret host"), { name }));
+
+    const response = await request(app).get(`/api/incidents/${ID}/events`);
+
+    expect(response.status).toBe(status);
+    expect(JSON.stringify(response.body)).not.toContain("secret host");
   });
 });

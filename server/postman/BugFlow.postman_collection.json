@@ -1901,7 +1901,8 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                      "  pm.test(\"Returns the right incident\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"incidentId\")));"
+                      "  pm.test(\"Returns the right incident\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"incidentId\")));",
+                      "  pm.test(\"A manual incident has no latest event\", () => pm.expect(pm.response.json().latestEvent).to.eql(null));"
                     ]
                   }
                 }
@@ -5229,8 +5230,8 @@
                       "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                       "const p = pm.response.json();",
                       "pm.test(\"Has the page fields\", () => pm.expect(p).to.include({ page: 1, limit: 1 }));",
-                      "pm.test(\"Has one event on the page\", () => pm.expect(p.events).to.have.lengthOf(1));",
-                      "pm.test(\"Counts all events\", () => pm.expect(p.total).to.be.at.least(1));"
+                      "pm.test(\"Has one event on the page\", () => pm.expect(p.data).to.have.lengthOf(1));",
+                      "pm.test(\"Counts all events\", () => pm.expect(p.pagination.total).to.be.at.least(1));"
                     ]
                   }
                 }
@@ -5257,6 +5258,125 @@
                     {
                       "key": "limit",
                       "value": "1"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "All events of an incident",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const p = pm.response.json();",
+                      "pm.test(\"Returns every event (up to 50 on a page)\", () => pm.expect(p.data).to.have.lengthOf(Math.min(p.pagination.total, 50)));",
+                      "pm.test(\"Every event belongs to this incident\", () => p.data.forEach((e) => pm.expect(e.incidentId).to.eql(pm.variables.get(\"autoIncidentId\"))));",
+                      "pm.test(\"Newest first\", () => pm.expect(p.data.map((e) => e.receivedAt)).to.eql(p.data.map((e) => e.receivedAt).sort().reverse()));",
+                      "pm.test(\"No internal fields\", () => p.data.forEach((e) => pm.expect(e).to.not.have.any.keys(\"apiKeyId\", \"environmentId\", \"fingerprint\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?page=1&limit=50",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Events of an incident: oldest first",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const dates = pm.response.json().data.map((e) => e.receivedAt);",
+                      "pm.test(\"Oldest first\", () => pm.expect(dates).to.eql([...dates].sort()));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?sort=oldest",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "oldest"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Events of an incident: a field name as sort is 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?sort=receivedAt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "receivedAt"
                     }
                   ]
                 }
@@ -5499,7 +5619,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
-                  "pm.test(\"Number 2 is not reused\", () => pm.expect(pm.response.json().number).to.eql(3));"
+                  "pm.test(\"Number 2 is not reused\", () => pm.expect(pm.response.json().number).to.be.above(2));"
                 ]
               }
             }

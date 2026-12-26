@@ -1,5 +1,10 @@
+import type { PaginatedResponse } from "../../shared/http/pagination";
+
 export const EVENT_TYPES = ["error"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+export const EVENT_SORTS = ["newest", "oldest"] as const;
+export type EventSort = (typeof EVENT_SORTS)[number];
 
 export interface Event {
   id: string;
@@ -23,12 +28,10 @@ export interface Event {
   receivedAt: string; // ISO date
 }
 
-export interface EventPage {
-  events: Event[];
-  page: number;
-  limit: number;
-  total: number; // events on all pages
-}
+// An event as GET /api/incidents/:incidentId/events sends it.
+export type IncidentEventItem = Omit<Event, "apiKeyId" | "environmentId" | "fingerprint">;
+
+export type IncidentEventsResponse = PaginatedResponse<IncidentEventItem>;
 
 // What the API answers after saving an event.
 export interface EventAck {

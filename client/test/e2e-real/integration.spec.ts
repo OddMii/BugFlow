@@ -1,4 +1,5 @@
 import { REAL_API } from '../../playwright.real.config';
+import { isIncidentDetails, isIncidentEventsResponse } from '../../src/features/incidents/utils/isIncidentList';
 import { expect, seedProject, test } from './fixtures';
 
 const sendEvent = (request: import('@playwright/test').APIRequestContext, key: string, data: object) =>
@@ -92,4 +93,25 @@ test('deleting the project removes its keys and events from the server', async (
   expect((await request.delete(`${REAL_API}/api/projects/${project.id}`)).status()).toBe(204);
   expect((await sendEvent(request, key, { type: 'error', message: 'again' })).status()).toBe(401);
   expect((await request.get(`${REAL_API}/api/projects/${project.id}/events`)).status()).toBe(404);
+});
+
+// The real answers must pass the same checks the app uses.
+test('the client can read the details and the events of an automatic incident', async ({ page, request }) => {
+  const project = await seedProject(request, { name: 'Orbit' });
+  await page.goto(`/${project.id}/integration`);
+  const key = await createKeyInUi(page, 'Orbit key');
+  const event = {
+    type: 'error', message: 'Database connection failed', errorName: 'Error', stackTrace: 'Error: at connect',
+    environment: 'Production', service: 'users', endpoint: '/api/users', method: 'GET', statusCode: 500,
+    responseTime: 120, appVersion: '1.2.0',
+  };
+  const { incidentId } = await (await sendEvent(request, key, event)).json();
+
+  const details: unknown = await (await request.get(`${REAL_API}/api/incidents/${incidentId}`)).json();
+  const events: unknown = await (await request.get(`${REAL_API}/api/incidents/${incidentId}/events`)).json();
+
+  expect(isIncidentDetails(details)).toBe(true);
+  expect(details).toMatchObject({ occurrenceCount: 1, latestEvent: event });
+  expect(isIncidentEventsResponse(events)).toBe(true);
+  expect(events).toMatchObject({ data: [event], pagination: { total: 1 } });
 });

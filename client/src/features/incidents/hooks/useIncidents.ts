@@ -6,7 +6,7 @@ import { getProjectIncidents } from '../utils/getProjectIncidents';
 import { getIncidentKey } from '../utils/incidentQueryKey';
 import { getProjectIncidentsKey } from '../../../api/incidentQueryKeys';
 import type { IncidentDraft } from '../utils/createIncident';
-import type { Incident, IncidentStatus } from '../types/incident.types';
+import type { Incident, IncidentDetails, IncidentStatus } from '../types/incident.types';
 
 // The server is the source of truth. The mutations resolve when the server accepted the change and reject with an ApiError otherwise.
 const useIncidents = (projectId: string) => {
@@ -25,7 +25,13 @@ const useIncidents = (projectId: string) => {
   const replace = useCallback(
     (updated: Incident) => {
       setData((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      queryClient.setQueryData(getIncidentKey(updated.id), updated);
+      // Only the details answer has latestEvent, so keep the one on screen and load the details again.
+      const key = getIncidentKey(updated.id);
+      queryClient.setQueryData<IncidentDetails>(
+        key,
+        (current: IncidentDetails | undefined) => current && { ...updated, latestEvent: current.latestEvent },
+      );
+      void queryClient.invalidateQueries({ queryKey: key, exact: true });
       refreshList();
     },
     [setData, queryClient, refreshList],
@@ -35,7 +41,7 @@ const useIncidents = (projectId: string) => {
     async (draft: IncidentDraft) => {
       const created = await incidentsApi.createIncident(projectId, draft);
       setData((current) => [...current, created]);
-      queryClient.setQueryData(getIncidentKey(created.id), created);
+      queryClient.setQueryData<IncidentDetails>(getIncidentKey(created.id), { ...created, latestEvent: null });
       refreshList();
     },
     [projectId, setData, queryClient, refreshList],

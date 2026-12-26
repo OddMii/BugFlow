@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import app from "../../src/app";
 import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
-import EventModel from "../../src/modules/events/events.model";
+import EventModel, { dropReplacedEventIndex } from "../../src/modules/events/events.model";
 import { deleteIncident, onIncidentDeleted } from "../../src/modules/incidents/incidents.service";
 import { changeStatus, createIncident, createProject, MISSING_ID } from "./helpers";
 import { clearTestDb, connectTestDb, dropAndDisconnect, hasTransactions } from "./testDb";
@@ -59,7 +59,7 @@ describe("linking events to incidents", () => {
 
     const [incident] = await list();
     expect(incident?.occurrenceCount).toBe(15);
-    expect((await eventsOf(incident?.id ?? "")).body.total).toBe(15);
+    expect((await eventsOf(incident?.id ?? "")).body.pagination.total).toBe(15);
   });
 
   test("every accepted event is linked to the incident with its project and fingerprint, and is found by the incident id", async () => {
@@ -93,9 +93,9 @@ describe("linking events to incidents", () => {
     const fetched: string[] = [];
     for (const { _id, occurrenceCount, latestEventId } of incidents) {
       const { body } = await request(app).get(`/api/incidents/${_id}/events`).expect(200);
-      const ids = body.events.map(({ id }: { id: string }) => id);
+      const ids = body.data.map(({ id }: { id: string }) => id);
       expect(occurrenceCount).toBe(3);
-      expect(body.total).toBe(3);
+      expect(body.pagination.total).toBe(3);
       expect(ids).toContain(String(latestEventId));
       fetched.push(...ids);
     }
@@ -116,7 +116,7 @@ describe("linking events to incidents", () => {
       expect(spy).toHaveBeenCalledTimes(3);
       expect(incident?.occurrenceCount).toBe(1);
       const { body } = await eventsOf(incident?.id ?? "");
-      expect(body.events.map((event: { id: string }) => event.id)).toEqual([receipt.id]);
+      expect(body.data.map((event: { id: string }) => event.id)).toEqual([receipt.id]);
     } finally {
       spy.mockRestore();
     }
@@ -141,37 +141,107 @@ describe("GET /api/incidents/:incidentId/events", () => {
 
     const pages = await Promise.all([1, 2, 3, 4].map(async (page) => (await eventsOf(id, { page, limit: 2 }).expect(200)).body));
 
-    expect(pages.map(({ events }) => events.map((event: { message: string }) => event.message)))
+    expect(pages.map(({ data }) => data.map((event: { message: string }) => event.message)))
       .toEqual([["Event 4", "Event 3"], ["Event 2", "Event 1"], ["Event 0"], []]);
-    expect(pages[1]).toMatchObject({ page: 2, limit: 2, total: 5 });
+    expect(pages[1]).toMatchObject({ pagination: { page: 2, limit: 2, total: 5, totalPages: 3, hasNextPage: true } });
   });
 
-  test("events with the same date appear once each", async () => {
+  test.each([
+    ["no parameters", {}, 10, { page: 1, limit: 10, total: 55, totalPages: 6, hasNextPage: true }],
+    ["a smaller limit", { limit: 3 }, 3, { page: 1, limit: 3, total: 55, totalPages: 19, hasNextPage: true }],
+    ["the largest limit", { limit: 50 }, 50, { page: 1, limit: 50, total: 55, totalPages: 2, hasNextPage: true }],
+    ["the last page", { page: 2, limit: 50 }, 5, { page: 2, limit: 50, total: 55, totalPages: 2, hasNextPage: false }],
+    ["a page after the last", { page: 9 }, 0, { page: 9, limit: 10, total: 55, totalPages: 6, hasNextPage: false }],
+  ])("with %s returns the right amount and pagination", async (_case, query, count, pagination) => {
     const { project, eventsOf, saveEvents } = await setup();
     const { id } = await createIncident(project.id);
-    await saveEvents(id, Array.from({ length: 9 }, () => new Date("2026-12-01T10:00:00.000Z")));
+    await saveEvents(id, Array.from({ length: 55 }, (_, second) => new Date(Date.UTC(2026, 11, 1, 10, 0, second))));
+
+    const { body } = await eventsOf(id, query).expect(200);
+
+    expect(body.data).toHaveLength(count);
+    expect(body.pagination).toEqual(pagination);
+  });
+
+  test("refuses a limit over 50", async () => {
+    const { project, eventsOf } = await setup();
+    const { id } = await createIncident(project.id);
+
+    await eventsOf(id, { limit: 51 }).expect(400);
+  });
+
+  test("pages through the events, oldest first", async () => {
+    const { project, eventsOf, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    await saveEvents(id, [3, 1, 2].map((minute) => new Date(Date.UTC(2026, 11, 1, 10, minute))));
+
+    const pages = await Promise.all([1, 2].map(async (page) => (await eventsOf(id, { page, limit: 2, sort: "oldest" }).expect(200)).body));
+
+    expect(pages.map(({ data }) => data.map((event: { message: string }) => event.message)))
+      .toEqual([["Event 1", "Event 2"], ["Event 0"]]);
+  });
+
+  test.each([
+    ["oldest", Array.from({ length: 10 }, (_, i) => `Event ${10 + i}`)],
+    ["newest", Array.from({ length: 10 }, (_, i) => `Event ${14 - i}`)],
+  ])("sorts all the events before it cuts the page: page=2&limit=10&sort=%s", async (sort, expected) => {
+    const { project, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    await saveEvents(id, Array.from({ length: 25 }, (_, second) => new Date(Date.UTC(2026, 11, 1, 10, 0, second))));
+
+    const { body } = await request(app).get(`/api/incidents/${id}/events?page=2&limit=10&sort=${sort}`).expect(200);
+
+    expect(body.data.map((event: { message: string }) => event.message)).toEqual(expected);
+    expect(body.pagination).toEqual({ page: 2, limit: 10, total: 25, totalPages: 3, hasNextPage: true });
+  });
+
+  test("refuses to sort by a field name", async () => {
+    const { project, eventsOf } = await setup();
+    const { id } = await createIncident(project.id);
+
+    await eventsOf(id, { sort: "receivedAt" }).expect(400);
+  });
+
+  test.each(["newest", "oldest"])("events with the same date are ordered by id with sort=%s", async (sort) => {
+    const { project, eventsOf, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    const saved = await saveEvents(id, Array.from({ length: 9 }, () => new Date("2026-12-01T10:00:00.000Z")));
+    const expected = saved.map((event) => String(event._id)).sort();
+    if (sort === "newest") expected.reverse();
 
     const ids: string[] = [];
     for (const page of [1, 2, 3]) {
-      const { body } = await eventsOf(id, { page, limit: 3 });
-      ids.push(...body.events.map((event: { id: string }) => event.id));
+      const { body } = await eventsOf(id, { page, limit: 3, sort });
+      ids.push(...body.data.map((event: { id: string }) => event.id));
     }
-    expect(new Set(ids).size).toBe(9);
+    expect(ids).toEqual(expected);
   });
 
-  test("reads from the index and sorts nothing in memory", async () => {
+  test.each([1, -1] as const)("reads from the index and sorts nothing in memory (direction %i)", async (direction) => {
     const plan = JSON.stringify(
-      await EventModel.find({ incidentId: MISSING_ID }).sort({ receivedAt: -1 }).skip(2).limit(2).explain("queryPlanner"),
+      await EventModel.find({ incidentId: MISSING_ID }).sort({ receivedAt: direction, _id: direction }).skip(2).limit(2).explain("queryPlanner"),
     );
-    expect(plan).toContain("incidentId_1_receivedAt_-1");
+    expect(plan).toContain("incidentId_1_receivedAt_-1__id_-1");
     expect(plan).not.toContain('"stage":"SORT"');
+  });
+
+  test("the replaced index is dropped, the other indexes stay, and a second run is safe", async () => {
+    const names = async () => (await EventModel.collection.indexes()).map(({ name }) => name).sort();
+    const before = await names();
+    await EventModel.collection.createIndex({ incidentId: 1, receivedAt: -1 });
+    expect(await names()).toContain("incidentId_1_receivedAt_-1");
+
+    await dropReplacedEventIndex();
+    await dropReplacedEventIndex();
+
+    expect(await names()).toEqual(before);
   });
 
   test("a manual incident has no events, and an unknown one is a 404", async () => {
     const { project, eventsOf } = await setup();
     const { id } = await createIncident(project.id);
 
-    expect((await eventsOf(id).expect(200)).body).toEqual({ events: [], page: 1, limit: 20, total: 0 });
+    expect((await eventsOf(id).expect(200)).body).toEqual({ data: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0, hasNextPage: false } });
     await eventsOf(MISSING_ID).expect(404);
   });
 });
@@ -207,7 +277,7 @@ describe("deleting an incident", () => {
     const incidents = await list();
     expect(incidents).toEqual([expect.objectContaining({ number: 2, occurrenceCount: 1 })]);
     const { body } = await eventsOf(incidents[0]?.id ?? "");
-    expect(body.events.map((event: { id: string }) => event.id)).toEqual([receipt.id]);
+    expect(body.data.map((event: { id: string }) => event.id)).toEqual([receipt.id]);
   });
 
   test("an unknown incident is a 404 and changes no event", async () => {
@@ -279,5 +349,61 @@ describe("deleting an incident", () => {
     const links = (await storedEvents()).map(linkOf).filter(Boolean);
     expect(await storedEvents()).toHaveLength(21);
     expect(links.filter((id) => !existing.includes(String(id)))).toEqual([]);
+  });
+});
+
+test("each event of an incident has exactly the agreed fields", async () => {
+  const project = await createProject();
+  const { key } = await createApiKey(project.id, "Production server");
+  const sent = {
+    type: "error", message: "Database connection failed", errorName: "Error", environment: "Production",
+    service: "users-service", endpoint: "/api/users", method: "GET", statusCode: 500, responseTime: 120,
+    appVersion: "1.2.0", stackTrace: "Error: Database connection failed...", timestamp: "2026-12-26T10:00:00.000Z",
+  };
+  const receipt = (await request(app).post("/api/events").set("X-API-Key", key).send(sent).expect(201)).body;
+
+  const { body } = await request(app).get(`/api/incidents/${receipt.incidentId}/events`).expect(200);
+
+  expect(body.data).toEqual([
+    { ...sent, id: receipt.id, incidentId: receipt.incidentId, projectId: project.id, receivedAt: receipt.receivedAt },
+  ]);
+});
+
+describe("latestEvent in GET /api/incidents/:id", () => {
+  const detailsOf = async (id = "") => (await request(app).get(`/api/incidents/${id}`).expect(200)).body;
+
+  test("is the newest event, in the same shape as in the events list, and is not saved in the incident", async () => {
+    const { send, list, eventsOf } = await setup();
+    await send("User 1 not found");
+    const { body: receipt } = await send("User 2 not found");
+    const [incident] = await list();
+
+    const details = await detailsOf(incident?.id);
+
+    expect(details).toMatchObject({ ...incident, latestEventId: receipt.id });
+    expect(details.latestEvent).toEqual((await eventsOf(incident?.id ?? "")).body.data[0]);
+    expect(details.latestEvent).toMatchObject({ id: receipt.id, message: "User 2 not found" });
+    expect(await mongoose.connection.collection("incidents").findOne({})).not.toHaveProperty("latestEvent");
+  });
+
+  test("is null when the event is missing or belongs to another incident", async () => {
+    const { project, send, list } = await setup();
+    const { body: receipt } = await send("Boom");
+    const [incident] = await list();
+    const other = await createIncident(project.id);
+    const _id = new mongoose.Types.ObjectId(receipt.id as string);
+
+    await EventModel.updateOne({ _id }, { incidentId: other.id });
+    expect(await detailsOf(incident?.id)).toEqual({ ...incident, latestEvent: null });
+
+    await EventModel.deleteOne({ _id });
+    expect(await detailsOf(incident?.id)).toEqual({ ...incident, latestEvent: null });
+  });
+
+  test("is null for a manual incident", async () => {
+    const { project } = await setup();
+    const { id } = await createIncident(project.id);
+
+    expect((await detailsOf(id)).latestEvent).toBeNull();
   });
 });

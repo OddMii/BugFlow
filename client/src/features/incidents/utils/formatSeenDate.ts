@@ -8,6 +8,11 @@ export const formatSeenDay = (isoDate: string) => format(new Date(isoDate), 'MMM
 
 export const formatSeenAgo = (isoDate: string) => formatRelativeTime(isoDate).replace(/minutes?/, 'min');
 
+export const formatEventDate = (isoDate: string, now = new Date()) => {
+  const date = new Date(isoDate);
+  return format(date, isSameYear(date, now) ? 'MMM d, HH:mm:ss' : 'MMM d, yyyy, HH:mm:ss');
+};
+
 export const formatReportedDate = (isoDate: string, now = new Date()) => {
   const date = new Date(isoDate);
   return format(date, isSameYear(date, now) ? 'MMM d, h:mm a' : 'MMM d, yyyy, h:mm a');

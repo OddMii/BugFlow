@@ -18,6 +18,12 @@ export const theme = {
         investigating: { text: '#BE6018', background: '#FEF3C7' },
         resolved: { text: '#0D8D3C', background: '#DCFCE7' },
     },
+    statusCode: {
+        success: { text: '#15803D', background: '#DCFCE7' },
+        redirect: { text: '#1352DB', background: '#DBEAFE' },
+        clientError: { text: '#B45309', background: '#FEF3C7' },
+        serverError: { text: '#DC2626', background: '#FEE2E2' },
+    },
     source: {
         automatic: { text: '#0E7490', background: '#ECFEFF' },
         manual: { text: '#475569', background: '#F1F5F9' },

@@ -19,17 +19,18 @@ import ExpandableText from '../../../../components/ExpandableText/ExpandableText
 import GeneralInformation from '../GeneralInformation/GeneralInformation';
 import OccurrenceSummary from '../OccurrenceSummary/OccurrenceSummary';
 import ReportSummary from '../ReportSummary/ReportSummary';
+import ErrorContext from '../ErrorContext/ErrorContext';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
 import { theme } from '../../../../styles/theme';
 import { isValidUrl } from '../../../../utils/isValidUrl';
 import type { NumberedIncident } from '../../utils/getProjectIncidents';
-import type { IncidentStatus } from '../../types/incident.types';
+import type { IncidentDetails as IncidentWithEvent, IncidentStatus } from '../../types/incident.types';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
-  incident: NumberedIncident;
+  incident: NumberedIncident & Pick<IncidentWithEvent, 'latestEvent'>;
   environments: Environment[];
   onEdit: () => void;
   onDelete: () => void;
@@ -68,6 +69,7 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
             <h3 id="incident-description">Description</h3>
             <ExpandableText text={incident.description} />
           </Card>
+          <ErrorContext event={incident.latestEvent} />
           {(stepsToReproduce || hasResult) && (
             <Card aria-labelledby="incident-reproduction">
               <h3 id="incident-reproduction">Reproduction details</h3>

@@ -371,3 +371,30 @@ test.each([
   expect(screen.getByText(badge, { exact: true })).toBeInTheDocument();
   expect(screen.getByText(report)).toBeInTheDocument();
 });
+
+test('shows the error context of the latest event of an automatic incident', async () => {
+  await open({
+    source: 'automatic',
+    latestEventId: 'event-1',
+    latestEvent: {
+      id: 'event-1',
+      incidentId: incident.id,
+      projectId: incident.projectId,
+      type: 'error',
+      message: 'Connection lost',
+      service: 'users-service',
+      timestamp: '2026-12-26T11:34:00',
+      receivedAt: '2026-12-26T11:34:01',
+    },
+  } as Partial<Incident>);
+
+  const card = await screen.findByRole('region', { name: 'Error Context' });
+  expect(within(card).getByText('users-service')).toBeInTheDocument();
+});
+
+test('says the error context is unavailable when the incident has no event', async () => {
+  await open();
+
+  await screen.findByRole('heading', { name: incident.title });
+  expect(screen.getByText('Error context unavailable')).toBeInTheDocument();
+});

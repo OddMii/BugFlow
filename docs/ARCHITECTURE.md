@@ -49,6 +49,8 @@ How modules work together without knowing each other:
 - **Opening or updating an incident:** after saving an event, `events` calls `upsertAutomaticIncident` from `incidents`. See [Automatic incidents](#automatic-incidents).
 - **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
+- **Events of an incident:** `events` has a third router (`incidentEventsRouter`, mounted at `/api/incidents/:incidentId/events`). It uses `assertIncidentExists` from `incidents`.
+- **Deleting an incident:** `incidents` announces it (`onIncidentDeleted`). `app.ts` connects that to `unlinkEventsOfIncident`. See [Events of an incident](#events-of-an-incident).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
 Every request goes through `validate(...)` (Zod), and every error leaves through `errorHandler` in one shape: `{ "error": { "code", "message", "details?" } }`.
@@ -186,9 +188,19 @@ When an event is saved and no automatic incident of the project has its fingerpr
 - **The index really exists:** `ensureIndexes` (`server/src/shared/database/db.ts`) builds the indexes of all models before the server starts to listen. If one fails, for example because duplicates are already saved, the server does not start and says why.
 - If opening or updating the incident fails, the event is still saved and the app still gets `201`. The failure is logged, and the next event of the same error tries again.
 
+## Events of an incident
+
+An event stores the id of its incident in `incidentId`. The incident does not hold a list of its events: there can be very many, and a MongoDB document is limited to 16 MB.
+
+- **Linking:** `createEvent` saves the event, `upsertAutomaticIncident` gives back the incident's id, and the event is updated with it. If linking fails, it is tried twice more, after 100 ms and 300 ms (`retry` in `server/src/shared/retry.ts`). Only the link is repeated, never the counting, so an event is not counted twice. If every try fails, the event stays saved without a link and the failure is logged. Events saved before this feature have no link.
+- **Reading:** `GET /api/incidents/:incidentId/events` reads one page. The index `incidentId + receivedAt` (newest first) gives the page already in order.
+- **Deleting an incident keeps its events.** Only `incidentId` is removed, so the integration history and the project's event counts stay. The same error can later open a new incident; the old events are not added to it.
+- **No broken links:** the links are removed and the incident is deleted in one transaction when the database supports it. Without transactions the links go first, so a failure in between never leaves a link to a missing incident.
+- **An event that arrives during the deletion:** the links are removed once more after the deletion, and after linking an event the server checks that the incident still exists, removing the link if not. One of the two always catches it.
+
 ## Event fingerprint rules
 
-Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It decides whether an event opens an incident (see [Automatic incidents](#automatic-incidents)), but events are not linked yet: `incidentId` (the incident an event belongs to) exists on the event but nothing sets it. The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
+Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It decides whether an event opens an incident (see [Automatic incidents](#automatic-incidents)), and the event is then linked to that incident through `incidentId` (see [Events of an incident](#events-of-an-incident)). The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
 
 | Field | Included | How it is compared | Why |
 |---|---|---|---|

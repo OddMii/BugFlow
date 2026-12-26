@@ -23,6 +23,13 @@ export interface Event {
   receivedAt: string; // ISO date
 }
 
+export interface EventPage {
+  events: Event[];
+  page: number;
+  limit: number;
+  total: number; // events on all pages
+}
+
 // What the API answers after saving an event.
 export interface EventAck {
   id: string;

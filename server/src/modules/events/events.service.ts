@@ -1,26 +1,39 @@
 import type { ClientSession } from "mongoose";
 import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
-import { upsertAutomaticIncident } from "../incidents";
+import { assertIncidentExists, incidentExists, upsertAutomaticIncident } from "../incidents";
 import type { IncidentEvent } from "../incidents";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
+import { retry } from "../../shared/retry";
 import { toEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
 import { normalizeMessage } from "./events.normalize";
-import type { ConnectionStatus, Event, EventAck, EventInput, EventStats } from "./events.types";
+import type { ConnectionStatus, Event, EventAck, EventInput, EventPage, EventStats } from "./events.types";
 
 export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey: boolean): ConnectionStatus => {
   if (activeApiKeys === 0) return "offline";
   return hasEventFromActiveKey ? "connected" : "awaiting_first_event";
 };
 
+// Short waits, because the app that sent the event is waiting for the answer.
+const LINK_RETRY_DELAYS_MS = [100, 300];
+
+const linkToIncident = async (eventId: string, incidentId: string) => {
+  await EventModel.updateOne({ _id: eventId }, { $set: { incidentId } });
+  if (!(await incidentExists(incidentId))) {
+    await EventModel.updateOne({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
+  }
+};
+
 // The event is already saved, so a failure here must not make the app send it again.
 const reportToIncidents = async (event: IncidentEvent) => {
   try {
-    await upsertAutomaticIncident(event);
+    const incidentId = await upsertAutomaticIncident(event);
+    // Only the link is tried again: repeating the upsert could count the event twice.
+    if (incidentId) await retry(() => linkToIncident(event.id, incidentId), LINK_RETRY_DELAYS_MS);
   } catch (error) {
-    console.error(`No incident was created or updated for event ${event.id}:`, error instanceof Error ? error.message : error);
+    console.error(`Event ${event.id} was saved, but adding it to an incident failed:`, error instanceof Error ? error.message : error);
   }
 };
 
@@ -57,6 +70,11 @@ export const deleteEventsOfProject = async (projectId: string, session?: ClientS
   await EventModel.deleteMany({ projectId }, { session });
 };
 
+// Called when an incident is deleted: its events stay, only the link goes.
+export const unlinkEventsOfIncident = async (incidentId: string, session?: ClientSession) => {
+  await EventModel.updateMany({ incidentId }, { $unset: { incidentId: "" } }, { session });
+};
+
 // Called when environments are removed: the events lose the link, but keep the name the app sent.
 export const clearDeletedEnvironments = async (projectId: string, environmentIds: string[]) => {
   await EventModel.updateMany({ projectId, environmentId: { $in: environmentIds } }, { $set: { environmentId: null } });
@@ -67,6 +85,15 @@ export const listRecentEvents = async (projectId: string, limit: number): Promis
   await assertProjectExists(projectId);
   const stored = await EventModel.find({ projectId }).sort({ receivedAt: -1, _id: -1 }).limit(limit).lean();
   return stored.map(toEventResponse);
+};
+
+export const listIncidentEvents = async (incidentId: string, page: number, limit: number): Promise<EventPage> => {
+  await assertIncidentExists(incidentId);
+  const [stored, total] = await Promise.all([
+    EventModel.find({ incidentId }).sort({ receivedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    EventModel.countDocuments({ incidentId }),
+  ]);
+  return { events: stored.map(toEventResponse), page, limit, total };
 };
 
 export const getEventStats = async (projectId: string): Promise<EventStats> => {

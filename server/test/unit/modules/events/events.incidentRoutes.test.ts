@@ -1,0 +1,56 @@
+import request from "supertest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import app from "../../../../src/app";
+import * as service from "../../../../src/modules/events/events.service";
+import { NotFoundError } from "../../../../src/shared/http/httpErrors";
+
+// The service is replaced, so these tests check only the HTTP side.
+vi.mock("../../../../src/modules/events/events.service");
+
+const ID = "64b7f0c2a1b2c3d4e5f60718";
+const answer = { events: [], page: 1, limit: 20, total: 0 };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(service.listIncidentEvents).mockResolvedValue(answer);
+});
+
+describe("GET /api/incidents/:incidentId/events", () => {
+  test("gives the first 20 events by default", async () => {
+    const response = await request(app).get(`/api/incidents/${ID}/events`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(answer);
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 1, 20);
+  });
+
+  test("passes the page and the limit as numbers", async () => {
+    await request(app).get(`/api/incidents/${ID}/events?page=3&limit=100`);
+
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 3, 100);
+  });
+
+  test.each([
+    ["page", "0"], ["page", "-1"], ["page", "abc"], ["page", "1.5"], ["page", "100001"],
+    ["limit", "0"], ["limit", "101"], ["limit", "abc"],
+  ])("rejects %s=%s with 400", async (field, value) => {
+    const response = await request(app).get(`/api/incidents/${ID}/events?${field}=${value}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.details[0].field).toBe(`query.${field}`);
+    expect(service.listIncidentEvents).not.toHaveBeenCalled();
+  });
+
+  test("rejects a bad incident id with 400", async () => {
+    const response = await request(app).get("/api/incidents/nope/events");
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.details[0].field).toBe("params.incidentId");
+  });
+
+  test("answers 404 for an unknown incident", async () => {
+    vi.mocked(service.listIncidentEvents).mockRejectedValue(new NotFoundError("Incident"));
+
+    expect((await request(app).get(`/api/incidents/${ID}/events`)).status).toBe(404);
+  });
+});

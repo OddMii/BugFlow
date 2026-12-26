@@ -8,6 +8,7 @@ import {
   deleteIncidentsOfProject,
   getIncident,
   listIncidents,
+  onIncidentDeleted,
   updateIncident,
   upsertAutomaticIncident,
 } from "../../../../src/modules/incidents/incidents.service";
@@ -16,6 +17,10 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../src/s
 
 // There is no test database, so the model's database calls and the projects module are replaced.
 vi.mock("../../../../src/modules/projects");
+// The transaction just runs the work with a stand-in session.
+vi.mock("../../../../src/shared/database/transaction", () => ({
+  runInTransaction: (work: (session?: unknown) => Promise<unknown>) => work("session"),
+}));
 
 // Resets the replaced projects functions too, so an answer set in one test does not leak into the next.
 beforeEach(() => {
@@ -73,6 +78,12 @@ describe("upsertAutomaticIncident", () => {
   const duplicateKey = Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
   const matched = (matchedCount: number) => ({ matchedCount, upsertedCount: 0 }) as never;
   const upserted = { matchedCount: 0, upsertedCount: 1 } as never;
+  // The id is read after the event was counted.
+  const mockFound = (incident: object | null) =>
+    vi.spyOn(IncidentModel, "findOne").mockReturnValue({ lean: () => Promise.resolve(incident) } as never);
+  beforeEach(() => {
+    mockFound({ _id: ID });
+  });
   // Nothing matches while the incident does not exist: two checks with four updates each.
   const mockNoIncidentYet = () => {
     const updateOne = vi.spyOn(IncidentModel, "updateOne");
@@ -87,6 +98,22 @@ describe("upsertAutomaticIncident", () => {
 
     expect(updateOne.mock.calls).toEqual([latestUpdate]);
     expect(projects.reserveIncidentNumber).not.toHaveBeenCalled();
+  });
+
+  test("gives the id of the incident, also when it was just opened", async () => {
+    vi.spyOn(IncidentModel, "updateOne").mockResolvedValueOnce(matched(1));
+    expect(await upsertAutomaticIncident(event)).toBe(ID);
+
+    mockNoIncidentYet().mockResolvedValueOnce(upserted);
+    expect(await upsertAutomaticIncident(event)).toBe(ID);
+    expect(IncidentModel.findOne).toHaveBeenLastCalledWith(filter, { _id: 1 });
+  });
+
+  test("gives null when the incident was deleted right after the event was counted", async () => {
+    vi.spyOn(IncidentModel, "updateOne").mockResolvedValue(matched(1));
+    mockFound(null);
+
+    expect(await upsertAutomaticIncident(event)).toBeNull();
   });
 
   test("counts an event that is not the latest without changing latestEventId", async () => {
@@ -482,7 +509,45 @@ describe("deleteIncident", () => {
 
     await deleteIncident(ID);
 
-    expect(remove).toHaveBeenCalledWith(ID);
+    expect(remove).toHaveBeenCalledWith(ID, { session: "session" });
+  });
+
+  describe("with a listener", () => {
+    const listener = vi.fn();
+    let stop = () => {};
+    beforeEach(() => {
+      stop = onIncidentDeleted(listener);
+    });
+    afterEach(() => stop());
+
+    test("tells it before the delete, in the transaction, and once more after it", async () => {
+      const remove = vi.spyOn(IncidentModel, "findByIdAndDelete").mockResolvedValue(existingIncident());
+
+      await deleteIncident(ID);
+
+      expect(listener.mock.calls).toEqual([[ID, "session"], [ID, undefined]]);
+      const [before, after] = listener.mock.invocationCallOrder;
+      const removed = remove.mock.invocationCallOrder[0];
+      expect(before).toBeLessThan(removed ?? 0);
+      expect(after).toBeGreaterThan(removed ?? Infinity);
+    });
+
+    test("keeps the incident when the listener fails", async () => {
+      const remove = vi.spyOn(IncidentModel, "findByIdAndDelete");
+      listener.mockRejectedValueOnce(new Error("database down"));
+
+      await expect(deleteIncident(ID)).rejects.toThrow("database down");
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    test("only logs when the second call fails, because the incident is already deleted", async () => {
+      vi.spyOn(IncidentModel, "findByIdAndDelete").mockResolvedValue(existingIncident());
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      listener.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("database down"));
+
+      await expect(deleteIncident(ID)).resolves.toBeUndefined();
+      expect(log).toHaveBeenCalledOnce();
+    });
   });
 
   test("throws NotFoundError when there is no such incident", async () => {

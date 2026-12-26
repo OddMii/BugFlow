@@ -58,7 +58,8 @@ describe("POST /api/events", () => {
 
     const [raw] = await stored();
     expect(raw?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(raw).not.toHaveProperty("incidentId");
+    expect(raw?.incidentId).toBeDefined();
+    expect(String(raw?.incidentId)).not.toBe("64b7f0c2a1b2c3d4e5f60718");
   });
 
   test("still lists an event saved before fingerprints existed", async () => {

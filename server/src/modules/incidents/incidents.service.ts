@@ -1,5 +1,6 @@
 import type { ClientSession, QueryFilter, SortOrder, UpdateQuery } from "mongoose";
 import { assertProjectEnvironment, reserveIncidentNumber } from "../projects";
+import { runInTransaction } from "../../shared/database/transaction";
 import { ConflictError, NotFoundError } from "../../shared/http/httpErrors";
 import { toAutomaticIncident } from "./incidents.automatic";
 import type { IncidentEvent } from "./incidents.automatic";
@@ -58,6 +59,12 @@ export const getIncident = async (id: string) => {
   return incident;
 };
 
+export const incidentExists = async (id: string) => (await IncidentModel.exists({ _id: id })) !== null;
+
+export const assertIncidentExists = async (id: string) => {
+  if (!(await incidentExists(id))) throw new NotFoundError("Incident");
+};
+
 export const createIncident = async ({ projectId, ...fields }: CreateIncidentInput) => {
   if (fields.environmentId) await assertProjectEnvironment(projectId, fields.environmentId);
   // If saving fails after this, the number is simply skipped. Numbers are never reused.
@@ -72,7 +79,7 @@ const openingIncidents = new Map<string, Promise<void>>();
 
 const REOPENED_NOTE = "A new matching error was received.";
 
-export const upsertAutomaticIncident = async (event: IncidentEvent) => {
+export const upsertAutomaticIncident = async (event: IncidentEvent): Promise<string | null> => {
   const filter = { projectId: event.projectId, fingerprint: event.fingerprint, source: "automatic" as const };
   const { receivedAt } = event;
   const occurrence = { $inc: { occurrenceCount: 1 }, $min: { firstSeenAt: receivedAt }, $max: { lastSeenAt: receivedAt } };
@@ -134,10 +141,13 @@ export const upsertAutomaticIncident = async (event: IncidentEvent) => {
     if (!opening) {
       const work = openIncident().finally(() => openingIncidents.delete(key));
       openingIncidents.set(key, work);
-      return work;
+      await work;
+      break;
     }
     await opening.catch(() => undefined);
   }
+  const incident = await IncidentModel.findOne(filter, { _id: 1 }).lean();
+  return incident ? String(incident._id) : null;
 };
 
 export const updateIncident = async (id: string, input: UpdateIncidentInput) => {
@@ -175,13 +185,35 @@ export const changeIncidentStatus = async (id: string, { status, resolutionNote 
   if (updated) return updated;
 
   // No match: deleted or changed since we read it.
-  if (!(await IncidentModel.exists({ _id: id }))) throw new NotFoundError("Incident");
+  await assertIncidentExists(id);
   throw new ConflictError("The incident status was changed by someone else. Reload and try again");
 };
 
+type IncidentDeletedListener = (incidentId: string, session?: ClientSession) => Promise<void>;
+const incidentDeletedListeners: IncidentDeletedListener[] = [];
+
+export const onIncidentDeleted = (listener: IncidentDeletedListener) => {
+  incidentDeletedListeners.push(listener);
+  return () => {
+    incidentDeletedListeners.splice(incidentDeletedListeners.indexOf(listener), 1);
+  };
+};
+
+const notifyIncidentDeleted = async (id: string, session?: ClientSession) => {
+  for (const listener of incidentDeletedListeners) await listener(id, session);
+};
+
 export const deleteIncident = async (id: string) => {
-  const incident = await IncidentModel.findByIdAndDelete(id);
-  if (!incident) throw new NotFoundError("Incident");
+  await runInTransaction(async (session) => {
+    await notifyIncidentDeleted(id, session);
+    const incident = await IncidentModel.findByIdAndDelete(id, { session });
+    if (!incident) throw new NotFoundError("Incident");
+  });
+  try {
+    await notifyIncidentDeleted(id);
+  } catch (error) {
+    console.error(`Cleanup after deleting incident ${id} failed:`, error instanceof Error ? error.message : error);
+  }
 };
 
 // Called when a project is deleted: its incidents have nowhere to live anymore.

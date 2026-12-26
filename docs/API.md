@@ -300,7 +300,17 @@ The only way to change a status. The server writes the new status, the history r
 - **Response 200:** the updated Incident object, with a new `statusHistory` record.
 - **Errors:** `400` invalid status, or a note with a status other than `resolved`; `404` unknown incident; `409` the change is not allowed, or someone else changed the status at the same time.
 
+### GET /api/incidents/:incidentId/events
+
+The events that belong to one incident, newest first (by `receivedAt`), one page at a time.
+
+- **Query:** `page`, a whole number from 1 to 100000 (default 1), and `limit`, from 1 to 100 (default 20). Anything else is a `400`.
+- **Response 200:** `{ "events": [...], "page": 1, "limit": 20, "total": 57 }`. `total` counts the events on all pages. The events have the same fields as in [GET /api/projects/:projectId/events](#get-apiprojectsprojectidevents). A manual incident, and a page after the last one, give an empty `events`.
+- **Errors:** `400` bad id, page or limit; `404` unknown incident.
+
 ### DELETE /api/incidents/:id
+
+The incident's events are kept; they only lose their link to it. If the same error arrives again, a new incident is opened.
 
 - **Response 204:** no body.
 - **Errors:** `400` bad id, `404` unknown incident.
@@ -361,7 +371,7 @@ Saves one event. The external app calls it with its API key.
 - **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
 - **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
-- **Incident:** when no automatic incident of the project has the event's fingerprint, the server opens one; otherwise it updates `occurrenceCount`, `lastSeenAt` and `latestEventId` of the existing one, and reopens it if it was resolved before the event was received (see [Automatic incidents](ARCHITECTURE.md#automatic-incidents)). If that fails, the event is still saved and the answer is still `201`.
+- **Incident:** when no automatic incident of the project has the event's fingerprint, the server opens one; otherwise it updates `occurrenceCount`, `lastSeenAt` and `latestEventId` of the existing one, and reopens it if it was resolved before the event was received (see [Automatic incidents](ARCHITECTURE.md#automatic-incidents)). The event is then linked to that incident. If that fails, the event is still saved and the answer is still `201`.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
 - **Rate limits:** per IP address 300 requests a minute (checked before the key, so wrong keys count too) and per API key 100 requests a minute (checked after it). Over the limit gets `429` (`RATE_LIMIT_EXCEEDED`, "Too many requests") with `Retry-After` and `RateLimit-*` headers. The counts are in memory: they reset when the server restarts and are not shared between server instances. Behind a proxy the IP is the proxy's unless Express `trust proxy` is set.

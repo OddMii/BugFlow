@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createFingerprint } from "../../../../src/modules/events/events.fingerprint";
 import EventModel from "../../../../src/modules/events/events.model";
-import { clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listRecentEvents } from "../../../../src/modules/events/events.service";
+import { clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listIncidentEvents, listRecentEvents, unlinkEventsOfIncident } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 import * as incidents from "../../../../src/modules/incidents";
 import * as projects from "../../../../src/modules/projects";
@@ -103,6 +103,77 @@ describe("createEvent", () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
+  describe("linking to the incident", () => {
+    const incidentId = "64b7f0c2a1b2c3d4e5f60ccc";
+    const eventId = "64b7f0c2a1b2c3d4e5f60aaa";
+    const setup = () => {
+      vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+      return vi.spyOn(EventModel, "updateOne").mockResolvedValue({} as never);
+    };
+
+    test("saves the incident id on the event", async () => {
+      const updateOne = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
+      vi.mocked(incidents.incidentExists).mockResolvedValueOnce(true);
+
+      await createEvent(integration, { type: "error", message: "Boom" });
+
+      expect(updateOne.mock.calls).toEqual([[{ _id: eventId }, { $set: { incidentId } }]]);
+    });
+
+    test("removes the link when the incident was deleted in the meantime", async () => {
+      const updateOne = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
+      vi.mocked(incidents.incidentExists).mockResolvedValueOnce(false);
+
+      await createEvent(integration, { type: "error", message: "Boom" });
+
+      expect(updateOne).toHaveBeenLastCalledWith({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
+    });
+
+    test("saves no link when there is no incident", async () => {
+      const updateOne = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(null);
+
+      await createEvent(integration, { type: "error", message: "Boom" });
+
+      expect(updateOne).not.toHaveBeenCalled();
+    });
+
+    test("tries the link again after a failure, without counting the event twice", async () => {
+      const updateOne = setup().mockRejectedValueOnce(new Error("database down")).mockRejectedValueOnce(new Error("database down"));
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(incidents.upsertAutomaticIncident).mockClear().mockResolvedValueOnce(incidentId);
+      vi.mocked(incidents.incidentExists).mockResolvedValueOnce(true);
+
+      await createEvent(integration, { type: "error", message: "Boom" });
+
+      expect(updateOne.mock.calls).toEqual(Array(3).fill([{ _id: eventId }, { $set: { incidentId } }]));
+      expect(incidents.upsertAutomaticIncident).toHaveBeenCalledOnce();
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    test("tries again when checking the incident fails", async () => {
+      const updateOne = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
+      vi.mocked(incidents.incidentExists).mockRejectedValueOnce(new Error("database down")).mockResolvedValueOnce(false);
+
+      await createEvent(integration, { type: "error", message: "Boom" });
+
+      expect(updateOne).toHaveBeenLastCalledWith({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
+    });
+
+    test("logs once and still answers with a receipt when every try fails", async () => {
+      const updateOne = setup().mockRejectedValue(new Error("database down"));
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
+
+      expect((await createEvent(integration, { type: "error", message: "Boom" })).status).toBe("received");
+      expect(updateOne).toHaveBeenCalledTimes(3);
+      expect(log).toHaveBeenCalledOnce();
+    });
+  });
+
   test("links the environment by name", async () => {
     vi.mocked(projects.findEnvironmentIdByName).mockResolvedValue("64b7f0c2a1b2c3d4e5f60bbb");
     const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
@@ -132,6 +203,24 @@ test("deleteEventsOfProject deletes only the events of that project", async () =
   await deleteEventsOfProject(integration.projectId);
 
   expect(deleteMany.mock.calls[0]?.[0]).toEqual({ projectId: integration.projectId });
+});
+
+test("unlinkEventsOfIncident removes only the link, in the given session", async () => {
+  const updateMany = vi.spyOn(EventModel, "updateMany").mockResolvedValue({} as never);
+
+  await unlinkEventsOfIncident("64b7f0c2a1b2c3d4e5f60ccc", "session" as never);
+
+  expect(updateMany).toHaveBeenCalledWith(
+    { incidentId: "64b7f0c2a1b2c3d4e5f60ccc" }, { $unset: { incidentId: "" } }, { session: "session" },
+  );
+});
+
+test("listIncidentEvents is a 404 for an unknown incident", async () => {
+  vi.mocked(incidents.assertIncidentExists).mockRejectedValueOnce(new NotFoundError("Incident"));
+  const find = vi.spyOn(EventModel, "find");
+
+  await expect(listIncidentEvents("64b7f0c2a1b2c3d4e5f60ccc", 1, 20)).rejects.toBeInstanceOf(NotFoundError);
+  expect(find).not.toHaveBeenCalled();
 });
 
 test("createEvent sets timestamp to receivedAt when the sender gave none, and keeps the sender's one", async () => {

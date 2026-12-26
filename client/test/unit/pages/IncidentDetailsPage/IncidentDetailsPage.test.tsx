@@ -339,3 +339,17 @@ test('a refusal has no Try again button, and the page loads the incident again',
   userEvent.click(within(alert).getByRole('button', { name: 'Close' }));
   expect(await screen.findByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
 });
+
+test.each([
+  ['a manual incident', {}, '1'],
+  ['an automatic incident', { source: 'automatic', occurrenceCount: 48, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-02T09:30:00Z' }, '48'],
+] as [string, Partial<Incident>, string][])('shows the occurrences of %s under its title', async (_name, changes, count) => {
+  await open(changes);
+
+  const label = screen.getByText('Occurrences');
+  expect(label.nextElementSibling).toHaveTextContent(count);
+  expect(screen.getByText('First Seen')).toBeInTheDocument();
+  expect(screen.getByText('Last Seen')).toBeInTheDocument();
+  const title = screen.getByRole('heading', { name: incident.title });
+  expect(title.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

@@ -82,8 +82,8 @@ Project 1 ──── * Incident
 | `source` | `manual` or `automatic` (created from an event). Set by the server |
 | `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below. The model requires all five when `source` is `automatic` |
 | `occurrenceCount` | How many events belong to the incident, at least 1 |
-| `firstSeenAt`, `lastSeenAt` | When the error was received for the first and the last time |
-| `latestEventId` | The id of the last event received |
+| `firstSeenAt`, `lastSeenAt` | When the server received the error for the first and the last time (`receivedAt`, never the `timestamp` the app sent) |
+| `latestEventId` | The id of the event with the latest `receivedAt`, the same event as `lastSeenAt` |
 | `stepsToReproduce`, `expectedBehavior`, `actualBehavior`, `affectedUrl` | Optional |
 | `resolvedAt`, `resolutionNote` | Exist only while the status is `resolved` |
 | `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note`, `triggeredBy` (`user` or `system`; missing on older records; nothing writes `system` yet) |
@@ -176,7 +176,8 @@ When an event is saved and no automatic incident of the project has its fingerpr
 | `statusHistory` | empty |
 
 - A longer text is cut and ends with `…`. A one-character message becomes `Error: x`, because an incident text needs 2 characters.
-- **Repeated error (upsert):** when the error already has an incident, the event is still saved, and the incident is updated: `occurrenceCount` goes up by one, `lastSeenAt` and `latestEventId` move to the newest event, and `updatedAt` changes. Everything else stays, such as the status (also `resolved`) and a severity the user chose. No BUG number is used.
+- **Repeated error (upsert):** when the error already has an incident, the event is still saved, and the incident is updated: `occurrenceCount` goes up by one (`$inc`), `lastSeenAt` and `latestEventId` move to the newest event, and `updatedAt` changes. Everything else stays, such as the status (also `resolved`) and a severity the user chose. No BUG number is used.
+- **Order of events:** only `receivedAt` (the server's clock) counts, never the app's `timestamp`. Events can finish out of order, so `firstSeenAt` uses `$min` and `lastSeenAt` uses `$max`. `latestEventId` changes only when the event's `receivedAt` is not earlier than `lastSeenAt`, so both always describe the same event. An event that finishes late is still counted.
 - **No duplicates:** a unique index on `projectId + fingerprint` lets MongoDB refuse a second automatic incident for the same error, also when two events arrive at the same moment. The refused event is then counted on the existing incident. The index is partial (`source: "automatic"`), so manual incidents, which have no fingerprint, are not limited.
 - **BUG numbers:** when many events of a new error arrive together, the first one opens the incident and the others wait for it, so only one BUG number is used. The waiting works inside one server process; with several servers, each may skip one number.
 - **The index really exists:** `ensureIndexes` (`server/src/shared/database/db.ts`) builds the indexes of all models before the server starts to listen. If one fails, for example because duplicates are already saved, the server does not start and says why.

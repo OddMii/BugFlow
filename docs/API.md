@@ -217,8 +217,8 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
 | `source` | `manual` or `automatic`. Set by the server (`manual` for `POST /api/incidents`, `automatic` when an event opened it) |
 | `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below |
 | `occurrenceCount` | How many events belong to the incident, at least 1 |
-| `firstSeenAt`, `lastSeenAt` | When the error was received for the first and the last time |
-| `latestEventId` | The id of the last event received |
+| `firstSeenAt`, `lastSeenAt` | When the server received the error for the first and the last time (`receivedAt`, never the `timestamp` the app sent) |
+| `latestEventId` | The id of the event with the latest `receivedAt`, the same event as `lastSeenAt` |
 | `stepsToReproduce` | up to 2000 characters |
 | `expectedBehavior`, `actualBehavior` | up to 1000 characters each |
 | `affectedUrl` | a valid URL, up to 2048 characters |

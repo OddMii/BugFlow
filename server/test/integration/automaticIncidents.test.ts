@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import request from "supertest";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import app from "../../src/app";
 import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
 import IncidentModel from "../../src/modules/incidents/incidents.model";
@@ -163,6 +163,29 @@ describe("incidents created from events", () => {
     expect(after.lastSeenAt).toBe(events[1]?.receivedAt.toISOString());
   });
 
+  test("a repeated error changes only the occurrence fields and updatedAt", async () => {
+    const { send, list } = await setup();
+    await send({ message: "User 1 not found", statusCode: 404 });
+    const [before] = await list();
+    const { body: receipt } = await send({ message: "User 2 not found", statusCode: 500 });
+
+    const [after] = await list();
+    const { lastSeenAt, updatedAt } = after;
+    expect(after).toEqual({ ...before, occurrenceCount: 2, latestEventId: receipt.id, lastSeenAt, updatedAt });
+    expect(Date.parse(lastSeenAt)).toBeGreaterThan(Date.parse(before.lastSeenAt));
+    expect(Date.parse(updatedAt)).toBeGreaterThan(Date.parse(before.updatedAt));
+  });
+
+  test("two events at the same moment raise the count of an existing incident from 5 to 7", async () => {
+    const { send, list } = await setup();
+    for (let i = 0; i < 5; i++) await send({ message: "Boom" });
+    expect((await list())[0].occurrenceCount).toBe(5);
+
+    await Promise.all([send({ message: "Boom" }), send({ message: "Boom" })]);
+
+    expect(await list()).toEqual([expect.objectContaining({ occurrenceCount: 7 })]);
+  });
+
   test("a repeated error uses no BUG number", async () => {
     const { send, list } = await setup();
     for (let i = 0; i < 3; i++) await send({ message: "Boom" });
@@ -215,6 +238,113 @@ describe("incidents created from events", () => {
         occurrenceCount: 2, firstSeenAt: early.toISOString(), lastSeenAt: late.toISOString(), latestEventId: "64b7f0c2a1b2c3d4e5f60722",
       }),
     ]);
+  });
+
+  describe("events processed in another order than they were received", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute));
+    // The id order is the opposite of the receivedAt order, so the id cannot decide which event is the latest.
+    const event = (projectId: string, minute: number) => ({
+      id: `64b7f0c2a1b2c3d4e5f607${99 - minute}`, projectId, environmentId: null, fingerprint: "c".repeat(64),
+      message: "Boom", normalizedMessage: "Boom", receivedAt: at(minute),
+    });
+
+    test.each([
+      ["in order", [1, 2, 3]],
+      ["newest first", [3, 2, 1]],
+      ["newest in the middle", [2, 3, 1]],
+    ])("%s: the latest event and the dates follow receivedAt", async (_name, minutes) => {
+      const { project, list } = await setup();
+      for (const minute of minutes) await upsertAutomaticIncident(event(project.id, minute));
+
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          occurrenceCount: 3, firstSeenAt: at(1).toISOString(), lastSeenAt: at(3).toISOString(), latestEventId: event(project.id, 3).id,
+        }),
+      ]);
+    });
+
+    test("at the same moment: every event is counted and the latest one wins", async () => {
+      const { project, list } = await setup();
+      const minutes = Array.from({ length: 20 }, (_, i) => ((i * 7) % 20) + 1);
+      await Promise.all(minutes.map((minute) => upsertAutomaticIncident(event(project.id, minute))));
+
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          occurrenceCount: 20, firstSeenAt: at(1).toISOString(), lastSeenAt: at(20).toISOString(), latestEventId: event(project.id, 20).id,
+        }),
+      ]);
+    });
+  });
+
+  test("the timestamp the app sends does not change the first and last dates", async () => {
+    const { send, list } = await setup();
+    await send({ message: "Boom", timestamp: "2030-01-01T00:00:00.000Z" });
+    const { body: receipt } = await send({ message: "Boom", timestamp: "2020-01-01T00:00:00.000Z" });
+
+    const events = await mongoose.connection.collection("events").find().sort({ receivedAt: 1, _id: 1 }).toArray();
+    expect(await list()).toEqual([
+      expect.objectContaining({
+        firstSeenAt: events[0]?.receivedAt.toISOString(), lastSeenAt: events[1]?.receivedAt.toISOString(), latestEventId: receipt.id,
+      }),
+    ]);
+  });
+
+  describe("every event adds exactly one occurrence", () => {
+    test("when parallel requests report several new and known errors", async () => {
+      const { send, list } = await setup();
+      await send({ message: "Known error" });
+      const amounts = { "Known error": 15, "First new error": 10, "Second new error": 5 };
+      const messages = Object.entries(amounts).flatMap(([message, amount]) => Array<string>(amount).fill(message));
+
+      await Promise.all(messages.map((message) => send({ message })));
+
+      const counts = (await list()).map(({ title, occurrenceCount }: { title: string; occurrenceCount: number }) => [title, occurrenceCount]);
+      expect(counts).toHaveLength(3);
+      expect(Object.fromEntries(counts)).toEqual({ ...amounts, "Known error": 16 });
+      expect(await mongoose.connection.collection("events").countDocuments()).toBe(31);
+    });
+
+    test("while a user edits the incident and changes its status", async () => {
+      const { send, list } = await setup();
+      await send({ message: "Boom" });
+      const [{ id }] = await list();
+
+      await Promise.all([
+        ...Array.from({ length: 10 }, () => send({ message: "Boom" })),
+        request(app).patch(`/api/incidents/${id}`).send({ severity: "Critical" }).expect(200),
+        changeStatus(id, { status: "investigating" }),
+        ...Array.from({ length: 10 }, () => send({ message: "Boom" })),
+      ]);
+
+      expect(await list()).toEqual([
+        expect.objectContaining({ occurrenceCount: 21, severity: "Critical", status: "investigating" }),
+      ]);
+    });
+
+    test("when another server opens the incident just before this one", async () => {
+      const { project, list } = await setup();
+      const updateOne = IncidentModel.updateOne.bind(IncidentModel);
+      let otherServerWasFirst = false;
+      const spy = vi.spyOn(IncidentModel, "updateOne").mockImplementation((async (...args: Parameters<typeof updateOne>) => {
+        if (args[2]?.upsert && !otherServerWasFirst) {
+          otherServerWasFirst = true;
+          await saveAutomatic(project.id, { occurrenceCount: 1 });
+        }
+        return updateOne(...args);
+      }) as never);
+
+      try {
+        await upsertAutomaticIncident({
+          id: "64b7f0c2a1b2c3d4e5f60721", projectId: project.id, environmentId: null, fingerprint: EVENT_FIELDS.fingerprint,
+          message: "Boom", normalizedMessage: "Boom", receivedAt: new Date("2026-12-02T10:00:00.000Z"),
+        });
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(otherServerWasFirst).toBe(true);
+      expect(await list()).toEqual([expect.objectContaining({ occurrenceCount: 2, latestEventId: "64b7f0c2a1b2c3d4e5f60721" })]);
+    });
   });
 
   test("different errors and different projects get their own incidents", async () => {

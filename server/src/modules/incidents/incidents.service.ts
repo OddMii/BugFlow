@@ -74,20 +74,32 @@ const isDuplicateKeyError = (error: unknown) => error instanceof Error && "code"
 const openingIncidents = new Map<string, Promise<void>>();
 
 export const upsertAutomaticIncident = async (event: IncidentEvent) => {
-  const { occurrenceCount, firstSeenAt, lastSeenAt, latestEventId, ...newIncident } = toAutomaticIncident(event);
   const filter = { projectId: event.projectId, fingerprint: event.fingerprint, source: "automatic" as const };
-  const occurrence = { $inc: { occurrenceCount }, $min: { firstSeenAt }, $max: { lastSeenAt, latestEventId } };
-  const updateExisting = async () => (await IncidentModel.updateOne(filter, occurrence)).matchedCount > 0;
+  const { receivedAt } = event;
+  const occurrence = { $inc: { occurrenceCount: 1 }, $min: { firstSeenAt: receivedAt }, $max: { lastSeenAt: receivedAt } };
+
+  // Only the latest event also sets latestEventId.
+  const updateExisting = async () => {
+    const latest = await IncidentModel.updateOne(
+      { ...filter, lastSeenAt: { $lte: receivedAt } },
+      { ...occurrence, $set: { latestEventId: event.id } },
+    );
+    if (latest.matchedCount > 0) return true;
+    const late = await IncidentModel.updateOne({ ...filter, lastSeenAt: { $gt: receivedAt } }, occurrence);
+    return late.matchedCount > 0;
+  };
 
   const openIncident = async () => {
     if (await updateExisting()) return;
     const number = await reserveIncidentNumber(event.projectId);
     try {
-      await IncidentModel.updateOne(
+      const { upsertedCount } = await IncidentModel.updateOne(
         filter,
-        { ...occurrence, $setOnInsert: { ...newIncident, number } },
+        { $setOnInsert: { ...toAutomaticIncident(event), number } },
         { upsert: true, runValidators: true },
       );
+      // Another server opened the incident first, so this event still has to be counted.
+      if (upsertedCount === 0) await updateExisting();
     } catch (error) {
       if (!isDuplicateKeyError(error) || !(await updateExisting())) throw error;
     }

@@ -11,4 +11,11 @@ export const Button = styled.button<{ $dark?: boolean }>`
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+
+  svg {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    vertical-align: -2px;
+  }
 `;

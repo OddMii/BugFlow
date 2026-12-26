@@ -19,15 +19,9 @@ export const Header = styled.div<{ $divided: boolean }>`
   border-bottom: ${({ $divided }) => ($divided ? `1px solid ${theme.border}` : 'none')};
 
   h3 {
-    display: flex;
-    gap: 8px;
     margin: 0;
     color: ${theme.TextPrimary};
     font-size: 14px;
-
-    span {
-      color: ${theme.primary};
-    }
   }
 `;
 

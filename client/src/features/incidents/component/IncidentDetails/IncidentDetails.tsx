@@ -20,6 +20,7 @@ import GeneralInformation from '../GeneralInformation/GeneralInformation';
 import OccurrenceSummary from '../OccurrenceSummary/OccurrenceSummary';
 import ReportSummary from '../ReportSummary/ReportSummary';
 import ErrorContext from '../ErrorContext/ErrorContext';
+import StackTrace from '../StackTrace/StackTrace';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
@@ -69,7 +70,12 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
             <h3 id="incident-description">Description</h3>
             <ExpandableText text={incident.description} />
           </Card>
-          <ErrorContext event={incident.latestEvent} />
+          {incident.source === 'automatic' && (
+            <>
+              <ErrorContext event={incident.latestEvent} />
+              <StackTrace key={incident.latestEvent?.id} stackTrace={incident.latestEvent?.stackTrace} />
+            </>
+          )}
           {(stepsToReproduce || hasResult) && (
             <Card aria-labelledby="incident-reproduction">
               <h3 id="incident-reproduction">Reproduction details</h3>

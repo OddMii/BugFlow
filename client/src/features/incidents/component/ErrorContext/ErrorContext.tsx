@@ -75,7 +75,6 @@ const ErrorContext = ({ event }: Props) => (
   <Card aria-labelledby="incident-error-context">
     <Header $divided={Boolean(event)}>
       <h3 id="incident-error-context">
-        <span aria-hidden="true">&lt;/&gt;</span>
         Error Context
       </h3>
       {event && <Badge>Latest event</Badge>}

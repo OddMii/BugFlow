@@ -383,6 +383,7 @@ test('shows the error context of the latest event of an automatic incident', asy
       type: 'error',
       message: 'Connection lost',
       service: 'users-service',
+      stackTrace: 'Error: Connection lost',
       timestamp: '2026-12-26T11:34:00',
       receivedAt: '2026-12-26T11:34:01',
     },
@@ -390,11 +391,20 @@ test('shows the error context of the latest event of an automatic incident', asy
 
   const card = await screen.findByRole('region', { name: 'Error Context' });
   expect(within(card).getByText('users-service')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Stack Trace' })).toHaveTextContent('Error: Connection lost');
 });
 
-test('says the error context is unavailable when the incident has no event', async () => {
-  await open();
+test('says the error context is unavailable when an automatic incident has no event', async () => {
+  await open({ source: 'automatic', occurrenceCount: 1, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-01T09:30:00Z' } as Partial<Incident>);
 
   await screen.findByRole('heading', { name: incident.title });
   expect(screen.getByText('Error context unavailable')).toBeInTheDocument();
+});
+
+test('a manual incident has no Error Context or Stack Trace card', async () => {
+  await open();
+
+  await screen.findByRole('heading', { name: incident.title });
+  expect(screen.queryByRole('region', { name: 'Error Context' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Stack Trace' })).not.toBeInTheDocument();
 });

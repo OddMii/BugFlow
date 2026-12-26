@@ -13,6 +13,7 @@ export const theme = {
     success: '#15803D',
     codeText: '#E2E8F0',
     codeMuted: '#94A3B8',
+    codeError: '#FCA5A5',
     status: {
         open: { text: '#1352DB', background: '#DBEAFE' },
         investigating: { text: '#BE6018', background: '#FEF3C7' },

@@ -39,22 +39,22 @@ test('shows the count and the first and last dates of an automatic incident', ()
   render(<OccurrenceSummary incident={automatic} />);
 
   expect(cardText('Occurrences')).toBe('Occurrences48');
-  expect(cardText('First Seen')).toBe('First SeenDec 2109:30 AM');
-  expect(cardText('Last Seen')).toBe('Last Seen2 minutes agoDec 26');
+  expect(cardText('First Seen')).toBe('First SeenDec 21, 09:30');
+  expect(cardText('Last Seen')).toBe('Last SeenDec 26, 11:58');
 });
 
 test('a manual incident counts as one occurrence at its creation, not at its last edit', () => {
   render(<OccurrenceSummary incident={manual} />);
 
   expect(cardText('Occurrences')).toBe('Occurrences1');
-  expect(cardText('First Seen')).toBe('First SeenDec 2403:05 PM');
-  expect(cardText('Last Seen')).toBe('Last Seen1 day agoDec 24');
+  expect(cardText('First Seen')).toBe('First SeenDec 24, 15:05');
+  expect(cardText('Last Seen')).toBe('Last SeenDec 24, 15:05');
 });
 
 test('shows the year of a date from another year', () => {
   render(<OccurrenceSummary incident={{ ...automatic, firstSeenAt: '2025-12-21T09:30:00' }} />);
 
-  expect(screen.getByText('Dec 21, 2025')).toBeInTheDocument();
+  expect(screen.getByText('Dec 21, 2025, 09:30')).toBeInTheDocument();
 });
 
 test('has no icons', () => {

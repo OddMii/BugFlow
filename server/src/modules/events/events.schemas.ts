@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { EVENT_MESSAGE_MAX_LENGTH } from "./events.model";
 import { redactSecrets } from "./events.sanitize";
-import { EVENT_TYPES } from "./events.types";
+import { EVENT_SORTS, EVENT_TYPES } from "./events.types";
 
 export const EVENT_BODY_LIMIT = "64kb";
 
@@ -44,6 +44,7 @@ export const incidentEventsParams = z.object({
 export const listIncidentEventsQuery = z.object({
   page: z.coerce.number().int().min(1).max(MAX_EVENTS_PAGE).default(1),
   limit: z.coerce.number().int().min(1).max(MAX_INCIDENT_EVENTS_LIMIT).default(DEFAULT_INCIDENT_EVENTS_LIMIT),
+  sort: z.enum(EVENT_SORTS).default("newest"),
 });
 
 export const projectEventsParams = z.object({

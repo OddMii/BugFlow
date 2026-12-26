@@ -1,5 +1,6 @@
 import app from "./app";
 import { env } from "./config/env";
+import { dropReplacedEventIndex } from "./modules/events";
 import { connectDb, disconnectDb, ensureIndexes, logConnectionEvents } from "./shared/database/db";
 import { createShutdown } from "./shared/http/shutdown";
 
@@ -9,6 +10,7 @@ const start = async () => {
   // Name and host only: the connection string holds the password.
   console.log(`MongoDB connected: ${connection.name} on ${connection.host}`);
   await ensureIndexes();
+  await dropReplacedEventIndex();
   console.log("MongoDB indexes are ready");
 
   const server = app.listen(env.PORT, () => console.log(`Server on http://localhost:${env.PORT}`));

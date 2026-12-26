@@ -5308,6 +5308,80 @@
               }
             },
             {
+              "name": "Events of an incident: oldest first",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const dates = pm.response.json().events.map((e) => e.receivedAt);",
+                      "pm.test(\"Oldest first\", () => pm.expect(dates).to.eql([...dates].sort()));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?sort=oldest",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "oldest"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Events of an incident: a field name as sort is 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?sort=receivedAt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "receivedAt"
+                    }
+                  ]
+                }
+              }
+            },
+            {
               "name": "Events of an incident: page 0 is 400",
               "event": [
                 {

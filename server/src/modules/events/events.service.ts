@@ -12,7 +12,7 @@ import { toEventResponse, toIncidentEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
 import { normalizeMessage } from "./events.normalize";
-import type { ConnectionStatus, Event, EventAck, EventInput, EventPage, EventStats } from "./events.types";
+import type { ConnectionStatus, Event, EventAck, EventInput, EventPage, EventSort, EventStats } from "./events.types";
 
 export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey: boolean): ConnectionStatus => {
   if (activeApiKeys === 0) return "offline";
@@ -146,10 +146,16 @@ export const listRecentEvents = async (projectId: string, limit: number): Promis
   return stored.map(toEventResponse);
 };
 
-export const listIncidentEvents = async (incidentId: string, page: number, limit: number): Promise<EventPage> => {
+// _id breaks a tie between equal dates, so no event is repeated or skipped between pages.
+const SORT_ORDERS: Record<EventSort, Record<"receivedAt" | "_id", 1 | -1>> = {
+  newest: { receivedAt: -1, _id: -1 },
+  oldest: { receivedAt: 1, _id: 1 },
+};
+
+export const listIncidentEvents = async (incidentId: string, page: number, limit: number, sort: EventSort): Promise<EventPage> => {
   await assertIncidentExists(incidentId);
   const [stored, total] = await Promise.all([
-    EventModel.find({ incidentId }).sort({ receivedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    EventModel.find({ incidentId }).sort(SORT_ORDERS[sort]).skip((page - 1) * limit).limit(limit).lean(),
     EventModel.countDocuments({ incidentId }),
   ]);
   return { events: stored.map(toIncidentEventResponse), pagination: { page, limit, total } };

@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import app from "../../src/app";
 import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
-import EventModel from "../../src/modules/events/events.model";
+import EventModel, { dropReplacedEventIndex } from "../../src/modules/events/events.model";
 import { deleteIncident, onIncidentDeleted } from "../../src/modules/incidents/incidents.service";
 import { changeStatus, createIncident, createProject, MISSING_ID } from "./helpers";
 import { clearTestDb, connectTestDb, dropAndDisconnect, hasTransactions } from "./testDb";
@@ -170,25 +170,71 @@ describe("GET /api/incidents/:incidentId/events", () => {
     await eventsOf(id, { limit: 51 }).expect(400);
   });
 
-  test("events with the same date appear once each", async () => {
+  test("pages through the events, oldest first", async () => {
     const { project, eventsOf, saveEvents } = await setup();
     const { id } = await createIncident(project.id);
-    await saveEvents(id, Array.from({ length: 9 }, () => new Date("2026-12-01T10:00:00.000Z")));
+    await saveEvents(id, [3, 1, 2].map((minute) => new Date(Date.UTC(2026, 11, 1, 10, minute))));
+
+    const pages = await Promise.all([1, 2].map(async (page) => (await eventsOf(id, { page, limit: 2, sort: "oldest" }).expect(200)).body));
+
+    expect(pages.map(({ events }) => events.map((event: { message: string }) => event.message)))
+      .toEqual([["Event 1", "Event 2"], ["Event 0"]]);
+  });
+
+  test.each([
+    ["oldest", Array.from({ length: 10 }, (_, i) => `Event ${10 + i}`)],
+    ["newest", Array.from({ length: 10 }, (_, i) => `Event ${14 - i}`)],
+  ])("sorts all the events before it cuts the page: page=2&limit=10&sort=%s", async (sort, expected) => {
+    const { project, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    await saveEvents(id, Array.from({ length: 25 }, (_, second) => new Date(Date.UTC(2026, 11, 1, 10, 0, second))));
+
+    const { body } = await request(app).get(`/api/incidents/${id}/events?page=2&limit=10&sort=${sort}`).expect(200);
+
+    expect(body.events.map((event: { message: string }) => event.message)).toEqual(expected);
+    expect(body.pagination).toEqual({ page: 2, limit: 10, total: 25 });
+  });
+
+  test("refuses to sort by a field name", async () => {
+    const { project, eventsOf } = await setup();
+    const { id } = await createIncident(project.id);
+
+    await eventsOf(id, { sort: "receivedAt" }).expect(400);
+  });
+
+  test.each(["newest", "oldest"])("events with the same date are ordered by id with sort=%s", async (sort) => {
+    const { project, eventsOf, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    const saved = await saveEvents(id, Array.from({ length: 9 }, () => new Date("2026-12-01T10:00:00.000Z")));
+    const expected = saved.map((event) => String(event._id)).sort();
+    if (sort === "newest") expected.reverse();
 
     const ids: string[] = [];
     for (const page of [1, 2, 3]) {
-      const { body } = await eventsOf(id, { page, limit: 3 });
+      const { body } = await eventsOf(id, { page, limit: 3, sort });
       ids.push(...body.events.map((event: { id: string }) => event.id));
     }
-    expect(new Set(ids).size).toBe(9);
+    expect(ids).toEqual(expected);
   });
 
-  test("reads from the index and sorts nothing in memory", async () => {
+  test.each([1, -1] as const)("reads from the index and sorts nothing in memory (direction %i)", async (direction) => {
     const plan = JSON.stringify(
-      await EventModel.find({ incidentId: MISSING_ID }).sort({ receivedAt: -1 }).skip(2).limit(2).explain("queryPlanner"),
+      await EventModel.find({ incidentId: MISSING_ID }).sort({ receivedAt: direction, _id: direction }).skip(2).limit(2).explain("queryPlanner"),
     );
-    expect(plan).toContain("incidentId_1_receivedAt_-1");
+    expect(plan).toContain("incidentId_1_receivedAt_-1__id_-1");
     expect(plan).not.toContain('"stage":"SORT"');
+  });
+
+  test("the replaced index is dropped, the other indexes stay, and a second run is safe", async () => {
+    const names = async () => (await EventModel.collection.indexes()).map(({ name }) => name).sort();
+    const before = await names();
+    await EventModel.collection.createIndex({ incidentId: 1, receivedAt: -1 });
+    expect(await names()).toContain("incidentId_1_receivedAt_-1");
+
+    await dropReplacedEventIndex();
+    await dropReplacedEventIndex();
+
+    expect(await names()).toEqual(before);
   });
 
   test("a manual incident has no events, and an unknown one is a 404", async () => {

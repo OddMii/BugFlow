@@ -8,5 +8,6 @@ type Query = z.infer<typeof listIncidentEventsQuery>;
 
 // Takes the checked request and sends the answer; the work is in the service.
 export const getIncidentEvents = async (req: Request<Params, unknown, unknown, Query>, res: Response) => {
-  res.json(await listIncidentEvents(req.params.incidentId, req.query.page, req.query.limit));
+  const { page, limit, sort } = req.query;
+  res.json(await listIncidentEvents(req.params.incidentId, page, limit, sort));
 };

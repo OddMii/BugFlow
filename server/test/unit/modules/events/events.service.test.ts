@@ -324,7 +324,7 @@ test("listIncidentEvents is a 404 for an unknown incident", async () => {
   vi.mocked(incidents.assertIncidentExists).mockRejectedValueOnce(new NotFoundError("Incident"));
   const find = vi.spyOn(EventModel, "find");
 
-  await expect(listIncidentEvents("64b7f0c2a1b2c3d4e5f60ccc", 1, 20)).rejects.toBeInstanceOf(NotFoundError);
+  await expect(listIncidentEvents("64b7f0c2a1b2c3d4e5f60ccc", 1, 20, "newest")).rejects.toBeInstanceOf(NotFoundError);
   expect(find).not.toHaveBeenCalled();
 });
 

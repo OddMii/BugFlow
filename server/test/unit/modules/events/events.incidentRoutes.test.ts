@@ -16,23 +16,37 @@ beforeEach(() => {
 });
 
 describe("GET /api/incidents/:incidentId/events", () => {
-  test("gives the first 10 events by default", async () => {
+  test("gives the 10 newest events by default", async () => {
     const response = await request(app).get(`/api/incidents/${ID}/events`);
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual(answer);
-    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 1, 10);
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 1, 10, "newest");
   });
 
   test("passes the page and the limit as numbers", async () => {
     await request(app).get(`/api/incidents/${ID}/events?page=3&limit=50`);
 
-    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 3, 50);
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 3, 50, "newest");
+  });
+
+  test.each(["newest", "oldest"])("passes sort=%s together with the page", async (sort) => {
+    await request(app).get(`/api/incidents/${ID}/events?page=2&limit=5&sort=${sort}`);
+
+    expect(service.listIncidentEvents).toHaveBeenCalledWith(ID, 2, 5, sort);
+  });
+
+  test("rejects two sort values with 400", async () => {
+    const response = await request(app).get(`/api/incidents/${ID}/events?sort=newest&sort=oldest`);
+
+    expect(response.status).toBe(400);
+    expect(service.listIncidentEvents).not.toHaveBeenCalled();
   });
 
   test.each([
     ["page", "0"], ["page", "-1"], ["page", "abc"], ["page", "1.5"], ["page", "100001"],
     ["limit", "0"], ["limit", "51"], ["limit", "abc"],
+    ["sort", "receivedAt"], ["sort", "-_id"], ["sort", "message"], ["sort", "NEWEST"], ["sort", ""],
   ])("rejects %s=%s with 400", async (field, value) => {
     const response = await request(app).get(`/api/incidents/${ID}/events?${field}=${value}`);
 

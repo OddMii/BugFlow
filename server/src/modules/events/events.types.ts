@@ -1,6 +1,9 @@
 export const EVENT_TYPES = ["error"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
+export const EVENT_SORTS = ["newest", "oldest"] as const;
+export type EventSort = (typeof EVENT_SORTS)[number];
+
 export interface Event {
   id: string;
   projectId: string;

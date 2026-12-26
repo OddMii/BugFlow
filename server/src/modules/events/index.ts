@@ -6,5 +6,6 @@ export {
   deleteEventsOfProject,
   unlinkEventsOfIncident,
 } from "./events.service";
+export { dropReplacedEventIndex } from "./events.model";
 export { EVENT_TYPES } from "./events.types";
-export type { ConnectionStatus, EventStats, Event, EventType, EventInput, EventAck, EventPage } from "./events.types";
+export type { ConnectionStatus, EventStats, Event, EventType, EventInput, EventAck, EventPage, EventSort } from "./events.types";

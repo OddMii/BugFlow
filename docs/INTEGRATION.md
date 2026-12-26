@@ -24,7 +24,7 @@ Your app can report its errors to BugFlow with one HTTP request. Each report is 
 - You send events to `POST /api/events`.
 - Events are saved in the project that owns your API key.
 - You see them on the project's **Integration** tab, under Recent Events.
-- Grouping events into incidents is not built yet.
+- The first event of a new error opens an incident on the **Incidents** tab. Repeats of the same error do not open another one; they are counted in it. If the incident was already resolved, a new repeat reopens it.
 
 This page covers sending events. For every other endpoint, see [API.md](API.md).
 
@@ -90,7 +90,7 @@ You can test a key without sending an event: `GET /api/api-keys/verify` with the
 4. You get `201` and a receipt:
 
    ```json
-   { "id": "665f1c2e8b3a4d0012a1b2c3", "status": "received" }
+   { "id": "665f1c2e8b3a4d0012a1b2c3", "status": "received", "receivedAt": "2026-12-25T11:00:00.000Z", "incidentId": "665f1c2e8b3a4d0012a1b2d4" }
    ```
 
 5. Open the Integration tab. The event shows in Recent Events, and the status changes to **Connected**.
@@ -108,7 +108,7 @@ response = requests.post(
     json={"type": "error", "message": "Test error from Python"},
     timeout=3,
 )
-print(response.status_code, response.json())  # 201 {'id': '...', 'status': 'received'}
+print(response.status_code, response.json())  # 201 {'id': '...', 'status': 'received', ...}
 ```
 
 ## 4. Event Ingestion API
@@ -122,14 +122,15 @@ Saves one event.
 | **URL** | `{BUGFLOW_URL}/api/events` |
 | **Headers** | `Content-Type: application/json` and one of `Authorization: Bearer <key>` or `X-API-Key: <key>` |
 | **Body** | One JSON object, up to 64 KB (see the next section) |
-| **Success** | `201` with `{ "id": "...", "status": "received" }` |
+| **Success** | `201` with `{ "id": "...", "status": "received", "receivedAt": "...", "incidentId": "..." }` |
 
 Things to know:
 
 - The key is checked **first**. A bad key gets `401` before the body is read.
 - BugFlow sets `projectId`, `apiKeyId` and `receivedAt` itself. You cannot send them.
 - If you send `environment` with a name that matches one of the project's environments (any letter case), the event is linked to it. Otherwise it is saved without a link, and the name you sent is kept.
-- BugFlow answers with a receipt only. It does not send the saved event back.
+- BugFlow answers with a receipt only. It does not send the saved event back. `incidentId` is the incident the event was added to; it can be `null`, and the event is saved then too.
+- Sending the same event twice saves and counts it twice.
 - Reporting should never break your app. Set a short timeout, ignore failures and do not wait for the answer to continue.
 
 ### Reading events
@@ -190,7 +191,7 @@ Other unknown fields are ignored. The whole body may be at most 64 KB.
 
 | Status | `error.code` | Meaning | What to do |
 |---|---|---|---|
-| `201` | none | **Created.** The event was successfully received and persisted. Body is `{ "id", "status": "received" }` | Nothing |
+| `201` | none | **Created.** The event was successfully received and persisted. Body is `{ "id", "status": "received", "receivedAt", "incidentId" }` | Nothing |
 | `400` | `VALIDATION_ERROR` | **Bad Request.** The event payload is invalid: a field is wrong, or `projectId` / `apiKeyId` was sent | Read `error.details`, which names the fields (for example `body.message`) |
 | `400` | `BAD_REQUEST` | The body is not valid JSON | Fix the JSON |
 | `401` | `INVALID_API_KEY` | **Unauthorized.** The API key is missing, invalid or revoked | Check the header and the key. Create a new key if it was revoked |

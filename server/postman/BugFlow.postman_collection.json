@@ -4084,10 +4084,10 @@
                     "exec": [
                       "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                       "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
+                      "pm.test(\"Only a receipt comes back\", () => {",
                       "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
                       "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\", \"receivedAt\", \"incidentId\"]);",
                       "});"
                     ]
                   }
@@ -4136,10 +4136,10 @@
                     "exec": [
                       "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                       "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
+                      "pm.test(\"Only a receipt comes back\", () => {",
                       "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
                       "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\", \"receivedAt\", \"incidentId\"]);",
                       "});"
                     ]
                   }
@@ -4188,10 +4188,10 @@
                     "exec": [
                       "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                       "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
+                      "pm.test(\"Only a receipt comes back\", () => {",
                       "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
                       "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\", \"receivedAt\", \"incidentId\"]);",
                       "});"
                     ]
                   }
@@ -5180,6 +5180,153 @@
                   ]
                 }
               }
+            },
+            {
+              "name": "Find the incident opened by an event",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const auto = pm.response.json().find((i) => i.source === \"automatic\");",
+                      "pm.test(\"An event opened an incident\", () => pm.expect(auto).to.be.an(\"object\"));",
+                      "if (auto) pm.collectionVariables.set(\"autoIncidentId\", auto.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents?projectId={{projectId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents"
+                  ],
+                  "query": [
+                    {
+                      "key": "projectId",
+                      "value": "{{projectId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Events of an incident",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const p = pm.response.json();",
+                      "pm.test(\"Has the page fields\", () => pm.expect(p).to.include({ page: 1, limit: 1 }));",
+                      "pm.test(\"Has one event on the page\", () => pm.expect(p.events).to.have.lengthOf(1));",
+                      "pm.test(\"Counts all events\", () => pm.expect(p.total).to.be.at.least(1));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?page=1&limit=1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "1"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Events of an incident: page 0 is 400",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?page=0",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "0"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Events of an incident: unknown incident is 404",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{missingId}}/events",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{missingId}}",
+                    "events"
+                  ]
+                }
+              }
             }
           ]
         }
@@ -5644,6 +5791,10 @@
     },
     {
       "key": "usageLastUsedAt",
+      "value": ""
+    },
+    {
+      "key": "autoIncidentId",
       "value": ""
     }
   ]

@@ -1,0 +1,283 @@
+import mongoose from "mongoose";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import app from "../../src/app";
+import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
+import EventModel from "../../src/modules/events/events.model";
+import { deleteIncident, onIncidentDeleted } from "../../src/modules/incidents/incidents.service";
+import { changeStatus, createIncident, createProject, MISSING_ID } from "./helpers";
+import { clearTestDb, connectTestDb, dropAndDisconnect, hasTransactions } from "./testDb";
+
+beforeAll(connectTestDb);
+beforeEach(clearTestDb);
+afterAll(dropAndDisconnect);
+
+const storedEvents = () => mongoose.connection.collection("events").find().sort({ _id: 1 }).toArray();
+const linkOf = (event: Record<string, unknown>) => event.incidentId && String(event.incidentId);
+
+// Like the driver's own error: the label tells a transaction to start again.
+const connectionLost = () => {
+  const error = new mongoose.mongo.MongoNetworkError("connection lost");
+  error.addErrorLabel("TransientTransactionError");
+  return error;
+};
+
+const setup = async () => {
+  const project = await createProject();
+  const { apiKey, key } = await createApiKey(project.id, "Production server");
+  const send = (message: string) =>
+    request(app).post("/api/events").set("X-API-Key", key).send({ type: "error", message }).expect(201);
+  const list = async (): Promise<{ id: string; occurrenceCount: number; title: string }[]> =>
+    (await request(app).get("/api/incidents").query({ projectId: project.id }).expect(200)).body;
+  const eventsOf = (id: string, query: object = {}) => request(app).get(`/api/incidents/${id}/events`).query(query);
+  const remove = (id: string) => request(app).delete(`/api/incidents/${id}`).expect(204);
+  // Saved directly, so the tests can choose the dates.
+  const saveEvents = (incidentId: string, dates: Date[]) =>
+    EventModel.insertMany(dates.map((receivedAt, i) => ({
+      projectId: project.id, apiKeyId: apiKey._id, type: "error", message: `Event ${i}`, incidentId, receivedAt,
+    })));
+  return { project, send, list, eventsOf, remove, saveEvents };
+};
+
+describe("linking events to incidents", () => {
+  test("every event of an error gets the id of the same incident", async () => {
+    const { send, list } = await setup();
+    await send("User 1 not found");
+    await send("User 2 not found");
+    await send("Connection failed");
+
+    const incidents = await list();
+    const events = await storedEvents();
+    const idOf = (title: string) => incidents.find((incident) => incident.title === title)?.id;
+    expect(events[0]?.incidentId).toBeInstanceOf(mongoose.Types.ObjectId);
+    expect(events.map(linkOf)).toEqual([idOf("User :id not found"), idOf("User :id not found"), idOf("Connection failed")]);
+  });
+
+  test("simultaneous events of a new error are all linked", async () => {
+    const { send, list, eventsOf } = await setup();
+    await Promise.all(Array.from({ length: 15 }, () => send("Boom")));
+
+    const [incident] = await list();
+    expect(incident?.occurrenceCount).toBe(15);
+    expect((await eventsOf(incident?.id ?? "")).body.total).toBe(15);
+  });
+
+  test("every accepted event is linked to the incident with its project and fingerprint, and is found by the incident id", async () => {
+    const projects = await Promise.all(["Shop", "Blog"].map(async (name) => {
+      const project = await createProject({ name, environments: [{ name: "Production" }, { name: "Staging" }] });
+      return { ...project, key: (await createApiKey(project.id, "Server")).key };
+    }));
+    // Two projects x two environments x two services x two errors = 16 different errors.
+    const errors = projects.flatMap(({ key }) => ["Production", "Staging"].flatMap((environment) =>
+      ["api", "worker"].flatMap((service) => ["not found", "timed out"].map((text) => ({ key, environment, service, text })))));
+    const sendRound = (round: number) => Promise.all(errors.map(async ({ key, text, ...body }) => {
+      const event = { type: "error", message: `User ${round} ${text}`, ...body };
+      return (await request(app).post("/api/events").set("X-API-Key", key).send(event).expect(201)).body.id as string;
+    }));
+
+    const accepted = [...(await sendRound(1)), ...(await sendRound(2))];
+    // Resolved incidents are reopened by the third round, and must get those events too.
+    const incidentDocs = () => mongoose.connection.collection("incidents").find().toArray();
+    for (const { _id } of await incidentDocs()) await changeStatus(String(_id), { status: "resolved" }).expect(200);
+    accepted.push(...(await sendRound(3)));
+
+    const incidents = await incidentDocs();
+    const events = await storedEvents();
+    expect(incidents).toHaveLength(16);
+    expect(events.map(({ _id }) => String(_id)).sort()).toEqual([...accepted].sort());
+    for (const event of events) {
+      const incident = incidents.find(({ _id }) => String(_id) === linkOf(event));
+      expect(incident).toMatchObject({ projectId: event.projectId, fingerprint: event.fingerprint, environmentId: event.environmentId });
+    }
+
+    const fetched: string[] = [];
+    for (const { _id, occurrenceCount, latestEventId } of incidents) {
+      const { body } = await request(app).get(`/api/incidents/${_id}/events`).expect(200);
+      const ids = body.events.map(({ id }: { id: string }) => id);
+      expect(occurrenceCount).toBe(3);
+      expect(body.total).toBe(3);
+      expect(ids).toContain(String(latestEventId));
+      fetched.push(...ids);
+    }
+    // Together the incidents give back every event exactly once.
+    expect(fetched.sort()).toEqual([...accepted].sort());
+  });
+
+  test("an event whose save fails twice is saved on the next try, and the event is counted once", async () => {
+    const { send, list, eventsOf } = await setup();
+    const spy = vi.spyOn(EventModel, "create")
+      .mockRejectedValueOnce(connectionLost())
+      .mockRejectedValueOnce(connectionLost());
+
+    try {
+      const { body: receipt } = await send("Boom");
+
+      const [incident] = await list();
+      expect(spy).toHaveBeenCalledTimes(3);
+      expect(incident?.occurrenceCount).toBe(1);
+      const { body } = await eventsOf(incident?.id ?? "");
+      expect(body.events.map((event: { id: string }) => event.id)).toEqual([receipt.id]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("the incident holds no list of events", async () => {
+    const { send } = await setup();
+    await send("Boom");
+
+    const raw = await mongoose.connection.collection("incidents").findOne({});
+    expect(raw).not.toHaveProperty("events");
+  });
+});
+
+describe("GET /api/incidents/:incidentId/events", () => {
+  test("pages through the events, newest first, without gaps or repeats", async () => {
+    const { project, eventsOf, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    const other = await createIncident(project.id);
+    await saveEvents(id, [1, 2, 3, 4, 5].map((minute) => new Date(Date.UTC(2026, 11, 1, 10, minute))));
+    await saveEvents(other.id, [new Date()]);
+
+    const pages = await Promise.all([1, 2, 3, 4].map(async (page) => (await eventsOf(id, { page, limit: 2 }).expect(200)).body));
+
+    expect(pages.map(({ events }) => events.map((event: { message: string }) => event.message)))
+      .toEqual([["Event 4", "Event 3"], ["Event 2", "Event 1"], ["Event 0"], []]);
+    expect(pages[1]).toMatchObject({ page: 2, limit: 2, total: 5 });
+  });
+
+  test("events with the same date appear once each", async () => {
+    const { project, eventsOf, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    await saveEvents(id, Array.from({ length: 9 }, () => new Date("2026-12-01T10:00:00.000Z")));
+
+    const ids: string[] = [];
+    for (const page of [1, 2, 3]) {
+      const { body } = await eventsOf(id, { page, limit: 3 });
+      ids.push(...body.events.map((event: { id: string }) => event.id));
+    }
+    expect(new Set(ids).size).toBe(9);
+  });
+
+  test("reads from the index and sorts nothing in memory", async () => {
+    const plan = JSON.stringify(
+      await EventModel.find({ incidentId: MISSING_ID }).sort({ receivedAt: -1 }).skip(2).limit(2).explain("queryPlanner"),
+    );
+    expect(plan).toContain("incidentId_1_receivedAt_-1");
+    expect(plan).not.toContain('"stage":"SORT"');
+  });
+
+  test("a manual incident has no events, and an unknown one is a 404", async () => {
+    const { project, eventsOf } = await setup();
+    const { id } = await createIncident(project.id);
+
+    expect((await eventsOf(id).expect(200)).body).toEqual({ events: [], page: 1, limit: 20, total: 0 });
+    await eventsOf(MISSING_ID).expect(404);
+  });
+});
+
+describe("deleting an incident", () => {
+  test("keeps its events without the link, and leaves other incidents alone", async () => {
+    const { project, send, list, eventsOf, remove } = await setup();
+    await send("Boom");
+    await send("Boom");
+    await send("Other");
+    const before = await storedEvents();
+    const incidents = await list();
+    const boom = incidents.find(({ title }) => title === "Boom")?.id ?? "";
+    const other = incidents.find(({ title }) => title === "Other")?.id;
+
+    await remove(boom);
+
+    const after = await storedEvents();
+    const { incidentId: _link, ...first } = before[0] ?? {};
+    expect(after[0]).toEqual(first);
+    expect(after.map(linkOf)).toEqual([undefined, undefined, other]);
+    await eventsOf(boom).expect(404);
+    expect((await request(app).get(`/api/projects/${project.id}/events/stats`)).body.totalEvents).toBe(3);
+  });
+
+  test("the same error then opens a new incident that has only the new event", async () => {
+    const { send, list, eventsOf, remove } = await setup();
+    await send("Boom");
+    const [old] = await list();
+    await remove(old?.id ?? "");
+    const { body: receipt } = await send("Boom");
+
+    const incidents = await list();
+    expect(incidents).toEqual([expect.objectContaining({ number: 2, occurrenceCount: 1 })]);
+    const { body } = await eventsOf(incidents[0]?.id ?? "");
+    expect(body.events.map((event: { id: string }) => event.id)).toEqual([receipt.id]);
+  });
+
+  test("an unknown incident is a 404 and changes no event", async () => {
+    const { send } = await setup();
+    await send("Boom");
+    const before = await storedEvents();
+
+    await request(app).delete(`/api/incidents/${MISSING_ID}`).expect(404);
+    expect(await storedEvents()).toEqual(before);
+  });
+
+  test("leaves no link when the incident is deleted just before an event is saved with its id", async () => {
+    const { send, list } = await setup();
+    await send("Boom");
+    const [incident] = await list();
+    const transactions = await hasTransactions();
+    const create = EventModel.create.bind(EventModel) as (...args: unknown[]) => Promise<unknown>;
+    let deletion: Promise<void> | undefined;
+    const spy = vi.spyOn(EventModel, "create").mockImplementationOnce((async (...args: unknown[]) => {
+      deletion = deleteIncident(incident?.id ?? "");
+      // With transactions the deletion waits for the event, so waiting for it here would block both.
+      if (!transactions) await deletion;
+      return create(...args);
+    }) as never);
+
+    try {
+      await send("Boom");
+      expect(spy).toHaveBeenCalledOnce();
+      await deletion;
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect((await storedEvents()).map(linkOf)).toEqual([undefined, undefined]);
+  });
+
+  test("leaves no link when an event is linked while the deletion runs", async () => {
+    const { project, remove, saveEvents } = await setup();
+    const { id } = await createIncident(project.id);
+    let linked = false;
+    // Runs after the links were removed and before the incident is gone.
+    const stop = onIncidentDeleted(async () => {
+      if (linked) return;
+      linked = true;
+      await saveEvents(id, [new Date()]);
+    });
+
+    try {
+      await remove(id);
+    } finally {
+      stop();
+    }
+
+    expect((await storedEvents()).map(linkOf)).toEqual([undefined]);
+  });
+
+  test("leaves no broken link when events keep arriving", async () => {
+    const { send, list, remove } = await setup();
+    await send("Boom");
+    const [incident] = await list();
+
+    await Promise.all([
+      ...Array.from({ length: 10 }, () => send("Boom")),
+      remove(incident?.id ?? ""),
+      ...Array.from({ length: 10 }, () => send("Boom")),
+    ]);
+
+    const existing = (await list()).map(({ id }) => id);
+    const links = (await storedEvents()).map(linkOf).filter(Boolean);
+    expect(await storedEvents()).toHaveLength(21);
+    expect(links.filter((id) => !existing.includes(String(id)))).toEqual([]);
+  });
+});

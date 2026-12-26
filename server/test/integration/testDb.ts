@@ -32,3 +32,9 @@ export const dropAndDisconnect = async () => {
   await mongoose.connection.dropDatabase();
   await disconnectDb();
 };
+
+// True on a replica set or a sharded cluster; a plain local MongoDB has no transactions.
+export const hasTransactions = async () => {
+  const hello = await mongoose.connection.db?.admin().command({ hello: 1 });
+  return Boolean(hello?.setName) || hello?.msg === "isdbgrid";
+};

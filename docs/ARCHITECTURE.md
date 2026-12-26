@@ -46,8 +46,11 @@ How modules work together without knowing each other:
 - **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
 - **Sending an event:** `events` uses `requireApiKey` from `apiKeys` (the key gives the project) and `findEnvironmentIdByName` from `projects` (links the environment by name).
 - **Reading events:** `events` has a second router (`projectEventsRouter`, mounted at `/api/projects/:projectId/events` in `app.ts`) for the recent events and the stats. It uses `assertProjectExists` from `projects` and `findActiveApiKeyIds` from `apiKeys`. The connection status is `offline` (no active key), `awaiting_first_event` (active key, no event through an active key) or `connected` (an event came through a key that is still active; it does not prove the app is up now).
+- **Opening or updating an incident:** before saving an event, `events` calls `upsertAutomaticIncident` from `incidents`. See [Event processing pipeline](#event-processing-pipeline).
 - **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
+- **Events of an incident:** `events` has a third router (`incidentEventsRouter`, mounted at `/api/incidents/:incidentId/events`). It uses `assertIncidentExists` from `incidents`.
+- **Deleting an incident:** `incidents` announces it (`onIncidentDeleted`). `app.ts` connects that to `unlinkEventsOfIncident`. See [Events of an incident](#events-of-an-incident).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
 
 Every request goes through `validate(...)` (Zod), and every error leaves through `errorHandler` in one shape: `{ "error": { "code", "message", "details?" } }`.
@@ -78,10 +81,14 @@ Project 1 ──── * Incident
 | `title`, `description`, `category`, `severity` | Required |
 | `status` | `open`, `investigating` or `resolved`. Starts as `open` |
 | `environmentId` | An environment id of the same project, or `null` for unknown |
-| `source` | `manual` for now. Set by the server |
+| `source` | `manual` or `automatic` (created from an event). Set by the server |
+| `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below. The model requires all five when `source` is `automatic` |
+| `occurrenceCount` | How many events belong to the incident, at least 1 |
+| `firstSeenAt`, `lastSeenAt` | When the server received the error for the first and the last time (`receivedAt`, never the `timestamp` the app sent) |
+| `latestEventId` | The id of the event with the latest `receivedAt`, the same event as `lastSeenAt` |
 | `stepsToReproduce`, `expectedBehavior`, `actualBehavior`, `affectedUrl` | Optional |
 | `resolvedAt`, `resolutionNote` | Exist only while the status is `resolved` |
-| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note` |
+| `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note`, `triggeredBy` (`user` or `system`; missing on older records; `system` marks an automatic reopening) |
 | `createdAt`, `updatedAt` | Set by the server |
 
 Things to remember:
@@ -107,7 +114,7 @@ open ⇄ investigating
 | `investigating` | `open`, `resolved` |
 | `resolved` | `open` |
 
-- A status changes **only** through `POST /api/incidents/:id/status`. `PATCH` never changes it.
+- A user changes a status **only** through `POST /api/incidents/:id/status`. The one automatic change is reopening a resolved incident when its error comes back (see [Automatic incidents](#automatic-incidents)). `PATCH` never changes it.
 - Every change appends one record to `statusHistory`. Old records are never edited or removed.
 - **Resolving** sets `resolvedAt` and may carry a `resolutionNote` (the note is also kept in the history record).
 - **Reopening** clears `resolvedAt` and `resolutionNote`. The history keeps the old note.
@@ -152,9 +159,78 @@ The main choices and why we made them. Each one also says what we give up.
 - **Client unit and component tests** (`client/test/unit`): use a fake server (`client/test/fakeServer.ts`) that follows the same rules as the real one. When the real API changes, change the fake server too.
 - **End-to-end** (Playwright): `test/e2e` with the fake server; `test/e2e-real` against the real server and MongoDB.
 
+## Event processing pipeline
+
+What happens in `POST /api/events`, in this order. The external app sees none of it: its request is the same as before, and the `201` answer only gained `receivedAt` and `incidentId`.
+
+| Step | Where |
+|---|---|
+| 1. Check the API key and the rate limits | `requireApiKey` (`apiKeys`), `shared/http/rateLimiter.ts` |
+| 2. Validate the body and remove secrets | `events.schemas.ts`, `events.sanitize.ts` |
+| 3. Find the project and the environment | `prepareEvent` in `events.service.ts`, through `projects` |
+| 4. Create the fingerprint | `events.fingerprint.ts`, `events.normalize.ts` |
+| 5. Find or open the incident | `upsertAutomaticIncident` in `incidents.automatic.service.ts` |
+| 6. Count the event and reopen a resolved incident | `trackOccurrence` in the same file; one atomic update |
+| 7. Save the event with its `incidentId` | `storeEvent` in `events.service.ts` |
+| 8. Answer `201` with a receipt | `events.routes.ts` |
+
+`events.service.ts` only runs the steps in order. The incident rules live in the `incidents` module.
+
+- **The event's id is chosen before saving**, because the incident stores it as `latestEventId`.
+- **The event is checked before step 5**, so an event that cannot be saved is never counted.
+- **Steps 5–7 are one MongoDB transaction** (`storeEvent`, through `runInTransaction`): the incident and the event are both saved, or neither is. Every database call in it gets the same `session`. If saving the event fails, the count, a reopening and a new BUG number are undone too, and the app gets an error.
+- **Events of the same error at the same moment:** MongoDB lets one through and the driver runs the others again. When two servers open the same incident together, the unique index refuses one of them, and that event starts one new transaction, which finds the incident.
+- **If the incident steps fail**, the transaction is undone, the event is saved without `incidentId`, the failure is logged and the app still gets `201` (with `incidentId: null`).
+
+**Without transactions.** They need a replica set or a sharded cluster (Atlas is one). A plain local MongoDB (standalone) refuses them. BugFlow notices this on the first try, remembers it until it reconnects, and runs the steps one by one (`storeStepByStep`):
+
+- A failed save is tried twice more, after 100 ms and 300 ms (`retry`), with the same event id, so it cannot be saved twice. The counting is never repeated.
+- **Known limit:** if every try fails, the incident already counted the event. `occurrenceCount` is then one too high, and `latestEventId` can name an event that was not saved.
+
+**Not covered: the same request sent twice.** If the app sends an event again, for example because it never got the answer, it is saved and counted as a new event. Preventing that needs an idempotency key, which is not built.
+
+## Automatic incidents
+
+When an event arrives and no automatic incident of the project has its fingerprint, the server opens one. The data comes from the event (`toAutomaticIncident` in `server/src/modules/incidents/incidents.automatic.ts`):
+
+| Incident field | Value |
+|---|---|
+| `projectId`, `environmentId`, `fingerprint` | from the event |
+| `number` | the next BUG number of the project |
+| `title` | the normalized message, at most 120 characters |
+| `description` | the sanitized message, at most 2000 characters |
+| `category` | `Backend` |
+| `severity` | `High` for status codes 500–599, otherwise `Medium` (also without a code). Never `Critical`: one failed request does not prove the whole system is down |
+| `status`, `source` | `open`, `automatic` |
+| `occurrenceCount` | `1`, then one more for each repeated event |
+| `firstSeenAt`, `lastSeenAt` | the event's `receivedAt` |
+| `latestEventId` | the event's id |
+| `statusHistory` | empty |
+
+- A longer text is cut and ends with `…`. A one-character message becomes `Error: x`, because an incident text needs 2 characters.
+- **Repeated error (upsert):** when the error already has an incident, the event is still saved, and the incident is updated: `occurrenceCount` goes up by one (`$inc`), `lastSeenAt` and `latestEventId` move to the newest event, and `updatedAt` changes. Everything else stays, such as a severity the user chose and the status, unless it is `resolved` (see the next point). No BUG number is used.
+- **Reopening:** when the incident is `resolved` and the event was received after `resolvedAt`, the same update also sets the status to `open`, removes `resolvedAt` and `resolutionNote`, and adds a history record with `triggeredBy: "system"` and the note `A new matching error was received.` The old resolution note stays in the history. An `open` or `investigating` incident keeps its status.
+- **Reopened only once:** the update matches only a `resolved` incident, so of several events at the same moment one reopens it and the others are only counted. An event received before the resolution but processed late is counted and does not reopen.
+- **No history record per event:** `statusHistory` holds status changes only. The errors themselves are in the `events` collection.
+- **Order of events:** only `receivedAt` (the server's clock) counts, never the app's `timestamp`. Events can finish out of order, so `firstSeenAt` uses `$min` and `lastSeenAt` uses `$max`. `latestEventId` changes only when the event's `receivedAt` is not earlier than `lastSeenAt`, so both always describe the same event. An event that finishes late is still counted.
+- **No duplicates:** a unique index on `projectId + fingerprint` lets MongoDB refuse a second automatic incident for the same error, also when two events arrive at the same moment. The refused event is then counted on the existing incident. The index is partial (`source: "automatic"`), so manual incidents, which have no fingerprint, are not limited.
+- **BUG numbers:** when many events of a new error arrive together, the first one opens the incident and the others wait for it, so only one BUG number is used. In a transaction MongoDB does this, and an undone transaction gives its number back. Without transactions the waiting works inside one server process; with several servers, each may skip one number.
+- **The index really exists:** `ensureIndexes` (`server/src/shared/database/db.ts`) builds the indexes of all models before the server starts to listen. If one fails, for example because duplicates are already saved, the server does not start and says why.
+- If opening or updating the incident fails, the event is still saved and the app still gets `201`. The failure is logged, and the next event of the same error tries again.
+
+## Events of an incident
+
+An event stores the id of its incident in `incidentId`. The incident does not hold a list of its events: there can be very many, and a MongoDB document is limited to 16 MB.
+
+- **Linking:** `upsertAutomaticIncident` gives back the incident's id, and the event is saved with it, in one write. Failures are described in [Event processing pipeline](#event-processing-pipeline). Events saved before this feature have no link.
+- **Reading:** `GET /api/incidents/:incidentId/events` reads one page. The index `incidentId + receivedAt` (newest first) gives the page already in order.
+- **Deleting an incident keeps its events.** Only `incidentId` is removed, so the integration history and the project's event counts stay. The same error can later open a new incident; the old events are not added to it.
+- **No broken links:** the links are removed and the incident is deleted in one transaction when the database supports it. Without transactions the links go first, so a failure in between never leaves a link to a missing incident.
+- **An event that arrives during the deletion:** the links are removed once more after the deletion, and after saving an event the server checks that the incident still exists, removing the link if not. One of the two always catches it. The second check is needed only without transactions: with them, the deletion and the event change the same incident, so MongoDB makes one wait for the other.
+
 ## Event fingerprint rules
 
-Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It is **not used for grouping yet**: `incidentId` (the incident an event belongs to) exists on the event but nothing sets it. The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
+Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It decides whether an event opens an incident (see [Automatic incidents](#automatic-incidents)), and the event is saved with that incident's id in `incidentId` (see [Events of an incident](#events-of-an-incident)). The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
 
 | Field | Included | How it is compared | Why |
 |---|---|---|---|
@@ -179,7 +255,7 @@ Two events are the same error when their fingerprints are equal. The fingerprint
 | Step | File | Purpose | Saved in the event? |
 |---|---|---|---|
 | Sanitizing | `events.sanitize.ts` | removes secrets | yes, this is the saved message |
-| Normalizing | `events.normalize.ts` | makes messages of the same error equal | no, only used for the fingerprint |
+| Normalizing | `events.normalize.ts` | makes messages of the same error equal | no, only used for the fingerprint and the incident title |
 
 So the developer still sees which user or resource failed.
 

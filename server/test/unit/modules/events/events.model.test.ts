@@ -87,6 +87,10 @@ describe("event model", () => {
     expect(indexes).toContainEqual({ apiKeyId: 1, receivedAt: -1 });
   });
 
+  test("has an index for the events of an incident, newest first", () => {
+    expect(EventModel.schema.indexes().map(([fields]) => fields)).toContainEqual({ incidentId: 1, receivedAt: -1 });
+  });
+
   test("has an index for project and fingerprint that is not unique", () => {
     const index = EventModel.schema.indexes().find(([fields]) => "fingerprint" in fields);
     expect(index?.[0]).toEqual({ projectId: 1, fingerprint: 1 });

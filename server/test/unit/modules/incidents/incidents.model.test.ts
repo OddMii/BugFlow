@@ -116,6 +116,27 @@ describe("incident model", () => {
     expect(fields).toEqual(["statusHistory.0.newStatus"]);
   });
 
+  test.each(["user", "system"])("accepts a history record triggered by %s", async (triggeredBy) => {
+    const statusHistory = [{ previousStatus: "resolved", newStatus: "open", triggeredBy }];
+
+    expect(await failedFields({ ...valid(), statusHistory })).toEqual([]);
+    expect(new IncidentModel({ ...valid(), statusHistory }).statusHistory[0]?.triggeredBy).toBe(triggeredBy);
+  });
+
+  test("an old history record without triggeredBy stays valid and stays without it", async () => {
+    const statusHistory = [{ previousStatus: "resolved", newStatus: "open" }];
+
+    expect(await failedFields({ ...valid(), statusHistory })).toEqual([]);
+    const json: unknown = JSON.parse(JSON.stringify(new IncidentModel({ ...valid(), statusHistory })));
+    expect(json).not.toHaveProperty("statusHistory.0.triggeredBy");
+  });
+
+  test("rejects an unknown triggeredBy", async () => {
+    const statusHistory = [{ previousStatus: "resolved", newStatus: "open", triggeredBy: "robot" }];
+
+    expect(await failedFields({ ...valid(), statusHistory })).toEqual(["statusHistory.0.triggeredBy"]);
+  });
+
   test("sends id instead of _id, also in the history, and no version key", () => {
     const incident = new IncidentModel({
       ...valid(),
@@ -135,6 +156,49 @@ describe("incident model", () => {
     const indexes = IncidentModel.schema.indexes();
 
     expect(indexes).toContainEqual([{ projectId: 1, number: 1 }, expect.objectContaining({ unique: true })]);
+  });
+});
+
+describe("automatic incident", () => {
+  const eventFields = () => ({
+    fingerprint: "a".repeat(64),
+    occurrenceCount: 1,
+    firstSeenAt: new Date("2026-12-01T10:00:00.000Z"),
+    lastSeenAt: new Date("2026-12-01T11:00:00.000Z"),
+    latestEventId: "64b7f0c2a1b2c3d4e5f60720",
+  });
+  const automatic = () => ({ ...valid(), source: "automatic", ...eventFields() });
+
+  test("accepts an automatic incident with all the event fields", async () => {
+    expect(await failedFields(automatic())).toEqual([]);
+  });
+
+  test.each(Object.keys(eventFields()))("needs %s", async (field) => {
+    expect(await failedFields({ ...automatic(), [field]: undefined })).toEqual([field]);
+  });
+
+  test("rejects an occurrence count below 1", async () => {
+    expect(await failedFields({ ...automatic(), occurrenceCount: 0 })).toEqual(["occurrenceCount"]);
+  });
+
+  test("a manual incident does not need the event fields and does not get them", async () => {
+    const manual = { ...valid(), source: "manual" };
+
+    expect(await failedFields(manual)).toEqual([]);
+    const json = new IncidentModel(manual).toJSON();
+    for (const field of Object.keys(eventFields())) expect(json).not.toHaveProperty(field);
+  });
+
+  test("sends the dates and the event id as text", () => {
+    const json: unknown = JSON.parse(JSON.stringify(new IncidentModel(automatic())));
+
+    expect(json).toMatchObject({
+      source: "automatic",
+      occurrenceCount: 1,
+      firstSeenAt: "2026-12-01T10:00:00.000Z",
+      lastSeenAt: "2026-12-01T11:00:00.000Z",
+      latestEventId: "64b7f0c2a1b2c3d4e5f60720",
+    });
   });
 });
 

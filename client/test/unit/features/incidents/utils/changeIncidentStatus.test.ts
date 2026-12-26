@@ -29,6 +29,7 @@ test('adds a record with the previous status, new status and time, without chang
       previousStatus: 'open',
       newStatus: 'investigating',
       changedAt: '2026-12-02T00:00:00.000Z',
+      triggeredBy: 'user',
     },
   ]);
   expect(created.status).toBe('open');

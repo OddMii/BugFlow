@@ -25,8 +25,15 @@ describe("POST /api/events", () => {
     const response = await send(key, { type: "error", message: "Connection failed" });
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{24}$/), status: "received" });
+    expect(response.body).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{24}$/),
+      status: "received",
+      receivedAt: expect.any(String),
+      incidentId: expect.stringMatching(/^[0-9a-f]{24}$/),
+    });
     const [raw] = await stored();
+    expect(raw?.receivedAt.toISOString()).toBe(response.body.receivedAt);
+    expect(String(raw?.incidentId)).toBe(response.body.incidentId);
     expect(String(raw?._id)).toBe(response.body.id);
     expect(String(raw?.projectId)).toBe(project.id);
     expect(String(raw?.apiKeyId)).toBe(String(apiKey._id));
@@ -58,7 +65,8 @@ describe("POST /api/events", () => {
 
     const [raw] = await stored();
     expect(raw?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(raw).not.toHaveProperty("incidentId");
+    expect(raw?.incidentId).toBeDefined();
+    expect(String(raw?.incidentId)).not.toBe("64b7f0c2a1b2c3d4e5f60718");
   });
 
   test("still lists an event saved before fingerprints existed", async () => {
@@ -78,7 +86,7 @@ describe("POST /api/events", () => {
 
     const response = await send(key, { type: "error", message: "Boom", stackTrace: "trace", environment: "production" });
 
-    expect(Object.keys(response.body).sort()).toEqual(["id", "status"]);
+    expect(Object.keys(response.body).sort()).toEqual(["id", "incidentId", "receivedAt", "status"]);
   });
 
   test("links the environment by name, in any letter case", async () => {

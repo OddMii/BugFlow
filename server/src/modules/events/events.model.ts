@@ -19,7 +19,7 @@ const eventSchema = new Schema(
     statusCode: Number,
     responseTime: Number,
     appVersion: String,
-    // Optional: events saved before fingerprints existed have neither of these.
+    // Optional: older events have neither, and incidentId is removed when the incident is deleted.
     fingerprint: { type: String, required: false },
     incidentId: { type: Schema.Types.ObjectId, ref: "Incident", required: false },
     timestamp: { type: Date, default: Date.now },
@@ -32,6 +32,7 @@ eventSchema.index({ projectId: 1, receivedAt: -1 });
 eventSchema.index({ apiKeyId: 1, receivedAt: -1 });
 // Not unique: many events can be the same error.
 eventSchema.index({ projectId: 1, fingerprint: 1 });
+eventSchema.index({ incidentId: 1, receivedAt: -1 });
 
 const EventModel = model("Event", eventSchema);
 

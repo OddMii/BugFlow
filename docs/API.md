@@ -193,7 +193,8 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
       "previousStatus": "open",
       "newStatus": "resolved",
       "changedAt": "2026-12-02T09:00:00.000Z",
-      "note": "Fixed in release 1.4"
+      "note": "Fixed in release 1.4",
+      "triggeredBy": "user"
     }
   ],
   "createdAt": "2026-12-01T10:30:00.000Z",
@@ -203,6 +204,8 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
 
 `number` is the BUG number inside the project (BUG-001 is `1`). It is never reused. Optional fields that are empty are left out of the answer. `resolvedAt` and `resolutionNote` exist only while the status is `resolved`.
 
+`triggeredBy` in a history record says who changed the status: `user` (a person) or `system` (BugFlow itself, when it reopens a resolved incident because its error came back; the record's `note` is then `A new matching error was received.`). The server sets it. Older records do not have it.
+
 | Field | Rules |
 |---|---|
 | `title` | 2–120 characters |
@@ -211,7 +214,11 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
 | `severity` | `Low`, `Medium`, `High`, `Critical` |
 | `status` | `open`, `investigating`, `resolved`. Set by the server (`open` at creation) |
 | `environmentId` | the id of an environment of the same project, or `null` for unknown |
-| `source` | `manual`. Set by the server |
+| `source` | `manual` or `automatic`. Set by the server (`manual` for `POST /api/incidents`, `automatic` when an event opened it) |
+| `fingerprint` | Identifies the group of errors. Only on `automatic` incidents, like the four fields below |
+| `occurrenceCount` | How many events belong to the incident, at least 1 |
+| `firstSeenAt`, `lastSeenAt` | When the server received the error for the first and the last time (`receivedAt`, never the `timestamp` the app sent) |
+| `latestEventId` | The id of the event with the latest `receivedAt`, the same event as `lastSeenAt` |
 | `stepsToReproduce` | up to 2000 characters |
 | `expectedBehavior`, `actualBehavior` | up to 1000 characters each |
 | `affectedUrl` | a valid URL, up to 2048 characters |
@@ -293,7 +300,17 @@ The only way to change a status. The server writes the new status, the history r
 - **Response 200:** the updated Incident object, with a new `statusHistory` record.
 - **Errors:** `400` invalid status, or a note with a status other than `resolved`; `404` unknown incident; `409` the change is not allowed, or someone else changed the status at the same time.
 
+### GET /api/incidents/:incidentId/events
+
+The events that belong to one incident, newest first (by `receivedAt`), one page at a time.
+
+- **Query:** `page`, a whole number from 1 to 100000 (default 1), and `limit`, from 1 to 100 (default 20). Anything else is a `400`.
+- **Response 200:** `{ "events": [...], "page": 1, "limit": 20, "total": 57 }`. `total` counts the events on all pages. The events have the same fields as in [GET /api/projects/:projectId/events](#get-apiprojectsprojectidevents). A manual incident, and a page after the last one, give an empty `events`.
+- **Errors:** `400` bad id, page or limit; `404` unknown incident.
+
 ### DELETE /api/incidents/:id
+
+The incident's events are kept; they only lose their link to it. If the same error arrives again, a new incident is opened.
 
 - **Response 204:** no body.
 - **Errors:** `400` bad id, `404` unknown incident.
@@ -342,7 +359,7 @@ Checks an API key. It is also the pattern for any route that must be called with
 
 ## Events
 
-An event is one occurrence of an error in an external app. An incident groups related events (not connected yet).
+An event is one occurrence of an error in an external app. The first event of a new error opens an incident; later events of the same error are counted on it.
 
 ### POST /api/events
 
@@ -353,7 +370,9 @@ Saves one event. The external app calls it with its API key.
 - **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
 - **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
-- **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
+- **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received", "receivedAt": "2026-12-25T11:00:00.000Z", "incidentId": "<incident id>" }`. `receivedAt` is when the server got the event. `incidentId` is the incident the event belongs to, or `null` when adding it to an incident failed. The saved event is not sent back.
+- **Incident:** when no automatic incident of the project has the event's fingerprint, the server opens one; otherwise it updates `occurrenceCount`, `lastSeenAt` and `latestEventId` of the existing one, and reopens it if it was resolved before the event was received (see [Automatic incidents](ARCHITECTURE.md#automatic-incidents)). The event is then saved with the id of that incident. If the incident part fails, the event is still saved, without an incident, and the answer is still `201`. If saving the event fails, the answer is an error, and with MongoDB transactions the incident is unchanged (see [Event processing pipeline](ARCHITECTURE.md#event-processing-pipeline)).
+- **Sending the same event twice** saves and counts it twice.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
 - **Rate limits:** per IP address 300 requests a minute (checked before the key, so wrong keys count too) and per API key 100 requests a minute (checked after it). Over the limit gets `429` (`RATE_LIMIT_EXCEEDED`, "Too many requests") with `Retry-After` and `RateLimit-*` headers. The counts are in memory: they reset when the server restarts and are not shared between server instances. Behind a proxy the IP is the proxy's unless Express `trust proxy` is set.

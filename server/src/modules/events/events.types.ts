@@ -23,10 +23,19 @@ export interface Event {
   receivedAt: string; // ISO date
 }
 
+export interface EventPage {
+  events: Event[];
+  page: number;
+  limit: number;
+  total: number; // events on all pages
+}
+
 // What the API answers after saving an event.
 export interface EventAck {
   id: string;
   status: "received";
+  receivedAt: string;
+  incidentId: string | null; // null when adding the event to an incident failed
 }
 
 export type EventInput = Pick<Event, "type" | "message"> &

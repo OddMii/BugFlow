@@ -1,6 +1,7 @@
 import { SkeletonBlock } from '../../../../components/Skeleton/Skeleton.styled';
 import { Stats, Card, Label, Value } from '../IncidentStats/IncidentStats.styled';
-import { List, Item, Main, Aside } from '../IncidentList/IncidentList.styled';
+import { List } from '../IncidentList/IncidentList.styled';
+import { Item, TopRow, Row } from '../IncidentListItem/IncidentListItem.styled';
 
 const ROW_COUNT = 4;
 const STAT_COUNT = 4;
@@ -20,14 +21,14 @@ const IncidentsSkeleton = () => (
         <Item key={index} as="div">
           {/* The row styles target `> a`; this one has no href, so it is not a link. */}
           <a>
-            <Main as="div">
-              <SkeletonBlock $width="45%" $height="18px" />
-              <SkeletonBlock $width="30%" $height="16px" />
-            </Main>
-            <Aside as="div">
-              <SkeletonBlock $width="70px" $height="22px" $radius="11px" />
+            <TopRow>
+              <SkeletonBlock $width="140px" $height="20px" />
+            </TopRow>
+            <SkeletonBlock $width="45%" $height="18px" />
+            <SkeletonBlock $width="30%" $height="16px" />
+            <Row>
               <SkeletonBlock $width="90px" $height="16px" />
-            </Aside>
+            </Row>
           </a>
         </Item>
       ))}

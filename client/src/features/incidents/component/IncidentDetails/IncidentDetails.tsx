@@ -55,7 +55,9 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
         ) : (
           <StatusDropdown status={incident.status} onChange={onStatusChange} />
         )}
-        <Badge $color={theme.TextSecondary}>Manual</Badge>
+        <Badge $color={theme.source[incident.source].text} $background={theme.source[incident.source].background}>
+          {incident.source === 'automatic' ? 'Automatic' : 'Manual'}
+        </Badge>
         {isResolved && <ReopenButton type="button" onClick={onReopen}>Reopen incident</ReopenButton>}
       </Badges>
       <OccurrenceSummary incident={incident} />
@@ -125,7 +127,7 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
           )}
         </div>
         <div>
-          <GeneralInformation category={incident.category} environmentName={environment?.name} createdAt={incident.createdAt} />
+          <GeneralInformation category={incident.category} environmentName={environment?.name} createdAt={incident.createdAt} source={incident.source} />
           <ActivityHistory incident={incident} />
         </div>
       </Columns>

@@ -353,3 +353,13 @@ test.each([
   const title = screen.getByRole('heading', { name: incident.title });
   expect(title.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
+
+test.each([
+  ['manual', {}, 'Manual', 'Manual report'],
+  ['automatic', { source: 'automatic', occurrenceCount: 2, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-02T09:30:00Z' }, 'Automatic', 'Automatic report'],
+] as [string, Partial<Incident>, string, string][])('shows the source of a %s incident in the badge and the general information', async (_name, changes, badge, report) => {
+  await open(changes);
+
+  expect(screen.getByText(badge, { exact: true })).toBeInTheDocument();
+  expect(screen.getByText(report)).toBeInTheDocument();
+});

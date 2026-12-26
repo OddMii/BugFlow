@@ -18,6 +18,10 @@ export const theme = {
         investigating: { text: '#BE6018', background: '#FEF3C7' },
         resolved: { text: '#0D8D3C', background: '#DCFCE7' },
     },
+    source: {
+        automatic: { text: '#0E7490', background: '#ECFEFF' },
+        manual: { text: '#475569', background: '#F1F5F9' },
+    },
     severity: {
         Low: { text: '#64748B', background: '#F1F5F9' },
         Medium: { text: '#B45309', background: '#FEF3C7' },

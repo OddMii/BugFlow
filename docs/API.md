@@ -349,7 +349,7 @@ Checks an API key. It is also the pattern for any route that must be called with
 
 ## Events
 
-An event is one occurrence of an error in an external app. The first event of a new error opens an incident; later events of the same error do not change it yet.
+An event is one occurrence of an error in an external app. The first event of a new error opens an incident; later events of the same error are counted on it.
 
 ### POST /api/events
 
@@ -361,7 +361,7 @@ Saves one event. The external app calls it with its API key.
 - **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
 - **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received" }`. The saved event is not sent back.
-- **Incident:** when no automatic incident of the project has the event's fingerprint, the server opens one (see [Automatic incidents](ARCHITECTURE.md#automatic-incidents)). If that fails, the event is still saved and the answer is still `201`.
+- **Incident:** when no automatic incident of the project has the event's fingerprint, the server opens one; otherwise it updates `occurrenceCount`, `lastSeenAt` and `latestEventId` of the existing one (see [Automatic incidents](ARCHITECTURE.md#automatic-incidents)). If that fails, the event is still saved and the answer is still `201`.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
 - **Secrets:** in the text fields, passwords, tokens, API keys, `Authorization` values, JWTs and `user:password@` in URLs are replaced with `[REDACTED]` before saving (for example `password=hunter2` becomes `password=[REDACTED]`).
 - **Rate limits:** per IP address 300 requests a minute (checked before the key, so wrong keys count too) and per API key 100 requests a minute (checked after it). Over the limit gets `429` (`RATE_LIMIT_EXCEEDED`, "Too many requests") with `Retry-After` and `RateLimit-*` headers. The counts are in memory: they reset when the server restarts and are not shared between server instances. Behind a proxy the IP is the proxy's unless Express `trust proxy` is set.

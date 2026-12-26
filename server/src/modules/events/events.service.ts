@@ -1,7 +1,7 @@
 import type { ClientSession } from "mongoose";
 import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
-import { createIncidentForNewError } from "../incidents";
+import { upsertAutomaticIncident } from "../incidents";
 import type { IncidentEvent } from "../incidents";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { toEventResponse } from "./events.dto";
@@ -18,9 +18,9 @@ export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey
 // The event is already saved, so a failure here must not make the app send it again.
 const reportToIncidents = async (event: IncidentEvent) => {
   try {
-    await createIncidentForNewError(event);
+    await upsertAutomaticIncident(event);
   } catch (error) {
-    console.error(`No incident was created for event ${event.id}:`, error instanceof Error ? error.message : error);
+    console.error(`No incident was created or updated for event ${event.id}:`, error instanceof Error ? error.message : error);
   }
 };
 

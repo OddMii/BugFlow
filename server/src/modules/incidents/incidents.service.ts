@@ -68,11 +68,41 @@ export const createIncident = async ({ projectId, ...fields }: CreateIncidentInp
   return IncidentModel.create({ ...fields, projectId, number });
 };
 
-export const createIncidentForNewError = async (event: IncidentEvent) => {
-  const { projectId, fingerprint } = event;
-  if (await IncidentModel.exists({ projectId, fingerprint, source: "automatic" })) return;
-  const number = await reserveIncidentNumber(projectId);
-  await IncidentModel.create({ ...toAutomaticIncident(event), number });
+const isDuplicateKeyError = (error: unknown) => error instanceof Error && "code" in error && error.code === 11000;
+
+// Incidents being opened right now: other events of the same error wait, so only one BUG number is used.
+const openingIncidents = new Map<string, Promise<void>>();
+
+export const upsertAutomaticIncident = async (event: IncidentEvent) => {
+  const { occurrenceCount, firstSeenAt, lastSeenAt, latestEventId, ...newIncident } = toAutomaticIncident(event);
+  const filter = { projectId: event.projectId, fingerprint: event.fingerprint, source: "automatic" as const };
+  const occurrence = { $inc: { occurrenceCount }, $min: { firstSeenAt }, $max: { lastSeenAt, latestEventId } };
+  const updateExisting = async () => (await IncidentModel.updateOne(filter, occurrence)).matchedCount > 0;
+
+  const openIncident = async () => {
+    if (await updateExisting()) return;
+    const number = await reserveIncidentNumber(event.projectId);
+    try {
+      await IncidentModel.updateOne(
+        filter,
+        { ...occurrence, $setOnInsert: { ...newIncident, number } },
+        { upsert: true, runValidators: true },
+      );
+    } catch (error) {
+      if (!isDuplicateKeyError(error) || !(await updateExisting())) throw error;
+    }
+  };
+
+  const key = `${event.projectId}:${event.fingerprint}`;
+  while (!(await updateExisting())) {
+    const opening = openingIncidents.get(key);
+    if (!opening) {
+      const work = openIncident().finally(() => openingIncidents.delete(key));
+      openingIncidents.set(key, work);
+      return work;
+    }
+    await opening.catch(() => undefined);
+  }
 };
 
 export const updateIncident = async (id: string, input: UpdateIncidentInput) => {

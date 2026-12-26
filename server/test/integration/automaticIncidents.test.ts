@@ -1,9 +1,11 @@
 import mongoose from "mongoose";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import app from "../../src/app";
 import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
 import IncidentModel from "../../src/modules/incidents/incidents.model";
+import { upsertAutomaticIncident } from "../../src/modules/incidents/incidents.service";
+import { ensureIndexes } from "../../src/shared/database/db";
 import { changeStatus, createIncident, createProject, incidentBody } from "./helpers";
 import { clearTestDb, connectTestDb, dropAndDisconnect } from "./testDb";
 
@@ -142,11 +144,77 @@ describe("incidents created from events", () => {
     expect(severity).toBe("Medium");
     await request(app).patch(`/api/incidents/${id}`).send({ severity: "Critical" }).expect(200);
 
-    await send({ message: "User 2 not found", statusCode: 500 });
+    const { body: receipt } = await send({ message: "User 2 not found", statusCode: 500 });
 
     const incidentsNow = await list();
     expect(incidentsNow).toHaveLength(1);
-    expect(incidentsNow[0]).toMatchObject({ id, severity: "Critical" });
+    expect(incidentsNow[0]).toMatchObject({ id, severity: "Critical", occurrenceCount: 2, latestEventId: receipt.id });
+  });
+
+  test("a repeated error updates the last date and keeps the first one and the original texts", async () => {
+    const { send, list } = await setup();
+    await send({ message: "User 1 not found" });
+    const [before] = await list();
+    await send({ message: "User 2 not found" });
+
+    const [after] = await list();
+    const events = await mongoose.connection.collection("events").find().sort({ receivedAt: 1, _id: 1 }).toArray();
+    expect(after).toMatchObject({ number: before.number, description: "User 1 not found", firstSeenAt: before.firstSeenAt });
+    expect(after.lastSeenAt).toBe(events[1]?.receivedAt.toISOString());
+  });
+
+  test("a repeated error uses no BUG number", async () => {
+    const { send, list } = await setup();
+    for (let i = 0; i < 3; i++) await send({ message: "Boom" });
+    await send({ message: "Connection failed" });
+
+    expect((await list()).map((incident: { number: number }) => incident.number).sort()).toEqual([1, 2]);
+  });
+
+  test("a repeated error is counted on a resolved incident without reopening it", async () => {
+    const { send, list } = await setup();
+    await send({ message: "Boom" });
+    const [{ id }] = await list();
+    await changeStatus(id, { status: "resolved" });
+
+    await send({ message: "Boom" });
+
+    expect(await list()).toEqual([expect.objectContaining({ id, status: "resolved", occurrenceCount: 2 })]);
+  });
+
+  test("many events of a new error at the same moment save every event and open one incident", async () => {
+    const { send, list } = await setup();
+
+    await Promise.all(Array.from({ length: 20 }, () => send({ message: "Boom" })));
+
+    expect(await mongoose.connection.collection("events").countDocuments()).toBe(20);
+    expect(await list()).toEqual([expect.objectContaining({ occurrenceCount: 20 })]);
+  });
+
+  test("many events of a new error at the same moment skip no BUG number", async () => {
+    const { send, list } = await setup();
+
+    await Promise.all(Array.from({ length: 20 }, () => send({ message: "Boom" })));
+    await send({ message: "Connection failed" });
+
+    expect((await list()).map((incident: { number: number }) => incident.number).sort()).toEqual([1, 2]);
+  });
+
+  test("an event that finishes late does not move the last date back", async () => {
+    const { project, list } = await setup();
+    const event = {
+      projectId: project.id, environmentId: null, fingerprint: "b".repeat(64), message: "Boom", normalizedMessage: "Boom",
+    };
+    const [early, late] = [new Date("2026-12-01T10:00:00.000Z"), new Date("2026-12-01T11:00:00.000Z")];
+
+    await upsertAutomaticIncident({ ...event, id: "64b7f0c2a1b2c3d4e5f60722", receivedAt: late });
+    await upsertAutomaticIncident({ ...event, id: "64b7f0c2a1b2c3d4e5f60721", receivedAt: early });
+
+    expect(await list()).toEqual([
+      expect.objectContaining({
+        occurrenceCount: 2, firstSeenAt: early.toISOString(), lastSeenAt: late.toISOString(), latestEventId: "64b7f0c2a1b2c3d4e5f60722",
+      }),
+    ]);
   });
 
   test("different errors and different projects get their own incidents", async () => {
@@ -169,6 +237,54 @@ describe("incidents created from events", () => {
 
     const titles = (await list()).map((incident: { title: string }) => incident.title);
     expect(titles.sort()).toEqual(["Error: x", `${"y".repeat(119)}…`]);
+  });
+});
+
+describe("the unique index on project and fingerprint", () => {
+  const INDEX = "projectId_1_fingerprint_1";
+  const findIndex = async () => (await incidents().indexes()).find(({ name }) => name === INDEX);
+
+  // Puts the index back, also after a failed test.
+  afterEach(async () => {
+    await clearTestDb();
+    await ensureIndexes();
+  });
+
+  test("is created in MongoDB by ensureIndexes, which can run again safely", async () => {
+    await incidents().dropIndex(INDEX);
+    expect(await findIndex()).toBeUndefined();
+
+    await ensureIndexes();
+    await ensureIndexes();
+
+    expect(await findIndex()).toMatchObject({
+      key: { projectId: 1, fingerprint: 1 }, unique: true, partialFilterExpression: { source: "automatic" },
+    });
+  });
+
+  test("makes ensureIndexes fail when duplicates are already saved", async () => {
+    const project = await createProject();
+    await incidents().dropIndex(INDEX);
+    await saveAutomatic(project.id);
+    await saveAutomatic(project.id, { number: 51 });
+
+    await expect(ensureIndexes()).rejects.toThrow(/indexes of Incident: .*E11000/);
+  });
+
+  test("refuses a second automatic incident of the same project only", async () => {
+    const shop = await createProject();
+    const blog = await createProject({ name: "Blog" });
+    await saveAutomatic(shop.id);
+
+    await expect(saveAutomatic(shop.id, { number: 51 })).rejects.toMatchObject({ code: 11000 });
+    await expect(saveAutomatic(blog.id)).resolves.toBeDefined();
+  });
+
+  test("does not limit manual incidents", async () => {
+    const project = await createProject();
+    for (let i = 0; i < 3; i++) await createIncident(project.id);
+
+    expect(await incidents().countDocuments({ source: "manual" })).toBe(3);
   });
 });
 

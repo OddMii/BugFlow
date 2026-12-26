@@ -46,7 +46,7 @@ How modules work together without knowing each other:
 - **Environment check:** `incidents` calls `assertProjectEnvironment` from `projects`.
 - **Sending an event:** `events` uses `requireApiKey` from `apiKeys` (the key gives the project) and `findEnvironmentIdByName` from `projects` (links the environment by name).
 - **Reading events:** `events` has a second router (`projectEventsRouter`, mounted at `/api/projects/:projectId/events` in `app.ts`) for the recent events and the stats. It uses `assertProjectExists` from `projects` and `findActiveApiKeyIds` from `apiKeys`. The connection status is `offline` (no active key), `awaiting_first_event` (active key, no event through an active key) or `connected` (an event came through a key that is still active; it does not prove the app is up now).
-- **Opening an incident:** after saving an event, `events` calls `createIncidentForNewError` from `incidents`. See [Automatic incidents](#automatic-incidents).
+- **Opening or updating an incident:** after saving an event, `events` calls `upsertAutomaticIncident` from `incidents`. See [Automatic incidents](#automatic-incidents).
 - **Event fingerprint:** which events are the same error. See [Event fingerprint rules](#event-fingerprint-rules).
 - **Deleting a project:** `projects` announces it (`onProjectDeleted`). `app.ts` connects that to `deleteIncidentsOfProject`, `deleteApiKeysOfProject` and `deleteEventsOfProject`. The project, its incidents, its API keys and its events are deleted in one MongoDB transaction when the database supports it (Atlas does; a plain local MongoDB does not).
 - **Deleting an environment:** `projects` announces it (`onEnvironmentsDeleted`). `app.ts` connects that to `clearDeletedEnvironments` (incidents) and `clearEventEnvironments` (events), which set `environmentId` to `null` ("unknown environment"). An event keeps the environment name the app sent.
@@ -170,15 +170,18 @@ When an event is saved and no automatic incident of the project has its fingerpr
 | `category` | `Backend` |
 | `severity` | `High` for status codes 500–599, otherwise `Medium` (also without a code). Never `Critical`: one failed request does not prove the whole system is down |
 | `status`, `source` | `open`, `automatic` |
-| `occurrenceCount` | `1` |
+| `occurrenceCount` | `1`, then one more for each repeated event |
 | `firstSeenAt`, `lastSeenAt` | the event's `receivedAt` |
 | `latestEventId` | the event's id |
 | `statusHistory` | empty |
 
 - A longer text is cut and ends with `…`. A one-character message becomes `Error: x`, because an incident text needs 2 characters.
-- When the error already has an incident (open or resolved), nothing changes, so a severity the user chose stays.
-- If opening the incident fails, the event is still saved and the app still gets `201`. The failure is logged, and the next event of the same error tries again.
-- **Not built yet:** protection against two events arriving at the same moment (both can open an incident), counting repeated events and reopening a resolved incident.
+- **Repeated error (upsert):** when the error already has an incident, the event is still saved, and the incident is updated: `occurrenceCount` goes up by one, `lastSeenAt` and `latestEventId` move to the newest event, and `updatedAt` changes. Everything else stays, such as the status (also `resolved`) and a severity the user chose. No BUG number is used.
+- **No duplicates:** a unique index on `projectId + fingerprint` lets MongoDB refuse a second automatic incident for the same error, also when two events arrive at the same moment. The refused event is then counted on the existing incident. The index is partial (`source: "automatic"`), so manual incidents, which have no fingerprint, are not limited.
+- **BUG numbers:** when many events of a new error arrive together, the first one opens the incident and the others wait for it, so only one BUG number is used. The waiting works inside one server process; with several servers, each may skip one number.
+- **The index really exists:** `ensureIndexes` (`server/src/shared/database/db.ts`) builds the indexes of all models before the server starts to listen. If one fails, for example because duplicates are already saved, the server does not start and says why.
+- If opening or updating the incident fails, the event is still saved and the app still gets `201`. The failure is logged, and the next event of the same error tries again.
+- **Not built yet:** reopening a resolved incident when its error comes back.
 
 ## Event fingerprint rules
 

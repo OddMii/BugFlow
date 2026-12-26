@@ -80,7 +80,7 @@ describe("createEvent", () => {
     await createEvent(integration, { type: "error", message: "User 123 not found", environment: "production", statusCode: 503 });
 
     const saved = create.mock.calls[0]?.[0] as unknown as { fingerprint: string; receivedAt: Date };
-    expect(incidents.createIncidentForNewError).toHaveBeenLastCalledWith({
+    expect(incidents.upsertAutomaticIncident).toHaveBeenLastCalledWith({
       id: "64b7f0c2a1b2c3d4e5f60aaa",
       projectId: integration.projectId,
       environmentId: "64b7f0c2a1b2c3d4e5f60bbb",
@@ -92,10 +92,10 @@ describe("createEvent", () => {
     });
   });
 
-  test("still answers with a receipt when the incident cannot be created", async () => {
+  test("still answers with a receipt when the incident cannot be created or updated", async () => {
     vi.spyOn(EventModel, "create").mockImplementation(echo as never);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(incidents.createIncidentForNewError).mockRejectedValueOnce(new Error("database down"));
+    vi.mocked(incidents.upsertAutomaticIncident).mockRejectedValueOnce(new Error("database down"));
 
     const answer = await createEvent(integration, { type: "error", message: "Boom" });
 

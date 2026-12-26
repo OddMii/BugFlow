@@ -4,12 +4,12 @@ import {
   changeIncidentStatus,
   clearDeletedEnvironments,
   createIncident,
-  createIncidentForNewError,
   deleteIncident,
   deleteIncidentsOfProject,
   getIncident,
   listIncidents,
   updateIncident,
+  upsertAutomaticIncident,
 } from "../../../../src/modules/incidents/incidents.service";
 import * as projects from "../../../../src/modules/projects";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../src/shared/http/httpErrors";
@@ -52,30 +52,88 @@ const mockFind = (result: unknown[] = []) => {
   return { find, sort };
 };
 
-describe("createIncidentForNewError", () => {
+describe("upsertAutomaticIncident", () => {
   const event = {
     id: "64b7f0c2a1b2c3d4e5f60aaa", projectId: PROJECT_ID, environmentId: ENV_ID, fingerprint: "a".repeat(64),
     message: "User 1 not found", normalizedMessage: "User :id not found", receivedAt: new Date(),
   };
 
-  test("creates an incident with the next BUG number", async () => {
-    const exists = vi.spyOn(IncidentModel, "exists").mockResolvedValue(null);
-    const create = vi.spyOn(IncidentModel, "create").mockResolvedValue([] as never);
+  const filter = { projectId: PROJECT_ID, fingerprint: event.fingerprint, source: "automatic" };
+  const occurrence = {
+    $inc: { occurrenceCount: 1 },
+    $min: { firstSeenAt: event.receivedAt },
+    $max: { lastSeenAt: event.receivedAt, latestEventId: event.id },
+  };
+  const duplicateKey = Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+  const matched = (matchedCount: number) => ({ matchedCount }) as never;
 
-    await createIncidentForNewError(event);
+  test("updates the incident of a known error and uses no BUG number", async () => {
+    const updateOne = vi.spyOn(IncidentModel, "updateOne").mockResolvedValue(matched(1));
 
-    expect(exists).toHaveBeenCalledWith({ projectId: PROJECT_ID, fingerprint: event.fingerprint, source: "automatic" });
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ number: 7, source: "automatic", title: "User :id not found" });
+    await upsertAutomaticIncident(event);
+
+    expect(updateOne.mock.calls).toEqual([[filter, occurrence]]);
+    expect(projects.reserveIncidentNumber).not.toHaveBeenCalled();
   });
 
-  test("does nothing when the error already has an incident", async () => {
-    vi.spyOn(IncidentModel, "exists").mockResolvedValue({ _id: ID } as never);
-    const create = vi.spyOn(IncidentModel, "create");
+  test("upserts an incident with the next BUG number for a new error", async () => {
+    const updateOne = vi.spyOn(IncidentModel, "updateOne").mockResolvedValue(matched(0));
 
-    await createIncidentForNewError(event);
+    await upsertAutomaticIncident(event);
 
-    expect(create).not.toHaveBeenCalled();
-    expect(projects.reserveIncidentNumber).not.toHaveBeenCalled();
+    expect(updateOne).toHaveBeenLastCalledWith(
+      filter,
+      { ...occurrence, $setOnInsert: expect.objectContaining({ number: 7, source: "automatic", title: "User :id not found" }) },
+      { upsert: true, runValidators: true },
+    );
+  });
+
+  test("counts the event on the other incident when the unique index refuses a second one", async () => {
+    const updateOne = vi.spyOn(IncidentModel, "updateOne")
+      .mockResolvedValueOnce(matched(0)).mockResolvedValueOnce(matched(0))
+      .mockRejectedValueOnce(duplicateKey).mockResolvedValueOnce(matched(1));
+
+    await upsertAutomaticIncident(event);
+
+    expect(updateOne).toHaveBeenLastCalledWith(filter, occurrence);
+  });
+
+  test.each([
+    ["another error", new Error("database down")],
+    ["a duplicate key without a matching incident", duplicateKey],
+  ])("passes on %s", async (_name, error) => {
+    vi.spyOn(IncidentModel, "updateOne").mockResolvedValue(matched(0))
+      .mockResolvedValueOnce(matched(0)).mockResolvedValueOnce(matched(0)).mockRejectedValueOnce(error);
+
+    await expect(upsertAutomaticIncident(event)).rejects.toBe(error);
+  });
+
+  // Acts like MongoDB: an update matches only after an upsert saved the incident.
+  const mockCollection = () => {
+    let saved = false;
+    return vi.spyOn(IncidentModel, "updateOne").mockImplementation((async (_filter: unknown, _update: unknown, options?: object) => {
+      const matchedCount = saved ? 1 : 0;
+      if (options) saved = true;
+      return { matchedCount };
+    }) as never);
+  };
+
+  test("events of the same new error at the same moment reserve one BUG number", async () => {
+    mockCollection();
+
+    await Promise.all(Array.from({ length: 10 }, () => upsertAutomaticIncident(event)));
+
+    expect(projects.reserveIncidentNumber).toHaveBeenCalledOnce();
+  });
+
+  test("a waiting event opens the incident itself when the first one fails", async () => {
+    const updateOne = mockCollection();
+    vi.mocked(projects.reserveIncidentNumber).mockRejectedValueOnce(new Error("database down"));
+
+    const results = await Promise.allSettled([upsertAutomaticIncident(event), upsertAutomaticIncident(event)]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(updateOne.mock.calls.filter(([, , options]) => options)).toHaveLength(1);
   });
 });
 

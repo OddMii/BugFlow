@@ -127,8 +127,12 @@ const incidentSchema = new Schema(
 
 // A BUG number is used once per project.
 incidentSchema.index({ projectId: 1, number: 1 }, { unique: true });
-// The incidents tab lists a project's incidents, newest activity first.
 incidentSchema.index({ projectId: 1, updatedAt: -1 });
+// One automatic incident per error. Partial: manual incidents have no fingerprint, so they are not limited.
+incidentSchema.index(
+  { projectId: 1, fingerprint: 1 },
+  { unique: true, partialFilterExpression: { source: "automatic" } },
+);
 
 export type Incident = InferSchemaType<typeof incidentSchema>;
 export type IncidentDocument = HydratedDocument<Incident>;

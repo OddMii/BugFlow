@@ -281,3 +281,20 @@ describe("deleting an incident", () => {
     expect(links.filter((id) => !existing.includes(String(id)))).toEqual([]);
   });
 });
+
+test("each event of an incident has exactly the agreed fields", async () => {
+  const project = await createProject();
+  const { key } = await createApiKey(project.id, "Production server");
+  const sent = {
+    type: "error", message: "Database connection failed", errorName: "Error", environment: "Production",
+    service: "users-service", endpoint: "/api/users", method: "GET", statusCode: 500, responseTime: 120,
+    appVersion: "1.2.0", stackTrace: "Error: Database connection failed...", timestamp: "2026-12-26T10:00:00.000Z",
+  };
+  const receipt = (await request(app).post("/api/events").set("X-API-Key", key).send(sent).expect(201)).body;
+
+  const { body } = await request(app).get(`/api/incidents/${receipt.incidentId}/events`).expect(200);
+
+  expect(body.events).toEqual([
+    { ...sent, id: receipt.id, incidentId: receipt.incidentId, projectId: project.id, receivedAt: receipt.receivedAt },
+  ]);
+});

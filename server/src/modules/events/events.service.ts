@@ -8,7 +8,7 @@ import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { isDuplicateKeyError } from "../../shared/database/isDuplicateKeyError";
 import { runInTransaction } from "../../shared/database/transaction";
 import { retry } from "../../shared/retry";
-import { toEventResponse } from "./events.dto";
+import { toEventResponse, toIncidentEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
 import { normalizeMessage } from "./events.normalize";
@@ -152,7 +152,7 @@ export const listIncidentEvents = async (incidentId: string, page: number, limit
     EventModel.find({ incidentId }).sort({ receivedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     EventModel.countDocuments({ incidentId }),
   ]);
-  return { events: stored.map(toEventResponse), page, limit, total };
+  return { events: stored.map(toIncidentEventResponse), page, limit, total };
 };
 
 export const getEventStats = async (projectId: string): Promise<EventStats> => {

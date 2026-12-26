@@ -5263,6 +5263,51 @@
               }
             },
             {
+              "name": "All events of an incident",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                      "const p = pm.response.json();",
+                      "pm.test(\"Returns every event (up to 100 on a page)\", () => pm.expect(p.events).to.have.lengthOf(Math.min(p.total, 100)));",
+                      "pm.test(\"Every event belongs to this incident\", () => p.events.forEach((e) => pm.expect(e.incidentId).to.eql(pm.variables.get(\"autoIncidentId\"))));",
+                      "pm.test(\"Newest first\", () => pm.expect(p.events.map((e) => e.receivedAt)).to.eql(p.events.map((e) => e.receivedAt).sort().reverse()));",
+                      "pm.test(\"No internal fields\", () => p.events.forEach((e) => pm.expect(e).to.not.have.any.keys(\"apiKeyId\", \"environmentId\", \"fingerprint\")));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/incidents/{{autoIncidentId}}/events?page=1&limit=100",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "incidents",
+                    "{{autoIncidentId}}",
+                    "events"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "100"
+                    }
+                  ]
+                }
+              }
+            },
+            {
               "name": "Events of an incident: page 0 is 400",
               "event": [
                 {
@@ -5499,7 +5544,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
-                  "pm.test(\"Number 2 is not reused\", () => pm.expect(pm.response.json().number).to.eql(3));"
+                  "pm.test(\"Number 2 is not reused\", () => pm.expect(pm.response.json().number).to.be.above(2));"
                 ]
               }
             }

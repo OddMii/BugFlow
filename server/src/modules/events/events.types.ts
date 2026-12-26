@@ -23,11 +23,14 @@ export interface Event {
   receivedAt: string; // ISO date
 }
 
+// An event as GET /api/incidents/:incidentId/events sends it.
+export type IncidentEventItem = Omit<Event, "apiKeyId" | "environmentId" | "fingerprint">;
+
 export interface EventPage {
-  events: Event[];
+  events: IncidentEventItem[];
   page: number;
   limit: number;
-  total: number; // events on all pages
+  total: number;
 }
 
 // What the API answers after saving an event.

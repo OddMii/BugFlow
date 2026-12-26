@@ -53,4 +53,16 @@ describe("GET /api/incidents/:incidentId/events", () => {
 
     expect((await request(app).get(`/api/incidents/${ID}/events`)).status).toBe(404);
   });
+  test.each([
+    ["a failed query", "MongoServerError", 500],
+    ["an unreachable database", "MongoNetworkError", 503],
+  ])("answers %s without the details of the error", async (_case, name, status) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(service.listIncidentEvents).mockRejectedValue(Object.assign(new Error("secret host"), { name }));
+
+    const response = await request(app).get(`/api/incidents/${ID}/events`);
+
+    expect(response.status).toBe(status);
+    expect(JSON.stringify(response.body)).not.toContain("secret host");
+  });
 });

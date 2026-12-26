@@ -1,4 +1,4 @@
-import type { Event } from "./events.types";
+import type { Event, IncidentEventItem } from "./events.types";
 
 // The stored event as the database returns it (lean), with ObjectIds and Dates.
 type Text = string | null | undefined;
@@ -19,6 +19,7 @@ interface StoredEvent {
   statusCode?: Num;
   responseTime?: Num;
   appVersion?: Text;
+  incidentId?: unknown;
   timestamp: Date;
   receivedAt: Date;
 }
@@ -43,3 +44,8 @@ export const toEventResponse = (stored: StoredEvent): Event => ({
   timestamp: stored.timestamp.toISOString(),
   receivedAt: stored.receivedAt.toISOString(),
 });
+
+export const toIncidentEventResponse = (stored: StoredEvent): IncidentEventItem => {
+  const { apiKeyId: _apiKeyId, environmentId: _environmentId, ...event } = toEventResponse(stored);
+  return { ...event, incidentId: String(stored.incidentId) };
+};

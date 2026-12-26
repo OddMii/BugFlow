@@ -5,7 +5,7 @@ export {
   deleteIncidentsOfProject,
   incidentExists,
   onIncidentDeleted,
-  upsertAutomaticIncident,
 } from "./incidents.service";
+export { upsertAutomaticIncident } from "./incidents.automatic.service";
 export type { IncidentEvent } from "./incidents.automatic";
 export type { Incident } from "./incidents.model";

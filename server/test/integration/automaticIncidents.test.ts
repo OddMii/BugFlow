@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import app from "../../src/app";
 import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
 import IncidentModel from "../../src/modules/incidents/incidents.model";
-import { upsertAutomaticIncident } from "../../src/modules/incidents/incidents.service";
+import { upsertAutomaticIncident } from "../../src/modules/incidents/incidents.automatic.service";
 import { ensureIndexes } from "../../src/shared/database/db";
 import { changeStatus, createIncident, createProject, incidentBody } from "./helpers";
 import { clearTestDb, connectTestDb, dropAndDisconnect } from "./testDb";

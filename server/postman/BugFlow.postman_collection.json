@@ -4084,10 +4084,10 @@
                     "exec": [
                       "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                       "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
+                      "pm.test(\"Only a receipt comes back\", () => {",
                       "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
                       "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\", \"receivedAt\", \"incidentId\"]);",
                       "});"
                     ]
                   }
@@ -4136,10 +4136,10 @@
                     "exec": [
                       "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                       "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
+                      "pm.test(\"Only a receipt comes back\", () => {",
                       "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
                       "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\", \"receivedAt\", \"incidentId\"]);",
                       "});"
                     ]
                   }
@@ -4188,10 +4188,10 @@
                     "exec": [
                       "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                       "const e = pm.response.json();",
-                      "pm.test(\"Only a receipt comes back: id and status\", () => {",
+                      "pm.test(\"Only a receipt comes back\", () => {",
                       "  pm.expect(e.id).to.match(/^[0-9a-f]{24}$/);",
                       "  pm.expect(e.status).to.eql(\"received\");",
-                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\"]);",
+                      "  pm.expect(Object.keys(e)).to.have.members([\"id\", \"status\", \"receivedAt\", \"incidentId\"]);",
                       "});"
                     ]
                   }

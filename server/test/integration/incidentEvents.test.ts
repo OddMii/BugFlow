@@ -6,7 +6,7 @@ import { createApiKey } from "../../src/modules/apiKeys/apiKeys.service";
 import EventModel from "../../src/modules/events/events.model";
 import { deleteIncident, onIncidentDeleted } from "../../src/modules/incidents/incidents.service";
 import { changeStatus, createIncident, createProject, MISSING_ID } from "./helpers";
-import { clearTestDb, connectTestDb, dropAndDisconnect } from "./testDb";
+import { clearTestDb, connectTestDb, dropAndDisconnect, hasTransactions } from "./testDb";
 
 beforeAll(connectTestDb);
 beforeEach(clearTestDb);
@@ -14,6 +14,13 @@ afterAll(dropAndDisconnect);
 
 const storedEvents = () => mongoose.connection.collection("events").find().sort({ _id: 1 }).toArray();
 const linkOf = (event: Record<string, unknown>) => event.incidentId && String(event.incidentId);
+
+// Like the driver's own error: the label tells a transaction to start again.
+const connectionLost = () => {
+  const error = new mongoose.mongo.MongoNetworkError("connection lost");
+  error.addErrorLabel("TransientTransactionError");
+  return error;
+};
 
 const setup = async () => {
   const project = await createProject();
@@ -96,11 +103,11 @@ describe("linking events to incidents", () => {
     expect(fetched.sort()).toEqual([...accepted].sort());
   });
 
-  test("a link that fails twice is saved on the next try, and the event is counted once", async () => {
+  test("an event whose save fails twice is saved on the next try, and the event is counted once", async () => {
     const { send, list, eventsOf } = await setup();
-    const spy = vi.spyOn(EventModel, "updateOne")
-      .mockRejectedValueOnce(new Error("connection lost"))
-      .mockRejectedValueOnce(new Error("connection lost"));
+    const spy = vi.spyOn(EventModel, "create")
+      .mockRejectedValueOnce(connectionLost())
+      .mockRejectedValueOnce(connectionLost());
 
     try {
       const { body: receipt } = await send("Boom");
@@ -212,19 +219,24 @@ describe("deleting an incident", () => {
     expect(await storedEvents()).toEqual(before);
   });
 
-  test("leaves no link when the incident is deleted just before an event is linked to it", async () => {
+  test("leaves no link when the incident is deleted just before an event is saved with its id", async () => {
     const { send, list } = await setup();
     await send("Boom");
     const [incident] = await list();
-    const updateOne = EventModel.updateOne.bind(EventModel);
-    const spy = vi.spyOn(EventModel, "updateOne").mockImplementationOnce((async (...args: Parameters<typeof updateOne>) => {
-      await deleteIncident(incident?.id ?? "");
-      return updateOne(...args);
+    const transactions = await hasTransactions();
+    const create = EventModel.create.bind(EventModel) as (...args: unknown[]) => Promise<unknown>;
+    let deletion: Promise<void> | undefined;
+    const spy = vi.spyOn(EventModel, "create").mockImplementationOnce((async (...args: unknown[]) => {
+      deletion = deleteIncident(incident?.id ?? "");
+      // With transactions the deletion waits for the event, so waiting for it here would block both.
+      if (!transactions) await deletion;
+      return create(...args);
     }) as never);
 
     try {
       await send("Boom");
-      expect(spy).toHaveBeenCalledTimes(2);
+      expect(spy).toHaveBeenCalledOnce();
+      await deletion;
     } finally {
       spy.mockRestore();
     }

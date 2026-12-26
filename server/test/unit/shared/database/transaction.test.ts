@@ -70,3 +70,17 @@ test("does not hide other database errors behind the fallback", async () => {
 
   expect(work).not.toHaveBeenCalled();
 });
+
+test("asks a server without transactions only once", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.spyOn(mongoose.connection, "getClient").mockReturnValue({} as never);
+  withTransaction.mockRejectedValue(unsupportedError());
+  const work = vi.fn().mockResolvedValue("done");
+
+  await runInTransaction(work);
+  await expect(runInTransaction(work)).resolves.toBe("done");
+
+  expect(withTransaction).toHaveBeenCalledOnce();
+  expect(work).toHaveBeenCalledTimes(2);
+  expect(warn).toHaveBeenCalledOnce();
+});

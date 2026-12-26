@@ -34,6 +34,8 @@ export interface EventPage {
 export interface EventAck {
   id: string;
   status: "received";
+  receivedAt: string;
+  incidentId: string | null; // null when adding the event to an incident failed
 }
 
 export type EventInput = Pick<Event, "type" | "message"> &

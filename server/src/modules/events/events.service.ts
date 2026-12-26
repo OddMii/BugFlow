@@ -1,9 +1,12 @@
+import { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
 import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
 import { assertIncidentExists, incidentExists, upsertAutomaticIncident } from "../incidents";
 import type { IncidentEvent } from "../incidents";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
+import { isDuplicateKeyError } from "../../shared/database/isDuplicateKeyError";
+import { runInTransaction } from "../../shared/database/transaction";
 import { retry } from "../../shared/retry";
 import { toEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
@@ -17,53 +20,109 @@ export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey
 };
 
 // Short waits, because the app that sent the event is waiting for the answer.
-const LINK_RETRY_DELAYS_MS = [100, 300];
+const RETRY_DELAYS_MS = [100, 300];
 
-const linkToIncident = async (eventId: string, incidentId: string) => {
-  await EventModel.updateOne({ _id: eventId }, { $set: { incidentId } });
-  if (!(await incidentExists(incidentId))) {
-    await EventModel.updateOne({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
+const logFailure = (text: string, error: unknown) => console.error(text, error instanceof Error ? error.message : error);
+
+// Everything about the event that is known before its incident.
+const prepareEvent = async (integration: Pick<Integration, "id" | "projectId">, input: EventInput) => {
+  const { projectId } = integration;
+  await assertProjectExists(projectId);
+  const environmentId = input.environment ? await findEnvironmentIdByName(projectId, input.environment) : null;
+  const receivedAt = new Date();
+  const event = {
+    ...input,
+    _id: String(new Types.ObjectId()),
+    timestamp: input.timestamp ?? receivedAt,
+    projectId,
+    apiKeyId: integration.id,
+    environmentId,
+    fingerprint: createFingerprint({ ...input, projectId, environmentId }),
+    receivedAt,
+  };
+  // Checked first, so an event that cannot be saved is never counted.
+  await new EventModel(event).validate();
+  return event;
+};
+
+type PreparedEvent = Awaited<ReturnType<typeof prepareEvent>>;
+
+const toIncidentEvent = (event: PreparedEvent): IncidentEvent => ({
+  id: event._id,
+  projectId: event.projectId,
+  environmentId: event.environmentId,
+  fingerprint: event.fingerprint,
+  message: event.message,
+  normalizedMessage: normalizeMessage(event.message),
+  statusCode: event.statusCode,
+  receivedAt: event.receivedAt,
+});
+
+const withIncident = (event: PreparedEvent, incidentId: string | null) => ({ ...event, ...(incidentId && { incidentId }) });
+
+const saveEvent = (event: PreparedEvent, incidentId: string | null) =>
+  retry(async () => {
+    try {
+      await EventModel.create(withIncident(event, incidentId));
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+    }
+  }, RETRY_DELAYS_MS);
+
+const removeBrokenLink = async (eventId: string, incidentId: string) => {
+  try {
+    await retry(async () => {
+      if (await incidentExists(incidentId)) return;
+      await EventModel.updateOne({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
+    }, RETRY_DELAYS_MS);
+  } catch (error) {
+    logFailure(`Event ${eventId} was saved, but checking its incident failed:`, error);
   }
 };
 
-// The event is already saved, so a failure here must not make the app send it again.
-const reportToIncidents = async (event: IncidentEvent) => {
+const saveWithoutIncident = async (event: PreparedEvent, error: unknown) => {
+  logFailure(`Adding event ${event._id} to an incident failed:`, error);
+  await saveEvent(event, null);
+  return null;
+};
+
+const storeStepByStep = async (event: PreparedEvent) => {
+  let incidentId: string | null;
   try {
-    const incidentId = await upsertAutomaticIncident(event);
-    // Only the link is tried again: repeating the upsert could count the event twice.
-    if (incidentId) await retry(() => linkToIncident(event.id, incidentId), LINK_RETRY_DELAYS_MS);
+    incidentId = await upsertAutomaticIncident(toIncidentEvent(event));
   } catch (error) {
-    console.error(`Event ${event.id} was saved, but adding it to an incident failed:`, error instanceof Error ? error.message : error);
+    return saveWithoutIncident(event, error);
+  }
+  await saveEvent(event, incidentId);
+  if (incidentId) await removeBrokenLink(event._id, incidentId);
+  return incidentId;
+};
+
+const storeEvent = async (event: PreparedEvent): Promise<string | null> => {
+  let isIncidentStep = false;
+  const store = () =>
+    runInTransaction(async (session) => {
+      isIncidentStep = false;
+      if (!session) return storeStepByStep(event);
+      isIncidentStep = true;
+      const incidentId = await upsertAutomaticIncident(toIncidentEvent(event), session);
+      isIncidentStep = false;
+      await EventModel.create([withIncident(event, incidentId)], { session });
+      return incidentId;
+    });
+  try {
+    return await store().catch((error: unknown) => (isDuplicateKeyError(error) ? store() : Promise.reject(error)));
+  } catch (error) {
+    if (!isIncidentStep) throw error;
+    return saveWithoutIncident(event, error);
   }
 };
 
 // Only a receipt goes back: the sender does not need its event again.
 export const createEvent = async (integration: Pick<Integration, "id" | "projectId">, input: EventInput): Promise<EventAck> => {
-  await assertProjectExists(integration.projectId);
-  const environmentId = input.environment ? await findEnvironmentIdByName(integration.projectId, input.environment) : null;
-  const receivedAt = new Date();
-  const fingerprint = createFingerprint({ ...input, projectId: integration.projectId, environmentId });
-  const saved = await EventModel.create({
-    ...input,
-    timestamp: input.timestamp ?? receivedAt,
-    projectId: integration.projectId,
-    apiKeyId: integration.id,
-    environmentId,
-    fingerprint,
-    receivedAt,
-  });
-  const id = String(saved._id);
-  await reportToIncidents({
-    id,
-    projectId: integration.projectId,
-    environmentId,
-    fingerprint,
-    message: input.message,
-    normalizedMessage: normalizeMessage(input.message),
-    statusCode: input.statusCode,
-    receivedAt,
-  });
-  return { id, status: "received" };
+  const event = await prepareEvent(integration, input);
+  const incidentId = await storeEvent(event);
+  return { id: event._id, status: "received", receivedAt: event.receivedAt.toISOString(), incidentId };
 };
 
 export const deleteEventsOfProject = async (projectId: string, session?: ClientSession) => {

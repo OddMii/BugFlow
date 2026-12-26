@@ -4,10 +4,15 @@ import EventModel from "../../../../src/modules/events/events.model";
 import { clearDeletedEnvironments, createEvent, deleteEventsOfProject, getConnectionStatus, listIncidentEvents, listRecentEvents, unlinkEventsOfIncident } from "../../../../src/modules/events/events.service";
 import { NotFoundError } from "../../../../src/shared/http/httpErrors";
 import * as incidents from "../../../../src/modules/incidents";
+import * as transaction from "../../../../src/shared/database/transaction";
 import * as projects from "../../../../src/modules/projects";
 
 vi.mock("../../../../src/modules/projects");
 vi.mock("../../../../src/modules/incidents");
+// By default the work runs like on a database without transactions.
+vi.mock("../../../../src/shared/database/transaction", () => ({
+  runInTransaction: vi.fn((work: (session?: unknown) => Promise<unknown>) => work(undefined)),
+}));
 
 const integration = { id: "64b7f0c2a1b2c3d4e5f60999", projectId: "64b7f0c2a1b2c3d4e5f60718" };
 const savedAt = new Date("2026-12-23T10:00:00.000Z");
@@ -44,12 +49,15 @@ describe("createEvent", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test("answers only with the id and a receipt, not the saved event", async () => {
+  test("answers only with a receipt, not the saved event", async () => {
+    vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(null);
     vi.spyOn(EventModel, "create").mockImplementation(echo as never);
 
     const answer = await createEvent(integration, { type: "error", message: "Boom", stackTrace: "trace" });
 
-    expect(answer).toEqual({ id: "64b7f0c2a1b2c3d4e5f60aaa", status: "received" });
+    expect(answer).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{24}$/), status: "received", receivedAt: expect.stringMatching(/^\d{4}-.*Z$/), incidentId: null,
+    });
   });
 
   test("saves the message as it was sent, not the normalized one", async () => {
@@ -73,15 +81,15 @@ describe("createEvent", () => {
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty("incidentId");
   });
 
-  test("gives the saved event to the incidents module, with both messages", async () => {
+  test("gives the event to the incidents module, with both messages", async () => {
     vi.mocked(projects.findEnvironmentIdByName).mockResolvedValueOnce("64b7f0c2a1b2c3d4e5f60bbb");
     const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
 
     await createEvent(integration, { type: "error", message: "User 123 not found", environment: "production", statusCode: 503 });
 
-    const saved = create.mock.calls[0]?.[0] as unknown as { fingerprint: string; receivedAt: Date };
+    const saved = create.mock.calls[0]?.[0] as unknown as { _id: string; fingerprint: string; receivedAt: Date };
     expect(incidents.upsertAutomaticIncident).toHaveBeenLastCalledWith({
-      id: "64b7f0c2a1b2c3d4e5f60aaa",
+      id: saved._id,
       projectId: integration.projectId,
       environmentId: "64b7f0c2a1b2c3d4e5f60bbb",
       fingerprint: saved.fingerprint,
@@ -92,85 +100,182 @@ describe("createEvent", () => {
     });
   });
 
-  test("still answers with a receipt when the incident cannot be created or updated", async () => {
-    vi.spyOn(EventModel, "create").mockImplementation(echo as never);
+  test("saves the event without an incident when the incident cannot be created or updated", async () => {
+    const create = vi.spyOn(EventModel, "create").mockImplementation(echo as never);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(incidents.upsertAutomaticIncident).mockRejectedValueOnce(new Error("database down"));
 
     const answer = await createEvent(integration, { type: "error", message: "Boom" });
 
     expect(answer.status).toBe("received");
+    expect(create).toHaveBeenCalledOnce();
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty("incidentId");
     expect(log).toHaveBeenCalledOnce();
   });
 
-  describe("linking to the incident", () => {
+  describe("saving with the incident", () => {
     const incidentId = "64b7f0c2a1b2c3d4e5f60ccc";
-    const eventId = "64b7f0c2a1b2c3d4e5f60aaa";
+    const input = { type: "error" as const, message: "Boom" };
+    const down = new Error("database down");
     const setup = () => {
-      vi.spyOn(EventModel, "create").mockImplementation(echo as never);
-      return vi.spyOn(EventModel, "updateOne").mockResolvedValue({} as never);
+      vi.mocked(incidents.upsertAutomaticIncident).mockReset().mockResolvedValue(incidentId);
+      vi.mocked(incidents.incidentExists).mockReset().mockResolvedValue(true);
+      return {
+        create: vi.spyOn(EventModel, "create").mockImplementation(echo as never),
+        updateOne: vi.spyOn(EventModel, "updateOne").mockResolvedValue({} as never),
+        log: vi.spyOn(console, "error").mockImplementation(() => {}),
+      };
     };
-
-    test("saves the incident id on the event", async () => {
-      const updateOne = setup();
-      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
-      vi.mocked(incidents.incidentExists).mockResolvedValueOnce(true);
-
-      await createEvent(integration, { type: "error", message: "Boom" });
-
-      expect(updateOne.mock.calls).toEqual([[{ _id: eventId }, { $set: { incidentId } }]]);
+    afterEach(() => {
+      vi.mocked(incidents.upsertAutomaticIncident).mockReset();
+      vi.mocked(incidents.incidentExists).mockReset();
     });
 
-    test("removes the link when the incident was deleted in the meantime", async () => {
-      const updateOne = setup();
-      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
-      vi.mocked(incidents.incidentExists).mockResolvedValueOnce(false);
+    test("finds the incident first, then saves the event once with its id", async () => {
+      const { create, updateOne } = setup();
 
-      await createEvent(integration, { type: "error", message: "Boom" });
+      const { id } = await createEvent(integration, input);
 
-      expect(updateOne).toHaveBeenLastCalledWith({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
-    });
-
-    test("saves no link when there is no incident", async () => {
-      const updateOne = setup();
-      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(null);
-
-      await createEvent(integration, { type: "error", message: "Boom" });
-
+      expect(create).toHaveBeenCalledOnce();
+      expect(create.mock.calls[0]?.[0]).toMatchObject({ _id: id, incidentId });
+      expect(vi.mocked(incidents.upsertAutomaticIncident).mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0] ?? 0);
       expect(updateOne).not.toHaveBeenCalled();
     });
 
-    test("tries the link again after a failure, without counting the event twice", async () => {
-      const updateOne = setup().mockRejectedValueOnce(new Error("database down")).mockRejectedValueOnce(new Error("database down"));
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      vi.mocked(incidents.upsertAutomaticIncident).mockClear().mockResolvedValueOnce(incidentId);
-      vi.mocked(incidents.incidentExists).mockResolvedValueOnce(true);
+    test("saves no link when there is no incident", async () => {
+      const { create } = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValue(null);
 
-      await createEvent(integration, { type: "error", message: "Boom" });
+      await createEvent(integration, input);
 
-      expect(updateOne.mock.calls).toEqual(Array(3).fill([{ _id: eventId }, { $set: { incidentId } }]));
+      expect(create.mock.calls[0]?.[0]).not.toHaveProperty("incidentId");
+      expect(incidents.incidentExists).not.toHaveBeenCalled();
+    });
+
+    test("does not count an event that cannot be saved", async () => {
+      const { create } = setup();
+
+      await expect(createEvent(integration, { ...input, message: "x".repeat(2001) })).rejects.toHaveProperty("name", "ValidationError");
+
+      expect(incidents.upsertAutomaticIncident).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    test("tries a failed save again with the same id, without counting the event twice", async () => {
+      const { create } = setup();
+      create.mockRejectedValueOnce(down).mockRejectedValueOnce(down);
+
+      const { id } = await createEvent(integration, input);
+
+      expect(create.mock.calls.map(([event]) => (event as unknown as { _id: string })._id)).toEqual([id, id, id]);
       expect(incidents.upsertAutomaticIncident).toHaveBeenCalledOnce();
+    });
+
+    test("accepts a repeated save that finds the event already there", async () => {
+      const { create } = setup();
+      create.mockRejectedValueOnce(down).mockRejectedValueOnce(Object.assign(new Error("E11000"), { code: 11000 }));
+
+      expect((await createEvent(integration, input)).status).toBe("received");
+      expect(create).toHaveBeenCalledTimes(2);
+    });
+
+    test("fails when the event cannot be saved after every try", async () => {
+      const { create } = setup();
+      create.mockRejectedValue(down);
+
+      await expect(createEvent(integration, input)).rejects.toBe(down);
+      expect(create).toHaveBeenCalledTimes(3);
+    });
+
+    test("removes the link when the incident was deleted in the meantime, also after a failed check", async () => {
+      const { updateOne } = setup();
+      vi.mocked(incidents.incidentExists).mockRejectedValueOnce(down).mockResolvedValueOnce(false);
+
+      const { id } = await createEvent(integration, input);
+
+      expect(updateOne.mock.calls).toEqual([[{ _id: id, incidentId }, { $unset: { incidentId: "" } }]]);
+    });
+
+    test("logs once and still answers with a receipt when the incident cannot be checked", async () => {
+      const { log } = setup();
+      vi.mocked(incidents.incidentExists).mockRejectedValue(down);
+
+      expect((await createEvent(integration, input)).status).toBe("received");
+      expect(incidents.incidentExists).toHaveBeenCalledTimes(3);
+      expect(log).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("in a transaction", () => {
+    const incidentId = "64b7f0c2a1b2c3d4e5f60ccc";
+    const input = { type: "error" as const, message: "Boom" };
+    const down = new Error("database down");
+    const duplicate = Object.assign(new Error("E11000"), { code: 11000 });
+    const session = "session";
+    const setup = () => {
+      vi.mocked(transaction.runInTransaction).mockReset().mockImplementation((work) => work(session as never));
+      vi.mocked(incidents.upsertAutomaticIncident).mockReset().mockResolvedValue(incidentId);
+      vi.mocked(incidents.incidentExists).mockReset();
+      return {
+        create: vi.spyOn(EventModel, "create").mockResolvedValue([] as never),
+        log: vi.spyOn(console, "error").mockImplementation(() => {}),
+      };
+    };
+    afterEach(() => {
+      vi.mocked(transaction.runInTransaction).mockReset().mockImplementation((work) => work(undefined));
+      vi.mocked(incidents.upsertAutomaticIncident).mockReset();
+    });
+
+    test("updates the incident and saves the event with the same session", async () => {
+      const { create } = setup();
+
+      const answer = await createEvent(integration, input);
+
+      expect(answer.incidentId).toBe(incidentId);
+      expect(incidents.upsertAutomaticIncident).toHaveBeenCalledWith(expect.objectContaining({ id: answer.id }), session);
+      expect(create.mock.calls).toEqual([[[expect.objectContaining({ _id: answer.id, incidentId })], { session }]]);
+    });
+
+    test("fails when the event cannot be saved, without saving it outside the transaction", async () => {
+      const { create } = setup();
+      create.mockRejectedValue(down);
+
+      await expect(createEvent(integration, input)).rejects.toBe(down);
+      expect(create).toHaveBeenCalledOnce();
+    });
+
+    test("saves the event without an incident when the incident step fails", async () => {
+      const { create, log } = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockRejectedValue(down);
+
+      expect((await createEvent(integration, input)).incidentId).toBeNull();
+      expect(create).toHaveBeenCalledOnce();
+      expect(create.mock.calls[0]?.[0]).not.toHaveProperty("incidentId");
+      expect(log).toHaveBeenCalledOnce();
+    });
+
+    test("starts a new transaction when another event just opened the same incident", async () => {
+      const { create, log } = setup();
+      vi.mocked(incidents.upsertAutomaticIncident).mockRejectedValueOnce(duplicate);
+
+      expect((await createEvent(integration, input)).incidentId).toBe(incidentId);
+      expect(transaction.runInTransaction).toHaveBeenCalledTimes(2);
+      expect(create).toHaveBeenCalledOnce();
       expect(log).not.toHaveBeenCalled();
     });
 
-    test("tries again when checking the incident fails", async () => {
-      const updateOne = setup();
-      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
-      vi.mocked(incidents.incidentExists).mockRejectedValueOnce(new Error("database down")).mockResolvedValueOnce(false);
+    test("saves the event once when the database refuses the transaction", async () => {
+      const { create } = setup();
+      // The first call is refused, then the work runs again without a session.
+      vi.mocked(transaction.runInTransaction).mockImplementation(async (work) => {
+        await work(session as never).catch(() => undefined);
+        return work(undefined);
+      });
+      vi.mocked(incidents.upsertAutomaticIncident).mockRejectedValueOnce(new Error("no transactions"));
+      vi.mocked(incidents.incidentExists).mockResolvedValue(true);
 
-      await createEvent(integration, { type: "error", message: "Boom" });
-
-      expect(updateOne).toHaveBeenLastCalledWith({ _id: eventId, incidentId }, { $unset: { incidentId: "" } });
-    });
-
-    test("logs once and still answers with a receipt when every try fails", async () => {
-      const updateOne = setup().mockRejectedValue(new Error("database down"));
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      vi.mocked(incidents.upsertAutomaticIncident).mockResolvedValueOnce(incidentId);
-
-      expect((await createEvent(integration, { type: "error", message: "Boom" })).status).toBe("received");
-      expect(updateOne).toHaveBeenCalledTimes(3);
-      expect(log).toHaveBeenCalledOnce();
+      expect((await createEvent(integration, input)).incidentId).toBe(incidentId);
+      expect(create).toHaveBeenCalledOnce();
     });
   });
 

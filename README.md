@@ -54,7 +54,24 @@ Pick one:
 - **Atlas (cloud):** create a free cluster, add a database user, allow your IP address, and copy the connection string (it starts with `mongodb+srv://`).
 - **Local:** install MongoDB Community and start it. The connection string is then `mongodb://127.0.0.1:27017/bugflow`.
 
-Atlas supports transactions, so deleting a project and its incidents is all-or-nothing. A plain local MongoDB has no transactions: the server still works, but a failure while deleting a project could leave some incidents behind.
+Atlas supports transactions, so deleting a project and its incidents is all-or-nothing. A plain local MongoDB has no transactions: the server still works, but a failure while deleting a project could leave some incidents behind, and a failure while saving an event could leave its incident counting one event too many.
+
+**Optional: transactions on a local MongoDB.** Turn it into a replica set with one member. Your data stays.
+
+1. In the MongoDB config file (on Windows `C:\Program Files\MongoDB\Server\<version>\bin\mongod.cfg`), replace `#replication:` with the lines below, then restart MongoDB. Both need administrator rights.
+
+   ```yaml
+   replication:
+     replSetName: rs0
+   ```
+
+2. Connect once with `mongodb://127.0.0.1:27017/?directConnection=true` (in `mongosh` or the shell in Compass) and run:
+
+   ```js
+   rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })
+   ```
+
+3. Restart the BugFlow server. The connection string stays the same.
 
 ### 2. Server
 

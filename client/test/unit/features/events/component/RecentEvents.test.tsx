@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import RecentEvents from '../../../../../src/features/events/component/RecentEvents/RecentEvents';
 import * as eventsApi from '../../../../../src/features/events/api/eventsApi';
@@ -9,17 +10,24 @@ import { createQueryWrapper } from '../../../../queryWrapper';
 
 vi.mock('../../../../../src/features/events/api/eventsApi');
 const listEvents = vi.mocked(eventsApi.listRecentEvents);
-const getStats = vi.mocked(eventsApi.getEventStats);
 
 const event = (id: string, overrides: Partial<ProjectEvent> = {}): ProjectEvent => ({
   id, projectId: 'p1', type: 'error', message: `Message ${id}`, timestamp: new Date().toISOString(), receivedAt: new Date().toISOString(), ...overrides,
 });
-const renderEvents = () => render(<RecentEvents projectId="p1" />, { wrapper: createQueryWrapper() });
+const CurrentPath = () => <p>{useLocation().pathname}</p>;
+const renderEvents = () =>
+  render(
+    <MemoryRouter>
+      <Routes>
+        <Route path="/" element={<RecentEvents projectId="p1" />} />
+        <Route path="*" element={<CurrentPath />} />
+      </Routes>
+    </MemoryRouter>,
+    { wrapper: createQueryWrapper() },
+  );
 
 beforeEach(() => {
   listEvents.mockReset();
-  getStats.mockReset();
-  getStats.mockResolvedValue({ totalEvents: 0, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: 'awaiting_first_event' });
 });
 
 test('shows a skeleton while events load', () => {
@@ -30,14 +38,13 @@ test('shows a skeleton while events load', () => {
   expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 });
 
-test('empty: explains how an event will appear, with the status badge', async () => {
+test('empty: explains how an event will appear', async () => {
   listEvents.mockResolvedValue([]);
   renderEvents();
   expect(await screen.findByText(/No events yet/)).toBeInTheDocument();
-  expect(screen.getByText('Awaiting first event')).toBeInTheDocument();
 });
 
-test('success: lists events with environment and service, leaving out the missing ones', async () => {
+test('success: lists events with the environment (when sent), the time and the header text', async () => {
   listEvents.mockResolvedValue([
     event('1', { environment: 'Production', service: 'api' }),
     event('2', { environment: 'Staging' }),
@@ -45,9 +52,27 @@ test('success: lists events with environment and service, leaving out the missin
   ]);
   renderEvents();
   expect(await screen.findByText('Message 1')).toBeInTheDocument();
-  expect(screen.getByText('Production · api')).toBeInTheDocument();
-  expect(screen.getByText('Staging')).toBeInTheDocument();
+  const rows = screen.getAllByRole('listitem');
+  expect(rows[0]).toHaveTextContent(/Production · /);
+  expect(rows[1]).toHaveTextContent(/Staging · /);
+  expect(rows[2]).not.toHaveTextContent('·');
+  expect(screen.getByText('Last 5 events')).toBeInTheDocument();
   expect(screen.getAllByText('Received')).toHaveLength(3);
+});
+
+test('clicking an event opens its own incident', async () => {
+  listEvents.mockResolvedValue([event('1', { incidentId: 'i1', incidentNumber: 1 }), event('2', { incidentId: 'i2', incidentNumber: 12 })]);
+  renderEvents();
+  await userEvent.click(await screen.findByRole('link', { name: 'BUG-012' }));
+  expect(await screen.findByText('/p1/incidents/i2')).toBeInTheDocument();
+});
+
+test('an event without an incident says Not linked and is not a link', async () => {
+  listEvents.mockResolvedValue([event('1')]);
+  renderEvents();
+  expect(await screen.findByText('Message 1')).toBeInTheDocument();
+  expect(screen.getByText('Not linked')).toBeInTheDocument();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
 });
 
 test('error: shows the message, and Try again loads the events', async () => {
@@ -58,14 +83,4 @@ test('error: shows the message, and Try again loads the events', async () => {
   listEvents.mockResolvedValue([event('1')]);
   userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('Message 1')).toBeInTheDocument();
-});
-
-test('Refresh asks the server again and shows a new event', async () => {
-  listEvents.mockResolvedValueOnce([]);
-  renderEvents();
-  await screen.findByText(/No events yet/);
-
-  listEvents.mockResolvedValue([event('9')]);
-  userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-  expect(await screen.findByText('Message 9')).toBeInTheDocument();
 });

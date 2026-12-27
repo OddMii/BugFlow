@@ -1,21 +1,23 @@
-import { Card, Header, Title, Side, RefreshButton, List, Row, Info, EventMessage, Meta, Received, Empty } from './RecentEvents.styled';
+import { Card, Header, Title, Side, Hint, List, Row, Icon, Info, EventMessage, Meta, IncidentLink, Received, Empty } from './RecentEvents.styled';
 import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
 import { theme } from '../../../../styles/theme';
-import ConnectionBadge from '../ConnectionBadge/ConnectionBadge';
 import RefreshNotice from '../../../../components/RefreshNotice/RefreshNotice';
 import RecentEventsSkeleton from '../RecentEventsSkeleton/RecentEventsSkeleton';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
-import useEventsOverview from '../../hooks/useEventsOverview';
-import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
+import useRecentEvents from '../../hooks/useRecentEvents';
+import { RECENT_EVENTS_LIMIT } from '../../constants/recentEventsLimit';
+import { getIncidentDetailsPath } from '../../../../routes/paths';
+import { formatIncidentCode } from '../../../../utils/formatIncidentCode';
+import { formatEventDetails } from '../../utils/formatEventDetails';
 
 interface Props {
   projectId: string;
 }
 
 const RecentEvents = ({ projectId }: Props) => {
-  const { events, stats, status, error, isRefreshFailed, reload } = useEventsOverview(projectId);
+  const { data: events, status, error, isRefreshFailed, reload } = useRecentEvents(projectId);
 
-  if (!stats || status !== 'ready') return <PageStatus isLoading={status === 'loading'} error={error} onRetry={reload} skeleton={<RecentEventsSkeleton />} />;
+  if (!events) return <PageStatus isLoading={status === 'loading'} error={error} onRetry={reload} skeleton={<RecentEventsSkeleton />} />;
 
   return (
     <Card aria-labelledby="recent-events-title">
@@ -23,8 +25,7 @@ const RecentEvents = ({ projectId }: Props) => {
         <Title id="recent-events-title">Recent Events</Title>
         <Side>
           <RefreshNotice isVisible={isRefreshFailed} />
-          <ConnectionBadge status={stats.connectionStatus} />
-          <RefreshButton type="button" onClick={reload}>Refresh</RefreshButton>
+          <Hint>{`Last ${RECENT_EVENTS_LIMIT} events`}</Hint>
         </Side>
       </Header>
       {events.length === 0 ? (
@@ -33,15 +34,22 @@ const RecentEvents = ({ projectId }: Props) => {
         <List>
           {events.map((event) => (
             <Row key={event.id}>
+              <Icon aria-hidden="true" viewBox="0 0 24 24" width="16" height="16">
+                <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12l3 3 5-6" />
+              </Icon>
               <Info>
                 <EventMessage>
                   <ExpandableText text={event.message} color={theme.TextPrimary} lines={2} />
                 </EventMessage>
-                {/* Optional fields that are missing are left out. */}
-                {(event.environment || event.service) && (
-                  <Meta>{[event.environment, event.service].filter(Boolean).join(' · ')}</Meta>
+                <Meta>{formatEventDetails(event)}</Meta>
+                {event.incidentId && event.incidentNumber ? (
+                  <IncidentLink to={getIncidentDetailsPath(projectId, event.incidentId)}>
+                    <span aria-hidden="true">↗</span>
+                    <span>{formatIncidentCode(event.incidentNumber)}</span>
+                  </IncidentLink>
+                ) : (
+                  <Meta>Not linked</Meta>
                 )}
-                <Meta>{formatRelativeTime(event.receivedAt)}</Meta>
               </Info>
               <Received>Received</Received>
             </Row>

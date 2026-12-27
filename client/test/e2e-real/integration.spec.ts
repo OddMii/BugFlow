@@ -35,9 +35,10 @@ test('full flow: create a key, send an event, see it, revoke the key, and it is 
   expect(sent.status()).toBe(201);
   expect(await sent.json()).toMatchObject({ status: 'received' });
 
-  await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(page.getByText('Payment failed')).toBeVisible();
-  await expect(page.getByText('production · checkout')).toBeVisible();
+  // The open page asks again every 5 seconds.
+  await expect(page.getByText('Payment failed')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('production · Just now')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'BUG-001' })).toBeVisible();
   await expect(page.getByText('Connected').first()).toBeVisible();
   await page.reload();
   await expect(page.getByText('Last used: Never used')).toHaveCount(0);
@@ -52,6 +53,28 @@ test('full flow: create a key, send an event, see it, revoke the key, and it is 
   await page.reload();
   await expect(page.getByText('Payment failed')).toBeVisible();
   await expect(page.getByText('After revoke')).toHaveCount(0);
+});
+
+test('a click on a recent event opens its own incident, and Show more stays on the page', async ({ page, request }) => {
+  const project = await seedProject(request, { name: 'Orbit' });
+  const keyAnswer = await request.post(`${REAL_API}/api/api-keys`, { data: { projectId: project.id, name: 'Server' } });
+  const { key } = (await keyAnswer.json()) as { key: string };
+  const paid = await sendEvent(request, key, { type: 'error', message: 'Payment failed' });
+  const { incidentId } = (await paid.json()) as { incidentId: string };
+  expect((await sendEvent(request, key, { type: 'error', message: `Long ${'text '.repeat(200)}` })).status()).toBe(201);
+
+  await page.goto(`/${project.id}/integration`);
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible();
+  await expect(page).toHaveURL(`/${project.id}/integration`);
+
+  // A click on the far end of the row works too, not only on the text.
+  const row = page.getByRole('listitem').filter({ hasText: 'Payment failed' });
+  const box = await row.boundingBox();
+  if (!box) throw new Error('The event row is not visible');
+  await row.click({ position: { x: box.width - 5, y: box.height / 2 } });
+  await expect(page).toHaveURL(`/${project.id}/incidents/${incidentId}`);
+  await expect(page.getByRole('heading', { name: 'Payment failed' })).toBeVisible();
 });
 
 test('events of one project never show in another project', async ({ page, request }) => {

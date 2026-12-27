@@ -248,7 +248,7 @@ test('before any event, Recent Events is empty and the status is Awaiting first 
   installFakeApi({ apiKeys: seedKeys() });
   renderApp('/project-001/integration');
   const panel = await screen.findByRole('region', { name: 'Recent Events' });
-  expect(within(panel).getByText('Awaiting first event')).toBeInTheDocument();
+  expect(await screen.findByText('Awaiting first event')).toBeInTheDocument();
   expect(within(panel).getByText(/No events yet/)).toBeInTheDocument();
 });
 
@@ -264,12 +264,11 @@ test('lists recent events of this project, newest first, with the status Connect
   renderApp('/project-001/integration');
   const panel = await screen.findByRole('region', { name: 'Recent Events' });
 
-  expect(within(panel).getByText('Connected')).toBeInTheDocument();
+  expect(await screen.findByText('Connected')).toBeInTheDocument();
   const rows = within(panel).getAllByRole('listitem');
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveTextContent('Database connection failed');
-  expect(rows[0]).toHaveTextContent(/production · checkout-api/);
-  expect(rows[0]).toHaveTextContent(/5 minutes ago/);
+  expect(rows[0]).toHaveTextContent('production · 5 min ago');
   expect(within(rows[0]).getByText('Received')).toBeInTheDocument();
   expect(within(panel).queryByText('Other project event')).not.toBeInTheDocument();
 });
@@ -277,7 +276,7 @@ test('lists recent events of this project, newest first, with the status Connect
 test('an old last event still shows Connected while its key is active', async () => {
   installFakeApi({ apiKeys: seedKeys(), events: [seedEvent('e1', 'Old one', minutesAgo(60 * 48))] });
   renderApp('/project-001/integration');
-  expect(await within(await screen.findByRole('region', { name: 'Recent Events' })).findByText('Connected')).toBeInTheDocument();
+  expect(await within(await screen.findByRole('region', { name: 'Connection Status' })).findByText('Connected')).toBeInTheDocument();
 });
 
 test('Connection Status shows the three numbers and Connected', async () => {
@@ -324,18 +323,18 @@ test('revoking the last active key turns Connection Status to Offline', async ()
   expect(await within(card).findByText('Offline')).toBeInTheDocument();
 });
 
-test('after the first event is sent, Refresh shows it and the status becomes Connected', async () => {
+test('after the first event is sent, coming back to the page shows it and the status Connected', async () => {
   const api = installFakeApi({ apiKeys: seedKeys() });
   renderApp('/project-001/integration');
-  const panel = await screen.findByRole('region', { name: 'Recent Events' });
-  expect(within(panel).getByText('Awaiting first event')).toBeInTheDocument();
+  expect(await screen.findByText('Awaiting first event')).toBeInTheDocument();
 
   api.state.events.push(seedEvent('e1', 'Integration test', minutesAgo(0), 'development'));
-  userEvent.click(within(panel).getByRole('button', { name: 'Refresh' }));
+  userEvent.click(screen.getByRole('link', { name: 'Overview' }));
+  userEvent.click(await screen.findByRole('link', { name: 'Integration' }));
 
-  expect(await within(panel).findByText('Integration test')).toBeInTheDocument();
-  expect(within(panel).getByText('Connected')).toBeInTheDocument();
-  expect(within(panel).queryByText('Awaiting first event')).not.toBeInTheDocument();
+  expect(await screen.findByText('Integration test')).toBeInTheDocument();
+  expect(await screen.findByText('Connected')).toBeInTheDocument();
+  expect(screen.queryByText('Awaiting first event')).not.toBeInTheDocument();
 });
 
 test('the guide uses the page address when no public address is configured and mentions the check', async () => {
@@ -375,7 +374,7 @@ test('Recent Events shows only the 5 newest events and asks the server for 5', a
   expect(api.requests.some((request) => request.path.includes('/events') && request.path.includes('limit=5'))).toBe(true);
 });
 
-test('an event leaves out the environment and service that were not sent', async () => {
+test('an event without an environment shows only the time', async () => {
   installFakeApi({
     apiKeys: seedKeys(),
     events: [seedEvent('e1', 'Only service', minutesAgo(2), undefined, 'auth-api'), seedEvent('e2', 'Bare', minutesAgo(3))],
@@ -384,8 +383,8 @@ test('an event leaves out the environment and service that were not sent', async
   const panel = await screen.findByRole('region', { name: 'Recent Events' });
 
   const [onlyService, bare] = await within(panel).findAllByRole('listitem');
-  expect(onlyService).toHaveTextContent(/Only serviceauth-api2 minutes ago/);
-  expect(bare).toHaveTextContent(/^Bare3 minutes agoReceived$/);
+  expect(onlyService).toHaveTextContent(/^Only service2 min agoNot linkedReceived$/);
+  expect(bare).toHaveTextContent(/^Bare3 min agoNot linkedReceived$/);
 });
 
 test('a long error message is cut to two lines with Show more', async () => {

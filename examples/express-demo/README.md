@@ -143,8 +143,8 @@ Only a resolved incident changes its status this way. An open or investigating o
 ## Step 6: See the events in BugFlow
 
 1. In BugFlow, open your project and the **Integration** tab.
-2. Under **Recent Events** you see one event for each failing route you opened. `/api/demo/success` adds none. If you do not see them at once, click **Refresh**. The list also updates by itself every few seconds.
-3. Each event shows the message, then `environment · service` (`development · express-demo`), then the time.
+2. Under **Recent Events** you see one event for each failing route you opened. `/api/demo/success` adds none. The list updates by itself every few seconds.
+3. Each event shows the message, then the environment and the time (`development · Just now`), then a link to its incident (`BUG-001`). An event without an incident says **Not linked**.
 4. At the top of the page, the connection status changes from **Awaiting first event** to **Connected**, and **Events Received** goes up.
 
 If nothing appears, see Troubleshooting.

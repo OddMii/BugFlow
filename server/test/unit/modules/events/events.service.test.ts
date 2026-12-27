@@ -381,6 +381,7 @@ describe("listRecentEvents", () => {
   };
 
   test("sorts newest first, limits, and filters by project", async () => {
+    vi.mocked(incidents.findIncidentNumbers).mockResolvedValueOnce(new Map());
     const lean = vi.fn().mockResolvedValue([stored]);
     const limit = vi.fn().mockReturnValue({ lean });
     const sort = vi.fn().mockReturnValue({ limit });
@@ -392,6 +393,20 @@ describe("listRecentEvents", () => {
     expect(sort).toHaveBeenCalledWith({ receivedAt: -1, _id: -1 });
     expect(limit).toHaveBeenCalledWith(5);
     expect(events).toEqual([expect.objectContaining({ id: stored._id, environmentId: null, receivedAt: savedAt.toISOString() })]);
+  });
+
+  test("adds the BUG number, asks once per incident, and leaves out the link of an incident that is gone", async () => {
+    const [known, gone] = ["64b7f0c2a1b2c3d4e5f60ccc", "64b7f0c2a1b2c3d4e5f60ddd"];
+    const rows = [{ ...stored, incidentId: known }, { ...stored, incidentId: known }, { ...stored, incidentId: gone }, stored];
+    vi.spyOn(EventModel, "find").mockReturnValue({ sort: () => ({ limit: () => ({ lean: () => Promise.resolve(rows) }) }) } as never);
+    vi.mocked(incidents.findIncidentNumbers).mockResolvedValueOnce(new Map([[known, 7]]));
+
+    const events = await listRecentEvents(integration.projectId, 5);
+
+    expect(incidents.findIncidentNumbers).toHaveBeenLastCalledWith([known, gone]);
+    expect(events.map(({ incidentId, incidentNumber }) => [incidentId, incidentNumber])).toEqual([
+      [known, 7], [known, 7], [undefined, undefined], [undefined, undefined],
+    ]);
   });
 
   test("is a 404 for an unknown project", async () => {

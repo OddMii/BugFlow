@@ -28,6 +28,9 @@ export interface Event {
   receivedAt: string; // ISO date
 }
 
+// An event as GET /api/projects/:projectId/events sends it. Both incident fields are missing when it has no incident.
+export type RecentEvent = Event & { incidentNumber?: number };
+
 // An event as GET /api/incidents/:incidentId/events sends it.
 export type IncidentEventItem = Omit<Event, "apiKeyId" | "environmentId" | "fingerprint">;
 

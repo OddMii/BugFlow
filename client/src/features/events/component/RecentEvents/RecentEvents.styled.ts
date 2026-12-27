@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
 
@@ -31,15 +32,9 @@ export const Side = styled.div`
   gap: 8px;
 `;
 
-export const RefreshButton = styled.button`
-  padding: 4px 10px;
-  border: 1px solid ${theme.border};
-  border-radius: 6px;
-  background: transparent;
+export const Hint = styled.span`
   color: ${theme.TextSecondary};
-  font: inherit;
   font-size: 13px;
-  cursor: pointer;
 `;
 
 export const List = styled.ul`
@@ -49,18 +44,33 @@ export const List = styled.ul`
 `;
 
 export const Row = styled.li`
+  position: relative;
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 14px 0;
 
-  & + & {
-    border-top: 1px solid ${theme.border};
+  border-top: 1px solid ${theme.border};
+
+  /* Keeps the Show more button above the link that covers the row. */
+  button {
+    position: relative;
+    z-index: 1;
   }
 `;
 
+export const Icon = styled.svg`
+  flex-shrink: 0;
+  margin-top: 3px;
+  fill: none;
+  stroke: ${theme.success};
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+`;
+
 export const Info = styled.div`
+  flex: 1;
   min-width: 0;
 `;
 
@@ -74,6 +84,38 @@ export const Meta = styled.span`
   margin-top: 2px;
   color: ${theme.TextSecondary};
   font-size: 13px;
+`;
+
+export const IncidentLink = styled(Link)`
+  display: inline-flex;
+  gap: 6px;
+  margin-top: 4px;
+  color: ${theme.primary};
+  font-size: 13px;
+  text-decoration: none;
+
+  span + span {
+    text-decoration: underline;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+  }
+
+  &:hover {
+    color: ${theme.PrimaryDark};
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &:focus-visible::after {
+    outline: 2px solid ${theme.primary};
+  }
 `;
 
 export const Received = styled.em`

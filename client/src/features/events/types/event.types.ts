@@ -5,6 +5,8 @@ export interface ProjectEvent {
   message: string;
   environment?: string;
   service?: string;
+  incidentId?: string;
+  incidentNumber?: number;
   timestamp: string;
   receivedAt: string;
 }

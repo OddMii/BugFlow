@@ -3,6 +3,7 @@ export {
   assertIncidentExists,
   clearDeletedEnvironments,
   deleteIncidentsOfProject,
+  findIncidentNumbers,
   incidentExists,
   onIncidentDeleted,
   setLatestEventFinder,

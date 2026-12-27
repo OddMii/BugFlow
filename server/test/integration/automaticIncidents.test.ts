@@ -159,6 +159,53 @@ describe("incidents created from events", () => {
     expect(raw?.lastSeenAt).toEqual(event?.receivedAt);
   });
 
+  // The same events the express-demo app sends.
+  const DEMO = { environment: "development", service: "express-demo", method: "GET" };
+  const DATABASE_ERROR = {
+    ...DEMO, message: "Database connection failed", errorName: "DatabaseError", endpoint: "/api/demo/database-error", statusCode: 500,
+  };
+  const TIMEOUT_ERROR = {
+    ...DEMO, message: "Request timeout", errorName: "TimeoutError", endpoint: "/api/demo/timeout", statusCode: 504,
+  };
+
+  test("the same demo error sent five times is one incident, and a timeout opens a second one", async () => {
+    const { project, send, list } = await setup();
+    const steps = [];
+
+    for (const event of [...Array.from({ length: 5 }, () => DATABASE_ERROR), TIMEOUT_ERROR]) {
+      await send(event);
+      const { body: stats } = await request(app).get(`/api/projects/${project.id}/events/stats`).expect(200);
+      const all: { title: string; occurrenceCount: number }[] = await list();
+      const database = all.find(({ title }) => title === DATABASE_ERROR.message);
+      steps.push([stats.totalEvents, all.length, database?.occurrenceCount]);
+    }
+
+    // Total events, total incidents, database occurrences.
+    expect(steps).toEqual([[1, 1, 1], [2, 1, 2], [3, 1, 3], [4, 1, 4], [5, 1, 5], [6, 2, 5]]);
+  });
+
+  test("demo errors that differ only in the id are one incident, and its events keep the original messages", async () => {
+    const { send, list } = await setup();
+    const notFound = (resource: string, id: number) => ({
+      ...DEMO, message: `${resource} ${id} not found`, errorName: "NotFoundError", endpoint: `/api/demo/${resource.toLowerCase()}s/:id`, statusCode: 404,
+    });
+    for (const id of [123, 456, 789]) await send(notFound("User", id));
+    await send(notFound("Order", 123));
+
+    const all: { id: string; title: string; occurrenceCount: number }[] = await list();
+    expect(all.map(({ title, occurrenceCount }) => [title, occurrenceCount]).sort()).toEqual([
+      ["Order :id not found", 1],
+      ["User :id not found", 3],
+    ]);
+
+    const userIncident = all.find(({ title }) => title === "User :id not found");
+    const { body } = await request(app).get(`/api/incidents/${userIncident?.id}/events`).expect(200);
+    expect(body.data).toMatchObject([789, 456, 123].map((id) => notFound("User", id)));
+
+    const stored = await mongoose.connection.collection("events").find({ message: /^User/ }).toArray();
+    expect(new Set(stored.map(({ fingerprint }) => fingerprint)).size).toBe(1);
+  });
+
   test("a repeated error opens no second incident and keeps the severity the user chose", async () => {
     const { send, list } = await setup();
     await send({ message: "User 1 not found", statusCode: 404 });
@@ -252,6 +299,42 @@ describe("incidents created from events", () => {
       ]);
       expect(resolved.statusHistory[0].note).toBe("Fixed in 1.4");
       expect(Date.parse(incident.statusHistory[1].changedAt)).toBeGreaterThan(Date.parse(resolved.resolvedAt));
+    });
+
+    test("reopening keeps the user's edits, every other field and the earlier events", async () => {
+      const { project, send, list } = await setup();
+      const error = { message: "Boom", environment: "production", statusCode: 500 };
+      const { body: first } = await send(error);
+      const [{ id }] = await list();
+      const edits = { title: "Checkout is down", description: "Seen by support", severity: "Low", category: "Frontend" };
+      await request(app).patch(`/api/incidents/${id}`).send(edits).expect(200);
+      await changeStatus(id, { status: "investigating" });
+      const { body: resolved } = await changeStatus(id, { status: "resolved", resolutionNote: "Fixed in 1.4" });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      const { body: second } = await send(error);
+
+      expect(second.incidentId).toBe(id);
+      const { resolvedAt, resolutionNote, ...kept } = resolved;
+      expect(resolutionNote).toBe("Fixed in 1.4");
+      expect(resolvedAt).toEqual(expect.any(String));
+      // Everything that is not listed here must be exactly as it was.
+      expect(await list()).toEqual([
+        {
+          ...kept,
+          ...edits,
+          environmentId: project.environments[0]?.id,
+          status: "open",
+          occurrenceCount: 2,
+          lastSeenAt: second.receivedAt,
+          latestEventId: second.id,
+          updatedAt: expect.any(String),
+          statusHistory: [...resolved.statusHistory, { ...REOPENED, id: expect.any(String), changedAt: expect.any(String) }],
+        },
+      ]);
+      expect(resolved.statusHistory).toHaveLength(2);
+      const { body: events } = await request(app).get(`/api/incidents/${id}/events`).expect(200);
+      expect(events.data.map((event: { id: string }) => event.id)).toEqual([second.id, first.id]);
     });
 
     test.each(["open", "investigating"])("an incident that is %s keeps its status and history", async (status) => {

@@ -7,6 +7,9 @@ test('accepts events with or without an environment and rejects wrong shapes', (
   expect(isProjectEventList([event, { ...event, environment: 'production' }])).toBe(true);
   expect(isProjectEventList([{ ...event, service: 'checkout-api' }])).toBe(true);
   expect(isProjectEventList([{ ...event, service: 5 }])).toBe(false);
+  expect(isProjectEventList([{ ...event, incidentId: 'i1', incidentNumber: 1 }])).toBe(true);
+  expect(isProjectEventList([{ ...event, incidentNumber: '1' }])).toBe(false);
+  expect(isProjectEventList([{ ...event, incidentId: null }])).toBe(false);
   expect(isProjectEventList([{ ...event, message: 5 }])).toBe(false);
   expect(isProjectEventList({})).toBe(false);
 });

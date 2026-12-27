@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
 import { findActiveApiKeyIds } from "../apiKeys";
 import type { Integration } from "../apiKeys";
-import { assertIncidentExists, incidentExists, upsertAutomaticIncident } from "../incidents";
+import { assertIncidentExists, findIncidentNumbers, incidentExists, upsertAutomaticIncident } from "../incidents";
 import type { IncidentEvent } from "../incidents";
 import { assertProjectExists, findEnvironmentIdByName } from "../projects";
 import { isDuplicateKeyError } from "../../shared/database/isDuplicateKeyError";
@@ -13,7 +13,7 @@ import { toEventResponse, toIncidentEventResponse } from "./events.dto";
 import { createFingerprint } from "./events.fingerprint";
 import EventModel from "./events.model";
 import { normalizeMessage } from "./events.normalize";
-import type { ConnectionStatus, Event, EventAck, EventInput, EventSort, EventStats, IncidentEventItem, IncidentEventsResponse } from "./events.types";
+import type { ConnectionStatus, EventAck, EventInput, EventSort, EventStats, IncidentEventItem, IncidentEventsResponse, RecentEvent } from "./events.types";
 
 export const getConnectionStatus = (activeApiKeys: number, hasEventFromActiveKey: boolean): ConnectionStatus => {
   if (activeApiKeys === 0) return "offline";
@@ -141,10 +141,16 @@ export const clearDeletedEnvironments = async (projectId: string, environmentIds
 };
 
 // Newest first by receivedAt; _id breaks a tie so the order is always the same.
-export const listRecentEvents = async (projectId: string, limit: number): Promise<Event[]> => {
+export const listRecentEvents = async (projectId: string, limit: number): Promise<RecentEvent[]> => {
   await assertProjectExists(projectId);
   const stored = await EventModel.find({ projectId }).sort({ receivedAt: -1, _id: -1 }).limit(limit).lean();
-  return stored.map(toEventResponse);
+  const events = stored.map(toEventResponse);
+  const incidentIds = [...new Set(events.flatMap(({ incidentId }) => incidentId ?? []))];
+  const numbers = await findIncidentNumbers(incidentIds);
+  return events.map(({ incidentId, ...event }) => {
+    const incidentNumber = incidentId && numbers.get(incidentId);
+    return incidentNumber ? { ...event, incidentId, incidentNumber } : event;
+  });
 };
 
 // _id breaks a tie between equal dates, so no event is repeated or skipped between pages.

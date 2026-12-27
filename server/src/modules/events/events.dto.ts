@@ -41,6 +41,7 @@ export const toEventResponse = (stored: StoredEvent): Event => ({
   ...(stored.statusCode != null && { statusCode: stored.statusCode }),
   ...(stored.responseTime != null && { responseTime: stored.responseTime }),
   ...(stored.appVersion != null && { appVersion: stored.appVersion }),
+  ...(stored.incidentId != null && { incidentId: String(stored.incidentId) }),
   timestamp: stored.timestamp.toISOString(),
   receivedAt: stored.receivedAt.toISOString(),
 });

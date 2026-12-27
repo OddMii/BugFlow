@@ -352,13 +352,27 @@ describe("GET /api/projects/:projectId/events", () => {
     expect(response.body.map((e: { message: string }) => e.message)).toEqual(["from A"]);
   });
 
+  test("gives the incident id and BUG number of each event, and leaves it out after the incident was deleted", async () => {
+    const { project, key } = await setup();
+    const { body: first } = await send(key, { type: "error", message: "one" });
+    const { body: second } = await send(key, { type: "error", message: "two" });
+    const links = async () =>
+      (await request(app).get(`/api/projects/${project.id}/events`)).body.map((e: { incidentId?: string; incidentNumber?: number }) => [e.incidentId, e.incidentNumber]);
+
+    expect(first.incidentId).not.toBe(second.incidentId);
+    expect(await links()).toEqual([[second.incidentId, 2], [first.incidentId, 1]]);
+
+    await request(app).delete(`/api/incidents/${first.incidentId}`).expect(204);
+    expect(await links()).toEqual([[second.incidentId, 2], [undefined, undefined]]);
+  });
+
   test("does not leak the key hash or any extra field", async () => {
     const { project, key } = await setup();
     await send(key, { type: "error", message: "Boom" });
 
     const [event] = (await request(app).get(`/api/projects/${project.id}/events`)).body;
 
-    expect(Object.keys(event).sort()).toEqual(["apiKeyId", "environmentId", "id", "message", "projectId", "receivedAt", "timestamp", "type"]);
+    expect(Object.keys(event).sort()).toEqual(["apiKeyId", "environmentId", "id", "incidentId", "incidentNumber", "message", "projectId", "receivedAt", "timestamp", "type"]);
   });
 
   test("is an empty list for a project without events, 404 for an unknown project, 400 for a bad limit", async () => {

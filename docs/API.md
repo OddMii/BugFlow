@@ -385,7 +385,7 @@ Saves one event. The external app calls it with its API key.
 The most recent events of one project, newest first (by `receivedAt`, then id).
 
 - **Query:** `limit`, a whole number from 1 to 100. Default 5. Anything else (`0`, `101`, `abc`, `2.5`, empty) is a `400` naming `query.limit`.
-- **Response 200:** an array of events (empty when there are none): `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (or `null`), `timestamp`, `receivedAt`, plus the optional fields that were sent (`errorName`, `stackTrace`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`).
+- **Response 200:** an array of events (empty when there are none): `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (or `null`), `timestamp`, `receivedAt`, plus the optional fields that were sent (`errorName`, `stackTrace`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`) and, when the event belongs to an incident, `incidentId` and `incidentNumber` (`1` for `BUG-001`; both are left out when there is none, for example after the incident was deleted).
 - **Errors:** `400` bad project id or limit; `404` unknown project.
 
 ### GET /api/projects/:projectId/events/stats

@@ -79,6 +79,12 @@ export const assertIncidentExists = async (id: string) => {
   if (!(await incidentExists(id))) throw new NotFoundError("Incident");
 };
 
+// The BUG number of each incident that still exists, by incident id.
+export const findIncidentNumbers = async (ids: string[]): Promise<Map<string, number>> => {
+  const found = await IncidentModel.find({ _id: { $in: ids } }, { number: 1 }).lean();
+  return new Map(found.map(({ _id, number }) => [String(_id), number]));
+};
+
 export const createIncident = async ({ projectId, ...fields }: CreateIncidentInput) => {
   if (fields.environmentId) await assertProjectEnvironment(projectId, fields.environmentId);
   // If saving fails after this, the number is simply skipped. Numbers are never reused.

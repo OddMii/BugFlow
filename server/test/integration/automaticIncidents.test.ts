@@ -351,14 +351,43 @@ describe("incidents created from events", () => {
       ]);
     });
 
-    test("many events at the same moment reopen it once and are all counted", async () => {
-      const { send, list } = await resolvedIncident();
+    test.each([5, 20])("%i events at the same moment reopen it once, open no incident and are all counted", async (amount) => {
+      const { send, list, id } = await resolvedIncident();
 
-      await Promise.all(Array.from({ length: 20 }, () => send({ message: "Boom" })));
+      const answers = await Promise.all(Array.from({ length: amount }, () => send({ message: "Boom" })));
 
-      const [incident] = await list();
-      expect(incident).toMatchObject({ status: "open", occurrenceCount: 21 });
-      expect(incident.statusHistory).toHaveLength(2);
+      expect(answers.map(({ body }) => body.incidentId)).toEqual(Array(amount).fill(id));
+      expect(await mongoose.connection.collection("events").countDocuments()).toBe(amount + 1);
+      const [incident, ...others] = await list();
+      expect(others).toEqual([]);
+      expect(incident).toMatchObject({ id, status: "open", occurrenceCount: amount + 1 });
+      expect(incident.statusHistory).toEqual([expect.objectContaining({ newStatus: "resolved" }), expect.objectContaining(REOPENED)]);
+    });
+
+    test("a different error opens its own incident and leaves the resolved one as it was", async () => {
+      const { send, list, id, resolved } = await resolvedIncident();
+
+      const { body: receipt } = await send({ message: "Connection failed" });
+
+      expect(receipt.incidentId).not.toBe(id);
+      const all: { id: string }[] = await list();
+      expect(all).toHaveLength(2);
+      expect(all.find((incident) => incident.id === id)).toEqual(resolved);
+      expect(all.find((incident) => incident.id === receipt.incidentId)).toMatchObject({ status: "open", occurrenceCount: 1 });
+    });
+
+    test("a resolved manual report is not reopened by an event with the same title", async () => {
+      const { project, send, list } = await setup();
+      const manual = await createIncident(project.id, { title: "Boom", description: "Boom" });
+      const { body: resolved } = await changeStatus(manual.id, { status: "resolved", resolutionNote: "Fixed in 1.4" });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      const { body: receipt } = await send({ message: "Boom" });
+
+      expect(receipt.incidentId).not.toBe(manual.id);
+      const all: { id: string }[] = await list();
+      expect(all).toHaveLength(2);
+      expect(all.find((incident) => incident.id === manual.id)).toEqual(resolved);
     });
 
     test.each([

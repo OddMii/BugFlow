@@ -58,6 +58,13 @@ const trackOccurrence = async (event: IncidentEvent, session?: ClientSession): P
   return false;
 };
 
+export const reopenIfSeenAfter = (id: string, resolvedAt: Date) =>
+  IncidentModel.findOneAndUpdate(
+    { _id: id, status: "resolved", resolvedAt, lastSeenAt: { $gt: resolvedAt } },
+    { ...reopeningUpdate(), $set: { status: "open" } },
+    { new: true },
+  );
+
 const openIncident = async (event: IncidentEvent, session?: ClientSession) => {
   if (await trackOccurrence(event, session)) return;
   const number = await reserveIncidentNumber(event.projectId, session);

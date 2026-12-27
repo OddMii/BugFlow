@@ -31,6 +31,7 @@ Read `CLAUDE.md` (full rules and structure), `docs/ARCHITECTURE.md` (architectur
 ## Status rules
 - open → investigating | resolved; investigating → open | resolved; resolved → open (reopen).
 - Only `POST /api/incidents/:id/status` changes a status, except the automatic reopening by a new event; PATCH never does. Each change appends a history record; creation is not a change.
+- An event received after `resolvedAt` always reopens, also when it was counted before the resolution was written (`reopenIfSeenAfter`).
 - Resolving sets `resolvedAt` (+ optional note). Reopening clears them. A note is allowed only with `resolved`. A resolved incident cannot be edited (409).
 - If the status rules change, update server, client `statusTransitions`, `client/test/fakeServer.ts`, `docs/API.md` and `docs/ARCHITECTURE.md` together.
 

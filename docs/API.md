@@ -291,6 +291,8 @@ The only way to change a status. The server writes the new status, the history r
 | `investigating` | `open`, `resolved` |
 | `resolved` | `open` (reopen: clears `resolvedAt` and `resolutionNote`) |
 
+A `resolved` request can answer with `status: "open"`: a matching error arrived while the change was being saved, so the incident was reopened at once. The history has both records.
+
 - **Body:** `status` is required. `resolutionNote` is allowed only with `resolved`.
 
 ```json

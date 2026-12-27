@@ -13,8 +13,8 @@ afterAll(dropAndDisconnect);
 const createSender = async (name = "Shop API") => {
   const project = await createProject({ name, environments: [{ name: "Development" }, { name: "Production" }] });
   const { key } = await createApiKey(project.id, "Demo");
-  const send = async (body: object) => {
-    const { body: receipt } = await request(app).post("/api/events").set("X-API-Key", key).send(body).expect(201);
+  const send = async (body: object, apiKey = key) => {
+    const { body: receipt } = await request(app).post("/api/events").set("X-API-Key", apiKey).send(body).expect(201);
     return receipt as { id: string; incidentId: string | null };
   };
   return { project, send };
@@ -43,6 +43,7 @@ describe("two events that differ in one thing", () => {
     ["the stack trace", { stackTrace: "at getUser (users.js:10)" }],
     ["the time in the app", { timestamp: "2026-01-01T00:00:00.000Z" }],
     ["the letter case of the environment and the method", { environment: "DEVELOPMENT", method: "get" }],
+    ["a fingerprint sent by the app", { fingerprint: "f".repeat(64) }],
     ["the query of the address", { endpoint: "/api/demo/users/:id?page=2" }],
   ])("share one incident: %s", async (_name, change) => {
     const { send } = await createSender();
@@ -67,6 +68,9 @@ describe("two events that differ in one thing", () => {
     ["a number that is not an id", { message: "User 123 not found after 2 tries" }],
     ["a missing service", { service: undefined }],
     ["a missing endpoint", { endpoint: undefined }],
+    ["a missing environment", { environment: undefined }],
+    ["a missing error name", { errorName: undefined }],
+    ["a missing HTTP method", { method: undefined }],
   ])("open separate incidents: %s", async (_name, change) => {
     const { send } = await createSender();
     const first = await send(BASE);
@@ -77,6 +81,38 @@ describe("two events that differ in one thing", () => {
     expect(second.incidentId).not.toBe(first.incidentId);
     const incidents = await mongoose.connection.collection("incidents").find().toArray();
     expect(incidents.map(({ occurrenceCount }) => occurrenceCount)).toEqual([1, 1]);
+  });
+
+  test("share one incident: the UUID in the message", async () => {
+    const { send } = await createSender();
+    const first = await send({ ...BASE, message: "Job 550e8400-e29b-41d4-a716-446655440000 failed" });
+    const second = await send({ ...BASE, message: "Job 6ba7b810-9dad-11d1-80b4-00c04fd430c8 failed" });
+
+    expect(first.incidentId).toEqual(expect.any(String));
+    expect(second.incidentId).toBe(first.incidentId);
+  });
+
+  test("share one incident: the API key of the same project", async () => {
+    const { project, send } = await createSender();
+    const { key: otherKey } = await createApiKey(project.id, "Second server");
+    const first = await send(BASE);
+    const second = await send(BASE, otherKey);
+
+    expect(first.incidentId).toEqual(expect.any(String));
+    expect(second.incidentId).toBe(first.incidentId);
+    const events = await mongoose.connection.collection("events").find().toArray();
+    expect(new Set(events.map(({ apiKeyId }) => String(apiKeyId))).size).toBe(2);
+  });
+
+  test("share one incident: the new name of a renamed environment", async () => {
+    const { project, send } = await createSender();
+    const first = await send(BASE);
+    const [development] = project.environments;
+    await request(app).patch(`/api/projects/${project.id}/environments/${development?.id}`).send({ name: "Local" }).expect(200);
+    const second = await send({ ...BASE, environment: "local" });
+
+    expect(first.incidentId).toEqual(expect.any(String));
+    expect(second.incidentId).toBe(first.incidentId);
   });
 
   test("open separate incidents: the project", async () => {

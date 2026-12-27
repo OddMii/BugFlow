@@ -15,6 +15,31 @@ const base: FingerprintInput = {
 };
 const print = (change: Partial<FingerprintInput> = {}) => createFingerprint({ ...base, ...change });
 
+// Both lists must name every field, so a new field without a test fails the type check.
+const CHANGES: Record<keyof FingerprintInput, Partial<FingerprintInput>> = {
+  projectId: { projectId: "c".repeat(24) },
+  environmentId: { environmentId: "c".repeat(24) },
+  environment: { environment: "Staging" },
+  service: { service: "auth" },
+  errorName: { errorName: "RangeError" },
+  message: { message: "Payment failed" },
+  endpoint: { endpoint: "/users/123" },
+  method: { method: "GET" },
+};
+const IGNORED: Required<Omit<Event, keyof FingerprintInput>> = {
+  id: "e".repeat(24),
+  apiKeyId: "d".repeat(24),
+  type: "error",
+  timestamp: "2026-01-01T00:00:00.000Z",
+  receivedAt: "2026-01-01T00:00:01.000Z",
+  responseTime: 900,
+  stackTrace: "at x",
+  appVersion: "2.0.0",
+  statusCode: 502,
+  fingerprint: "f".repeat(64),
+  incidentId: "e".repeat(24),
+};
+
 describe("createFingerprint", () => {
   it("is a stable SHA-256 hex text", () => {
     expect(print()).toMatch(/^[0-9a-f]{64}$/);
@@ -41,28 +66,31 @@ describe("createFingerprint", () => {
     expect(print({ environmentId: undefined })).toBe(print({ environmentId: null }));
   });
 
+  it.each(Object.entries(CHANGES))("changes with %s", (field, change) => {
+    // The name counts only when the environment has no id.
+    const start = field === "environment" ? { environmentId: null } : {};
+    expect(print({ ...start, ...change })).not.toBe(print(start));
+  });
+
+  it.each(["service", "errorName", "endpoint", "method"] as const)("changes when %s is missing", (field) => {
+    expect(print({ [field]: undefined })).not.toBe(print());
+  });
+
   it.each<[string, Partial<FingerprintInput>]>([
-    ["projectId", { projectId: "c".repeat(24) }],
-    ["environmentId", { environmentId: "c".repeat(24) }],
-    ["service", { service: "auth" }],
-    ["errorName", { errorName: "RangeError" }],
-    ["message", { message: "Payment failed" }],
-    ["endpoint", { endpoint: "/users/123" }],
-    ["method", { method: "GET" }],
-  ])("changes with %s", (_field, change) => {
+    ["service", { service: "Billing" }],
+    ["errorName", { errorName: "typeerror" }],
+    ["message", { message: "order 123 failed" }],
+    ["endpoint", { endpoint: "/Orders/123" }],
+  ])("sees upper and lower case in %s", (_field, change) => {
     expect(print(change)).not.toBe(print());
   });
 
-  it("ignores the fields that are not part of it", () => {
-    const extra: Partial<Event> = {
-      apiKeyId: "d".repeat(24),
-      timestamp: "2026-01-01T00:00:00.000Z",
-      responseTime: 900,
-      stackTrace: "at x",
-      appVersion: "2.0.0",
-      statusCode: 502,
-    };
-    expect(createFingerprint({ ...base, ...extra })).toBe(print());
+  it("ignores the case of the method and the spaces around a value", () => {
+    expect(print({ method: " post ", service: " billing ", errorName: " TypeError ", endpoint: " /orders/123 " })).toBe(print());
+  });
+
+  it.each(Object.entries(IGNORED))("ignores %s", (field, value) => {
+    expect(createFingerprint({ ...base, [field]: value })).toBe(print());
   });
 
   it("ignores a renamed environment that has an id", () => {
@@ -87,6 +115,11 @@ describe("createFingerprint", () => {
 
   it("matches events that differ only in the user id", () => {
     expect(print({ message: "User 123 not found" })).toBe(print({ message: "User 456 not found" }));
+  });
+
+  it("matches events that differ only in the UUID of the message", () => {
+    const failedJob = (uuid: string) => print({ message: `Job ${uuid} failed` });
+    expect(failedJob("550e8400-e29b-41d4-a716-446655440000")).toBe(failedJob("6ba7b810-9dad-11d1-80b4-00c04fd430c8"));
   });
 
   it("does not mix up values of different fields", () => {

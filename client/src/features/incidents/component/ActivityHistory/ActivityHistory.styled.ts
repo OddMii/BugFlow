@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 import { theme } from '../../../../styles/theme';
-import type { ActivityKind } from '../../utils/getActivityEvents';
+import type { ActivityActor, ActivityKind } from '../../utils/getActivityEvents';
 
 const KIND_COLORS: Record<ActivityKind, string> = {
   created: theme.tag,
@@ -89,6 +89,18 @@ export const EventHeader = styled.div`
     color: ${theme.TextSecondary};
     font-size: 12px;
   }
+`;
+
+// The same colors as the Manual / Automatic tags, so the system's actions stand out.
+export const Actor = styled.p<{ $actor: ActivityActor }>`
+  width: fit-content;
+  margin: 6px 0 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: ${({ $actor }: { $actor: ActivityActor }) => theme.source[$actor === 'system' ? 'automatic' : 'manual'].text};
+  background: ${({ $actor }: { $actor: ActivityActor }) => theme.source[$actor === 'system' ? 'automatic' : 'manual'].background};
+  font-size: 11px;
+  font-weight: 600;
 `;
 
 export const Transition = styled.p`

@@ -2,9 +2,12 @@ import type { Incident, IncidentStatus, IncidentStatusChange } from '../types/in
 
 export type ActivityKind = 'created' | 'investigating' | 'resolved' | 'reopened' | 'opened';
 
+export type ActivityActor = NonNullable<IncidentStatusChange['triggeredBy']>;
+
 export interface ActivityEvent {
   id: string;
   kind: ActivityKind;
+  actor: ActivityActor;
   at: string;
   previousStatus?: IncidentStatus;
   newStatus?: IncidentStatus;
@@ -24,6 +27,7 @@ export const getActivityEvents = (incident: Incident): ActivityEvent[] => {
     return {
       id: change.id,
       kind: getKind(change),
+      actor: change.triggeredBy ?? 'user',
       at: change.changedAt,
       previousStatus: change.previousStatus,
       newStatus: change.newStatus,
@@ -31,5 +35,7 @@ export const getActivityEvents = (incident: Incident): ActivityEvent[] => {
     };
   });
 
-  return [...changes.reverse(), { id: 'created', kind: 'created', at: incident.createdAt }];
+  const creator: ActivityActor = incident.source === 'automatic' ? 'system' : 'user';
+
+  return [...changes.reverse(), { id: 'created', kind: 'created', actor: creator, at: incident.createdAt }];
 };

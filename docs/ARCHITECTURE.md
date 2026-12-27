@@ -95,7 +95,7 @@ Project 1 ──── * Incident
 Things to remember:
 
 - The database calls the id `_id`; the API always sends `id`.
-- Creating an incident is **not** a status change, so it adds no history record (`createdAt` marks it). The Activity History in the UI shows creation from `createdAt`.
+- Creating an incident is **not** a status change, so it adds no history record (`createdAt` marks it). The Activity History in the UI shows creation from `createdAt`, as done by `System` for an automatic incident and by `User` for a manual one. A change shows its `triggeredBy` (`User` when missing). Activity History is the life cycle of the incident only: an occurrence adds no record (occurrences are in Event History).
 - Editing fields is not recorded in the history.
 - Deleting an environment does not delete incidents; they become "unknown environment".
 

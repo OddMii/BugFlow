@@ -159,6 +159,31 @@ describe("incidents created from events", () => {
     expect(raw?.lastSeenAt).toEqual(event?.receivedAt);
   });
 
+  // The same events the express-demo app sends.
+  const DEMO = { environment: "development", service: "express-demo", method: "GET" };
+  const DATABASE_ERROR = {
+    ...DEMO, message: "Database connection failed", errorName: "DatabaseError", endpoint: "/api/demo/database-error", statusCode: 500,
+  };
+  const TIMEOUT_ERROR = {
+    ...DEMO, message: "Upstream service did not respond in time", errorName: "TimeoutError", endpoint: "/api/demo/timeout", statusCode: 504,
+  };
+
+  test("the same demo error sent five times is one incident, and a timeout opens a second one", async () => {
+    const { project, send, list } = await setup();
+    const steps = [];
+
+    for (const event of [...Array.from({ length: 5 }, () => DATABASE_ERROR), TIMEOUT_ERROR]) {
+      await send(event);
+      const { body: stats } = await request(app).get(`/api/projects/${project.id}/events/stats`).expect(200);
+      const all: { title: string; occurrenceCount: number }[] = await list();
+      const database = all.find(({ title }) => title === DATABASE_ERROR.message);
+      steps.push([stats.totalEvents, all.length, database?.occurrenceCount]);
+    }
+
+    // Total events, total incidents, database occurrences.
+    expect(steps).toEqual([[1, 1, 1], [2, 1, 2], [3, 1, 3], [4, 1, 4], [5, 1, 5], [6, 2, 5]]);
+  });
+
   test("a repeated error opens no second incident and keeps the severity the user chose", async () => {
     const { send, list } = await setup();
     await send({ message: "User 1 not found", statusCode: 404 });

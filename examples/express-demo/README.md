@@ -76,6 +76,8 @@ Open these addresses in the browser (or call them with `curl`):
 | `/api/demo/database-error` | Simulated database error | 500 | Database error event |
 | `/api/demo/timeout` | Simulated timeout (no real waiting) | 504 | Timeout error event |
 | `/api/demo/server-error` | A general server error | 500 | Server error event |
+| `/api/demo/users/:id` | A user that does not exist, for example `/api/demo/users/123` | 404 | `User 123 not found` |
+| `/api/demo/orders/:id` | An order that does not exist, for example `/api/demo/orders/123` | 404 | `Order 123 not found` |
 
 `http://localhost:5001/api/demo` lists them.
 
@@ -84,6 +86,13 @@ curl http://localhost:5001/api/demo/database-error
 ```
 
 The demo answers with an error (`{"error":"Internal server error"}`). That is expected: the error was made on purpose.
+
+### Same error, different ids
+
+Open `/api/demo/users/123`, `/api/demo/users/456` and `/api/demo/users/789`. The messages differ, but it is the same error, so BugFlow shows **one incident with 3 occurrences**. An order error opens a second incident.
+
+- **Message:** BugFlow replaces the number after `User` or `Order` when it compares errors. Use numbers as ids: `/users/abc` counts as a different error.
+- **Endpoint:** the demo reports the route template (`/api/demo/users/:id`), not the real address.
 
 ## Step 6: See the events in BugFlow
 
@@ -100,11 +109,15 @@ If nothing appears, see Troubleshooting.
 npm test
 ```
 
-It sends one event and checks that BugFlow saved exactly one new event. BugFlow must be running and `.env` needs a real key. The test writes one event to your project.
+`reportError.test.ts` sends one event and checks that BugFlow saved exactly one new event. BugFlow must be running and `.env` needs a real key. The test writes one event to your project.
+
+The other tests need no BugFlow. To run only the dynamic routes test: `npx tsx --test test/dynamicRoutes.test.ts`.
 
 ## How it works
 
 - `src/routes/demo.ts`: the routes above. The failing ones throw an error.
+- `src/app.ts` and `src/server.ts`: the Express app, and the file that starts it.
+- `src/middleware/routeTemplate.ts`: remembers the route template (`/api/demo/users/:id`) of a failed request. It runs inside the router, because outside it Express no longer knows the `/api/demo` prefix.
 - `src/middleware/errorHandler.ts`: catches every error and calls `reportError`.
 - `src/services/bugflowReporter.ts`: sends the event to BugFlow. It never throws and waits at most 3 seconds, so a problem in BugFlow cannot break the demo app.
 - `src/config.ts`: reads and checks `.env`.

@@ -184,6 +184,28 @@ describe("incidents created from events", () => {
     expect(steps).toEqual([[1, 1, 1], [2, 1, 2], [3, 1, 3], [4, 1, 4], [5, 1, 5], [6, 2, 5]]);
   });
 
+  test("demo errors that differ only in the id are one incident, and its events keep the original messages", async () => {
+    const { send, list } = await setup();
+    const notFound = (resource: string, id: number) => ({
+      ...DEMO, message: `${resource} ${id} not found`, errorName: "NotFoundError", endpoint: `/api/demo/${resource.toLowerCase()}s/:id`, statusCode: 404,
+    });
+    for (const id of [123, 456, 789]) await send(notFound("User", id));
+    await send(notFound("Order", 123));
+
+    const all: { id: string; title: string; occurrenceCount: number }[] = await list();
+    expect(all.map(({ title, occurrenceCount }) => [title, occurrenceCount]).sort()).toEqual([
+      ["Order :id not found", 1],
+      ["User :id not found", 3],
+    ]);
+
+    const userIncident = all.find(({ title }) => title === "User :id not found");
+    const { body } = await request(app).get(`/api/incidents/${userIncident?.id}/events`).expect(200);
+    expect(body.data).toMatchObject([789, 456, 123].map((id) => notFound("User", id)));
+
+    const stored = await mongoose.connection.collection("events").find({ message: /^User/ }).toArray();
+    expect(new Set(stored.map(({ fingerprint }) => fingerprint)).size).toBe(1);
+  });
+
   test("a repeated error opens no second incident and keeps the severity the user chose", async () => {
     const { send, list } = await setup();
     await send({ message: "User 1 not found", statusCode: 404 });

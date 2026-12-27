@@ -86,24 +86,7 @@ Pick one:
 - **Atlas (cloud):** create a free cluster, add a database user, allow your IP address, and copy the connection string (it starts with `mongodb+srv://`).
 - **Local:** install MongoDB Community and start it. The connection string is then `mongodb://127.0.0.1:27017/bugflow`.
 
-A plain local MongoDB works, but has no transactions: a failure in the middle of a change could leave partial data. Atlas supports them.
-
-**Optional: transactions on a local MongoDB.** Turn it into a replica set with one member. Your data stays.
-
-1. In the MongoDB config file (on Windows `C:\Program Files\MongoDB\Server\<version>\bin\mongod.cfg`), replace `#replication:` with the lines below, then restart MongoDB. Both need administrator rights.
-
-   ```yaml
-   replication:
-     replSetName: rs0
-   ```
-
-2. Connect once with `mongodb://127.0.0.1:27017/?directConnection=true` (in `mongosh` or the shell in Compass) and run:
-
-   ```js
-   rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })
-   ```
-
-3. Restart the BugFlow server. The connection string stays the same.
+Both work with BugFlow. Atlas also supports transactions (related changes are saved together or not at all); a plain local MongoDB does not. To add them, see [Database setup](docs/DATABASE_SETUP.md) (optional).
 
 ### 2. Server
 
@@ -216,7 +199,7 @@ Before the first end-to-end run, download the test browser with `npx playwright 
 client/     React app (src/) and its tests (test/)
 server/     Express API (src/) and its tests (test/)
 examples/   express-demo
-docs/       API, integration, architecture and fingerprinting documents
+docs/       API, integration, database setup, architecture and fingerprinting documents
 ```
 
 More: [architecture](docs/ARCHITECTURE.md), [error fingerprinting](docs/FINGERPRINTING.md) and [coding rules](CLAUDE.md).

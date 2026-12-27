@@ -184,7 +184,7 @@ Fixed rules give the same answer every time, a developer can explain any groupin
 | The count is too high | The app sends the same request twice | A retry after a lost answer |
 | | MongoDB has no transactions, and saving the event fails | The event was counted but not saved |
 
-- **Transactions** need a replica set or Atlas. A plain local MongoDB does not have them; the [README](../README.md#1-mongodb) explains how to add them.
+- **Transactions** need a replica set or Atlas. A plain local MongoDB does not have them; [Database setup](DATABASE_SETUP.md) explains how to add them.
 - **A wrong grouping cannot be fixed in the UI:** incidents cannot be merged or split by hand.
 
 Consider these limits before relying on BugFlow in production.

@@ -4,6 +4,7 @@ import IncidentEventItem from '../IncidentEventItem/IncidentEventItem';
 import EventHistorySkeleton from '../EventHistorySkeleton/EventHistorySkeleton';
 import EventHistoryEmpty from '../EventHistoryEmpty/EventHistoryEmpty';
 import EventHistoryError from '../EventHistoryError/EventHistoryError';
+import RefreshNotice from '../../../../components/RefreshNotice/RefreshNotice';
 import SelectMenu from '../../../../components/SelectMenu/SelectMenu';
 import { EVENT_SORT_OPTIONS, EVENTS_PER_PAGE } from '../../constants/eventHistoryOptions';
 import useIncidentEvents from '../../hooks/useIncidentEvents';
@@ -17,7 +18,7 @@ const EventHistory = ({ incidentId }: Props) => {
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<IncidentEventSort>('newest');
   const [expandedEventIds, setExpandedEventIds] = useState<IncidentEvent['id'][]>([]);
-  const { data, error, isFetching, isPlaceholderData, refetch } = useIncidentEvents(incidentId, { page, limit: EVENTS_PER_PAGE, sort });
+  const { data, error, isFetching, isPlaceholderData, isRefetchError, refetch } = useIncidentEvents(incidentId, { page, limit: EVENTS_PER_PAGE, sort });
 
   const sortText = EVENT_SORT_OPTIONS.find((option) => option.value === sort)?.label ?? '';
 
@@ -69,6 +70,7 @@ const EventHistory = ({ incidentId }: Props) => {
       <Header>
         <h3 id="incident-event-history">Event History</h3>
         {data && <Count aria-hidden="true">{data.pagination.total}</Count>}
+        <RefreshNotice isVisible={isRefetchError} />
         <SelectMenu
           options={EVENT_SORT_OPTIONS}
           value={sort}

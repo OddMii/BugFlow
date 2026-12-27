@@ -71,13 +71,6 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
             <h3 id="incident-description">Description</h3>
             <ExpandableText text={incident.description} />
           </Card>
-          {incident.source === 'automatic' && (
-            <>
-              <ErrorContext event={incident.latestEvent} />
-              <StackTrace key={incident.latestEvent?.id} stackTrace={incident.latestEvent?.stackTrace} isLatest={Boolean(incident.latestEvent)} />
-              <EventHistory key={incident.id} incidentId={incident.id} />
-            </>
-          )}
           {(stepsToReproduce || hasResult) && (
             <Card aria-labelledby="incident-reproduction">
               <h3 id="incident-reproduction">Reproduction details</h3>
@@ -116,6 +109,13 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
                 </Section>
               )}
             </Card>
+          )}
+          {incident.source === 'automatic' && (
+            <>
+              <ErrorContext event={incident.latestEvent} />
+              <StackTrace key={incident.latestEvent?.id} stackTrace={incident.latestEvent?.stackTrace} isLatest={Boolean(incident.latestEvent)} />
+              <EventHistory key={incident.id} incidentId={incident.id} />
+            </>
           )}
           {isResolved && (
             <ResolutionCard resolutionNote={incident.resolutionNote} resolvedAt={incident.resolvedAt} />

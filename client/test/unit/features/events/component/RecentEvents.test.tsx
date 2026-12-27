@@ -22,10 +22,12 @@ beforeEach(() => {
   getStats.mockResolvedValue({ totalEvents: 0, lastEventReceivedAt: null, activeApiKeys: 1, connectionStatus: 'awaiting_first_event' });
 });
 
-test('shows Loading… while events load', () => {
+test('shows a skeleton while events load', () => {
   listEvents.mockReturnValue(new Promise(() => {}));
   renderEvents();
   expect(screen.getByText('Loading…')).toBeInTheDocument();
+  // Only a skeleton is marked as busy; the plain text is not.
+  expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 });
 
 test('empty: explains how an event will appear, with the status badge', async () => {

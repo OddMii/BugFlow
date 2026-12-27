@@ -301,6 +301,42 @@ describe("incidents created from events", () => {
       expect(Date.parse(incident.statusHistory[1].changedAt)).toBeGreaterThan(Date.parse(resolved.resolvedAt));
     });
 
+    test("reopening keeps the user's edits, every other field and the earlier events", async () => {
+      const { project, send, list } = await setup();
+      const error = { message: "Boom", environment: "production", statusCode: 500 };
+      const { body: first } = await send(error);
+      const [{ id }] = await list();
+      const edits = { title: "Checkout is down", description: "Seen by support", severity: "Low", category: "Frontend" };
+      await request(app).patch(`/api/incidents/${id}`).send(edits).expect(200);
+      await changeStatus(id, { status: "investigating" });
+      const { body: resolved } = await changeStatus(id, { status: "resolved", resolutionNote: "Fixed in 1.4" });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      const { body: second } = await send(error);
+
+      expect(second.incidentId).toBe(id);
+      const { resolvedAt, resolutionNote, ...kept } = resolved;
+      expect(resolutionNote).toBe("Fixed in 1.4");
+      expect(resolvedAt).toEqual(expect.any(String));
+      // Everything that is not listed here must be exactly as it was.
+      expect(await list()).toEqual([
+        {
+          ...kept,
+          ...edits,
+          environmentId: project.environments[0]?.id,
+          status: "open",
+          occurrenceCount: 2,
+          lastSeenAt: second.receivedAt,
+          latestEventId: second.id,
+          updatedAt: expect.any(String),
+          statusHistory: [...resolved.statusHistory, { ...REOPENED, id: expect.any(String), changedAt: expect.any(String) }],
+        },
+      ]);
+      expect(resolved.statusHistory).toHaveLength(2);
+      const { body: events } = await request(app).get(`/api/incidents/${id}/events`).expect(200);
+      expect(events.data.map((event: { id: string }) => event.id)).toEqual([second.id, first.id]);
+    });
+
     test.each(["open", "investigating"])("an incident that is %s keeps its status and history", async (status) => {
       const { send, list } = await setup();
       await send({ message: "Boom" });

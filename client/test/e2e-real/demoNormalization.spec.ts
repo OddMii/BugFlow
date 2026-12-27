@@ -1,31 +1,9 @@
-import { spawn } from 'node:child_process';
-import path from 'node:path';
-import { REAL_API } from '../../playwright.real.config';
-import { expect, seedProject, test } from './fixtures';
-
-const DEMO_PORT = 5003;
-const DEMO_URL = `http://localhost:${DEMO_PORT}`;
-
-// Runs the real express-demo app. Its settings win over the values in its .env, so your own project gets no events.
-const startDemo = (key: string) =>
-  spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
-    cwd: path.resolve('../examples/express-demo'),
-    env: { ...process.env, PORT: String(DEMO_PORT), NODE_ENV: 'development', BUGFLOW_URL: REAL_API, BUGFLOW_API_KEY: key },
-    stdio: 'inherit',
-  });
+import { startDemo } from './demoApp';
+import { expect, test } from './fixtures';
 
 test('seven demo errors are four incidents, and different ids stay together with their original messages', async ({ page, request }) => {
-  const project = await seedProject(request, { environments: [{ name: 'Development' }] });
-  const keyAnswer = await request.post(`${REAL_API}/api/api-keys`, { data: { projectId: project.id, name: 'Demo' } });
-  const { key } = (await keyAnswer.json()) as { key: string };
-  const countEvents = async () =>
-    ((await (await request.get(`${REAL_API}/api/projects/${project.id}/events/stats`)).json()) as { totalEvents: number }).totalEvents;
-
-  const demo = startDemo(key);
+  const { project, trigger, stop } = await startDemo(request);
   try {
-    await expect(async () => expect((await request.get(`${DEMO_URL}/health`)).ok()).toBe(true)).toPass({ timeout: 20_000 });
-
-    // The demo reports in the background: wait for each event, so their order is known.
     const requests = [
       ['users/123', 404],
       ['users/456', 404],
@@ -35,12 +13,9 @@ test('seven demo errors are four incidents, and different ids stay together with
       ['database-error', 500],
       ['timeout', 504],
     ] as const;
-    for (const [index, [route, status]] of requests.entries()) {
-      expect((await request.get(`${DEMO_URL}/api/demo/${route}`)).status()).toBe(status);
-      await expect.poll(countEvents).toBe(index + 1);
-    }
+    for (const [route, status] of requests) await trigger(route, status);
   } finally {
-    demo.kill();
+    stop();
   }
 
   await page.goto(`/${project.id}/incidents`);

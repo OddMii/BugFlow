@@ -128,6 +128,18 @@ What happens when only one thing changes between two errors:
 
 In MongoDB, the `events` collection has 7 new documents. Each has a `fingerprint`, an `incidentId` and its original message (`User 123 not found`). The `incidents` collection has 4 new documents. Each has the `fingerprint` of its events, the right `occurrenceCount`, and a `latestEventId` that points to its last event.
 
+### A fixed error comes back (regression)
+
+A regression is an error that was marked as fixed and happens again. BugFlow finds it and opens the incident again. Use a **new project** to get the same numbers:
+
+1. Open `/api/demo/database-error`. In BugFlow, open the new incident: **open**, 1 occurrence.
+2. Change its status to **investigating**.
+3. Click **Resolve incident** and write a note: `Fixed database connection configuration.`
+4. Leave the incident page open, and open `/api/demo/database-error` again.
+5. Within a few seconds the page changes without a refresh: the status is **open**, there are 2 occurrences, and the Resolution card is gone. **Activity History** shows "Incident reopened, By System", and still keeps your note from step 3.
+
+Only a resolved incident changes its status this way. An open or investigating one keeps its status, and only the count goes up.
+
 ## Step 6: See the events in BugFlow
 
 1. In BugFlow, open your project and the **Integration** tab.

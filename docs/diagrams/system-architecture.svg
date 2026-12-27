@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 744 828" width="744" height="828" role="img" aria-labelledby="title desc">
+  <title id="title">BugFlow system architecture</title>
+  <desc id="desc">External applications send events to the server with an API key. The server, one process, checks them, groups them into incidents and saves incident and event in MongoDB. The React client uses the management REST API over HTTP with polling.</desc>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2933; }
+    .t { font-size: 16px; font-weight: 600; }
+    .s { font-size: 13px; fill: #5b6672; }
+    .code { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; font-size: 14px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .frame { fill: #fcfcfd; stroke: #d9dee3; }
+    .box { fill: #ffffff; stroke: #d9dee3; }
+    .ask { fill: #eef1f4; stroke: #c3cad1; }
+    .chip { fill: #eef1f4; }
+    .line { fill: none; stroke: #8a949e; stroke-width: 1.5; }
+    .err { fill: #e57373; }
+    .g1 { fill: #e0eef1; stroke: #6fa8b5; stroke-width: 1.5; }
+    .g2 { fill: #e3e9fc; stroke: #8ea4ea; stroke-width: 1.5; }
+    .g3 { fill: #eceef1; stroke: #a9b0ba; stroke-width: 1.5; }
+  </style>
+  <rect x="0.5" y="0.5" width="743" height="827" rx="12" class="frame"/>
+  <rect x="24" y="24" width="672" height="64" rx="8" class="box"/>
+  <text x="360" y="51" class="t" text-anchor="middle">External applications</text>
+  <text x="360" y="72" class="s" text-anchor="middle">Express demo, your services</text>
+  <path class="line" d="M360 92V122M356 117L360 122L364 117"/>
+  <text x="374" y="111" class="s" text-anchor="start">POST /api/events + API key</text>
+  <rect x="24" y="128" width="672" height="350" rx="12" class="frame"/>
+  <text x="40" y="156" class="t" text-anchor="start">BugFlow server</text>
+  <text x="680" y="156" class="s" text-anchor="end">Node.js, Express: one process</text>
+  <rect x="40" y="172" width="400" height="64" rx="8" class="box"/>
+  <text x="240" y="199" class="t" text-anchor="middle">Rate limits, API key, validation</text>
+  <text x="240" y="220" class="s" text-anchor="middle">The key identifies the project</text>
+  <path class="line" d="M240 240V264M236 259L240 264L244 259"/>
+  <rect x="40" y="268" width="400" height="64" rx="8" class="box"/>
+  <text x="240" y="295" class="t" text-anchor="middle">Event ingestion</text>
+  <text x="240" y="316" class="s" text-anchor="middle">Removes secrets, finds the environment</text>
+  <path class="line" d="M240 336V360M236 355L240 360L244 355"/>
+  <rect x="40" y="364" width="192" height="64" rx="8" class="box"/>
+  <text x="136" y="391" class="t" text-anchor="middle">Fingerprinting</text>
+  <text x="136" y="412" class="s" text-anchor="middle">Normalization, SHA-256</text>
+  <path class="line" d="M234 396H246M241 392L246 396L241 400"/>
+  <rect x="248" y="364" width="192" height="64" rx="8" class="box"/>
+  <text x="344" y="391" class="t" text-anchor="middle">Incident processing</text>
+  <text x="344" y="412" class="s" text-anchor="middle">Deduplication, reopening</text>
+  <rect x="464" y="172" width="216" height="256" rx="8" class="box"/>
+  <text x="572" y="200" class="t" text-anchor="middle">Management REST API</text>
+  <text x="572" y="238" class="s" text-anchor="middle">Projects and environments</text>
+  <text x="572" y="266" class="s" text-anchor="middle">Incidents and status</text>
+  <text x="572" y="294" class="s" text-anchor="middle">API keys</text>
+  <text x="572" y="322" class="s" text-anchor="middle">Reading events</text>
+  <text x="572" y="376" class="s" text-anchor="middle">No user login yet:</text>
+  <text x="572" y="394" class="s" text-anchor="middle">private network only</text>
+  <text x="40" y="460" class="s" text-anchor="start">Modules use only each other’s index.ts</text>
+  <path class="line" d="M344 430V506M340 501L344 506L348 501"/>
+  <text x="356" y="495" class="s" text-anchor="start">incident + event</text>
+  <path class="line" d="M572 430V506M568 501L572 506L576 501M568 435L572 430L576 435"/>
+  <rect x="24" y="510" width="672" height="104" rx="8" class="box"/>
+  <text x="360" y="537" class="t" text-anchor="middle">MongoDB</text>
+  <rect x="40" y="552" width="154" height="44" rx="8" class="g1"/>
+  <text x="117" y="579" class="code" text-anchor="middle">projects</text>
+  <rect x="202" y="552" width="154" height="44" rx="8" class="g1"/>
+  <text x="279" y="579" class="code" text-anchor="middle">apiKeys</text>
+  <rect x="364" y="552" width="154" height="44" rx="8" class="g1"/>
+  <text x="441" y="579" class="code" text-anchor="middle">incidents</text>
+  <rect x="526" y="552" width="154" height="44" rx="8" class="g1"/>
+  <text x="603" y="579" class="code" text-anchor="middle">events</text>
+  <rect x="24" y="672" width="672" height="132" rx="8" class="box"/>
+  <text x="40" y="700" class="t" text-anchor="start">BugFlow client</text>
+  <text x="680" y="700" class="s" text-anchor="end">React, TypeScript, TanStack Query</text>
+  <rect x="40" y="720" width="154" height="64" rx="8" class="box"/>
+  <text x="117" y="757" class="t" text-anchor="middle">Projects</text>
+  <rect x="202" y="720" width="154" height="64" rx="8" class="box"/>
+  <text x="279" y="757" class="t" text-anchor="middle">Incidents</text>
+  <rect x="364" y="720" width="154" height="64" rx="8" class="box"/>
+  <text x="441" y="757" class="t" text-anchor="middle">Incident details</text>
+  <rect x="526" y="720" width="154" height="64" rx="8" class="box"/>
+  <text x="603" y="757" class="t" text-anchor="middle">Integration</text>
+  <path class="line" d="M682 300H718V738H698M687 296L682 300L687 304M703 734L698 738L703 742"/>
+  <text x="690" y="646" class="s" text-anchor="end">HTTP, JSON, polling</text>
+</svg>

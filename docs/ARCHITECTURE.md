@@ -4,24 +4,31 @@ This page explains how BugFlow is built: the big picture, the data, the status r
 
 ## Big picture
 
-```
-Browser (React)  --/api (JSON)-->  Express server  --Mongoose-->  MongoDB
-```
+![External applications send events to the server, which groups them and saves them in MongoDB; the client uses the management REST API](diagrams/system-architecture.svg)
+
+There are two ways in:
+
+- **External applications** send errors to `POST /api/events` with an API key. The server groups them into incidents. See [Event processing pipeline](#event-processing-pipeline).
+- **The browser** uses the management API to show and change the data. This API has no user login yet, so keep it on a private network.
 
 - The **client** shows screens and sends what the user does to the server.
 - The **server** checks every request, applies the rules and saves the data.
-- **MongoDB** holds the projects and the incidents. The browser keeps no data of its own (no `localStorage`).
+- **MongoDB** holds the projects, API keys, incidents and events. The browser keeps no data of its own (no `localStorage`).
 - In development the client forwards `/api` calls to the server on port 5000 (a dev proxy).
 
 ## Server: a modular monolith
 
 One process, split into modules. Each module owns one area and lives in `server/src/modules/<name>/`.
 
+Fingerprinting and incident processing are parts of this process, not separate microservices. They run on every event and must save the incident and the event together, which is one database transaction here. Separate services would add network calls and lose that transaction.
+
 | Module | Owns |
 |---|---|
 | `health` | `GET /api/health` |
 | `projects` | Projects and their environments |
-| `incidents` | Incidents, status changes and the status history |
+| `apiKeys` | API keys: create, list, revoke, and the check of the key an app sends |
+| `events` | Receiving events, removing secrets, normalizing, the fingerprint, and reading events |
+| `incidents` | Incidents, status changes and the status history; opening, counting and reopening automatic incidents |
 
 Inside a module:
 
@@ -58,12 +65,21 @@ Every request goes through `validate(...)` (Zod), and every error leaves through
 
 ## Data model
 
-```
-Project 1 ──── * Incident
-   │                 │
-   │ environments[]  │ statusHistory[]
-   └ (subdocuments)  └ (subdocuments)
-```
+Four collections. The links are ids stored in the documents; MongoDB does not enforce them, the server does.
+
+![A project has many API keys, incidents and events; an API key has many events; an incident has many events](diagrams/data-model.svg)
+
+| Relationship | Type | Stored in |
+|---|---|---|
+| Project → API keys | One-to-many | `projectId` of the key |
+| Project → Incidents | One-to-many | `projectId` of the incident |
+| Project → Events | One-to-many | `projectId` of the event |
+| API key → Events | One-to-many | `apiKeyId` of the event |
+| Incident → Events | One-to-many | `incidentId` of the event |
+
+- An **automatic** incident usually has many events. A **manual** incident has none.
+- An event can have no incident: it is older than this feature, its incident was deleted, or the incident step failed.
+- `environments[]` and `statusHistory[]` are stored inside their project and incident, because they are small and always read with them. Events are not; see [Events of an incident](#events-of-an-incident).
 
 **Project**
 
@@ -92,6 +108,26 @@ Project 1 ──── * Incident
 | `statusHistory[]` | One record per status change: `previousStatus`, `newStatus`, `changedAt`, optional `note`, `triggeredBy` (`user` or `system`; missing on older records; `system` marks an automatic reopening) |
 | `createdAt`, `updatedAt` | Set by the server |
 
+**API key**
+
+| Field | Notes |
+|---|---|
+| `projectId`, `name` | The project it belongs to, and a name for the user |
+| `keyHash`, `keyPrefix` | SHA-256 of the key, and its short readable start. The key itself is never stored |
+| `createdAt`, `lastUsedAt`, `revokedAt` | A key is active while `revokedAt` is empty |
+
+**Event**
+
+| Field | Notes |
+|---|---|
+| `projectId`, `apiKeyId` | Taken from the API key, never from the body |
+| `incidentId` | The incident it was counted on; missing when there is none |
+| `fingerprint` | See [Event fingerprint rules](#event-fingerprint-rules). Missing on older events |
+| `type`, `message` | Required. The message is saved without recognized secrets |
+| `environment`, `environmentId` | The name the app sent, and the matching environment of the project or `null` |
+| `errorName`, `stackTrace`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion` | Optional |
+| `timestamp`, `receivedAt` | The app's time, and the server's time. BugFlow orders events by `receivedAt` |
+
 Things to remember:
 
 - The database calls the id `_id`; the API always sends `id`.
@@ -103,11 +139,7 @@ Field limits (lengths, allowed values) are in [API.md](API.md). The server model
 
 ## Status rules
 
-```
-open ⇄ investigating
-  ↘       ↙
-   resolved ──► open (reopen)
-```
+![open and investigating can switch, both can become resolved, and resolved can only become open](diagrams/status-rules.svg)
 
 | From | Allowed to |
 |---|---|
@@ -139,6 +171,44 @@ open ⇄ investigating
 
 Client layers: a page composes features; a feature has `component/`, `hooks/`, `api/`, `utils/`; network calls live only in `api/` and go through `src/api/apiClient.ts`; TanStack Query caches data by key and is invalidated after each change. A skeleton or "Loading…" shows only while there is no data yet; a refresh keeps the screen as it is, and a failed refresh keeps the old data with a small notice (`RefreshNotice`).
 
+## Frontend data refresh
+
+New errors arrive while a page is open, so open pages ask the server again by themselves. This is called **polling**: the same HTTP request is repeated at a fixed interval. TanStack Query does it.
+
+| Data | Refresh interval |
+|---|---|
+| Incident details | 5 seconds |
+| Incidents list | 10 seconds |
+| Event History: page 1, newest first | 5 seconds |
+| Event History: any other page, or oldest first | No polling |
+| Integration: recent events and connection status | 5 seconds |
+
+Other data, such as the projects list, is not polled.
+
+**Why do the other Event History pages not refresh?** Pages are cut by position. When a new event arrives, every row moves down by one, so the rows would shift while someone reads them. For the same reason, going from page 1 to page 2 can repeat a row when an event arrives in between.
+
+**How it behaves:**
+
+- **Hidden tab:** polling stops, and continues when the tab is visible again.
+- **During a refresh:** the old data stays on the screen, with no loading state.
+- **A refresh fails:** the old data stays, with a small notice, until a refresh succeeds.
+- **The first load fails:** polling does not start. The page shows the error and a button to try again.
+- **Besides polling:** data is loaded again after the user changes something. Data that is no longer fresh (30 seconds by default) is also loaded again when the user returns to the tab or the connection comes back.
+
+**Why polling and not WebSockets?**
+
+| | Polling (chosen) | WebSockets |
+|---|---|---|
+| Server | Uses the existing REST endpoints | Needs open connections and code that sends every change |
+| After a lost connection | The next request simply works | Needs reconnecting and catching up on missed changes |
+| Tests | Ordinary HTTP requests | Need a live connection |
+| New data | Up to one interval late | Almost at once |
+| Requests | Repeated, also when nothing changed | Only when something changes |
+
+A delay of 5 to 10 seconds is fine for reading errors, so polling is enough for now. The price is repeated requests and that delay. BugFlow does not have a load problem to solve today, so nothing more complex was built.
+
+The intervals are in `pollIntervals.ts` (incidents) and `pollInterval.ts` (events), in the `constants/` folder of each feature. The shared rules are in `client/src/utils/getPollOptions.ts`.
+
 ## Design decisions
 
 The main choices and why we made them. Each one also says what we give up.
@@ -146,34 +216,60 @@ The main choices and why we made them. Each one also says what we give up.
 | Decision | Why | Trade-off |
 |---|---|---|
 | SHA-256 hashing of API keys | A key is 32 random bytes, so it cannot be guessed, and a plain fast hash is enough (slow hashes such as bcrypt protect weak passwords). Only the hash is stored, so a leaked database does not leak working keys. The hash is also an exact lookup, so each request finds its key with one indexed query | A lost key cannot be shown again: the user creates a new one. The full key is shown once |
-| Separate Events collection | There can be very many events, and a project or an incident should stay small. A separate collection grows on its own, has its own indexes (`projectId + receivedAt`, `apiKeyId + receivedAt`, `projectId + fingerprint`) and can be cleaned or sharded later without touching projects | Reading events is a second query, not part of the project |
+| Separate Events collection | There can be very many events, and a project or an incident should stay small. A separate collection grows on its own, has its own indexes (`projectId + receivedAt`, `apiKeyId + receivedAt`, `projectId + fingerprint`, `incidentId + receivedAt + _id`) and can be cleaned or sharded later without touching projects | Reading events is a second query, not part of the project |
 | Project association via the API key | The key proves who is sending, so the body cannot claim another project (sending `projectId` is a 400). The sender has one secret to set up, not two values to keep in step, and a revoked key stops one app without affecting others | Every key belongs to exactly one project |
-| TanStack Query polling | Open pages ask again by themselves (paused in a hidden tab): recent events, the connection status and an incident's details every 5 seconds, the incidents list every 10. Event History refreshes every 5 seconds only on page 1 with newest first: pages are cut by position, so new events move the rows of later pages while someone reads them. It is plain HTTP, easy to test and needs nothing extra on the server | A new event can take up to 5 seconds to show (10 in the incidents list), and going from page 1 to page 2 can still repeat a row when events arrive in between. Many open dashboards mean many requests, so a WebSocket or SSE is the next step if that grows |
+| Polling instead of WebSockets | Simpler to build, test and maintain, and enough for what BugFlow needs today. See [Frontend data refresh](#frontend-data-refresh) | Repeated HTTP requests, and a short delay before a new event shows |
+| Fingerprint of fixed rules | The same error always gives the same value, so MongoDB can refuse a second incident for it. The reasons are in [FINGERPRINTING.md](FINGERPRINTING.md) | Compares text, not meaning, so some errors are grouped wrongly |
 | In-memory rate limiting | One server process needs no extra service, and the limits (300 a minute per IP, 100 per key) protect the database from floods and key guessing | Counts reset on restart and are not shared between instances. With several instances, move the store to Redis |
-| Modular monolith | One process to build, run and debug, with one database transaction across modules (deleting a project and its incidents). Modules talk only through their `index.ts`, and an architecture test enforces it, so a module can become its own service later | One deploy and one scale unit for everything |
+| Modular monolith | One process to build, run and debug, with one database transaction across modules (deleting a project and its incidents, or saving an event with its incident). Modules talk only through their `index.ts`, and an architecture test enforces it, so a module can become its own service later | One deploy and one scale unit for everything |
 | Best-effort reporting | The monitoring tool must never break the app it watches. The demo reporter waits at most 3 seconds, never throws and does not block the response | A report can be lost (timeout, BugFlow down, rate limit), so events are not a complete log |
 
 ## Tests
 
-- **Server unit tests** (`server/test/unit`): the database is mocked.
-- **Server integration tests** (`server/test/integration`): Supertest against a real MongoDB test database.
-- **Client unit and component tests** (`client/test/unit`): use a fake server (`client/test/fakeServer.ts`) that follows the same rules as the real one. When the real API changes, change the fake server too.
-- **End-to-end** (Playwright): `test/e2e` with the fake server; `test/e2e-real` against the real server and MongoDB.
+Each layer checks what the faster layers below it cannot. Details are tested in the fast layers, and complete flows in the slow ones.
+
+| Layer | What it covers | Tools | Database | Command |
+|---|---|---|---|---|
+| Server unit | Rules, validation, normalizing, the fingerprint, error answers and the module rules | Vitest, Supertest | Mocked | `npm test` in `server` |
+| Server integration | The real API with MongoDB: indexes, transactions, grouping, simultaneous events, reopening and paging | Vitest, Supertest | `bugflow_test` | `npm run test:integration` in `server` |
+| Client unit and component | Functions, hooks, components and pages, as the user sees them | Vitest, React Testing Library | None: a fake server in memory | `npm test` in `client` |
+| E2E with a fake server | The main user flows in a real browser | Playwright | None: the same fake server | `npm run test:e2e` in `client` |
+| E2E with the real server | The whole way: an app sends an error, the server groups it, and the open page shows it | Playwright, the Express demo | `bugflow_e2e_test` | `npm run test:e2e:real` in `client` |
+
+**Before running:**
+
+- The integration tests and `test:e2e:real` need MongoDB running.
+- The browser tests need `npx playwright install chromium` once.
+- `test:e2e:real` also needs `npm install` once in `examples/express-demo`, and port 5001 must be free.
+- Run `npm run typecheck` too: the test tools do not check types.
+
+### Test database isolation
+
+Tests delete data, so they never use the database in `MONGODB_URI`.
+
+- **Integration tests** use `MONGODB_URI_TEST` (default: `bugflow_test` on the local MongoDB). They refuse to run unless `NODE_ENV` is `test` and the database name ends in `_test`. The files run one at a time because they share the database, and it is dropped at the end.
+- **E2E with the real server** starts its own server on port 5001 with `bugflow_e2e_test`. A server already running on port 5000, and its data, are not touched. Every test starts by deleting the projects, which also deletes everything in them.
+
+### Things to know
+
+- **The fake server is a copy of the real rules** (`client/test/fakeServer.ts`). When the API changes, change it too, or the client tests will check the old behavior.
+- **Transactions:** the tests that check a rolled-back transaction need a replica set. The other integration tests pass on both kinds of MongoDB.
+- **Where tests live:** in `client/test/` and `server/test/`, never in `src/`. A bug fix starts with a test that fails.
 
 ## Event processing pipeline
 
 What happens in `POST /api/events`, in this order. The external app sees none of it: its request is the same as before, and the `201` answer only gained `receivedAt` and `incidentId`.
 
-| Step | Where |
-|---|---|
-| 1. Check the API key and the rate limits | `requireApiKey` (`apiKeys`), `shared/http/rateLimiter.ts` |
-| 2. Validate the body and remove secrets | `events.schemas.ts`, `events.sanitize.ts` |
-| 3. Find the project and the environment | `prepareEvent` in `events.service.ts`, through `projects` |
-| 4. Create the fingerprint | `events.fingerprint.ts`, `events.normalize.ts` |
-| 5. Find or open the incident | `upsertAutomaticIncident` in `incidents.automatic.service.ts` |
-| 6. Count the event and reopen a resolved incident | `trackOccurrence` in the same file; one atomic update |
-| 7. Save the event with its `incidentId` | `storeEvent` in `events.service.ts` |
-| 8. Answer `201` with a receipt | `events.routes.ts` |
+| Step | What happens | Where |
+|---|---|---|
+| 1. Authenticate the API key | Finds the project of the key and applies the rate limits. `401` for a bad key, `429` over a limit | `requireApiKey` (`apiKeys`), `shared/http/rateLimiter.ts` |
+| 2. Validate and sanitize | Refuses bad data (`400`, or `413` when too large) and removes recognized secrets | `events.schemas.ts`, `events.sanitize.ts` |
+| 3. Resolve the environment | Finds the project's environment by the sent name. An unknown name is not an error | `prepareEvent` in `events.service.ts`, through `projects` |
+| 4. Generate the fingerprint | Normalizes the message and endpoint, then hashes the fields that identify the error | `events.fingerprint.ts`, `events.normalize.ts` |
+| 5. Create or update the incident | Opens an incident for a new fingerprint, or adds one occurrence to the existing one | `upsertAutomaticIncident` in `incidents.automatic.service.ts` |
+| 6. Evaluate the status | Reopens the incident if it was resolved before this event. Part of the same atomic update as the counting | `trackOccurrence` in the same file |
+| 7. Save the event | Saves it with its `incidentId` | `storeEvent` in `events.service.ts` |
+| 8. Answer | `201` with a receipt | `events.routes.ts` |
 
 `events.service.ts` only runs the steps in order. The incident rules live in the `incidents` module.
 
@@ -222,7 +318,15 @@ When an event arrives and no automatic incident of the project has its fingerpri
 
 ## Events of an incident
 
-An event stores the id of its incident in `incidentId`. The incident does not hold a list of its events: there can be very many, and a MongoDB document is limited to 16 MB.
+An event stores the id of its incident in `incidentId`. The incident does not hold a list of its events.
+
+**Why not an array of events inside the incident?**
+
+- **No upper limit:** one incident can collect thousands of events or more, and a MongoDB document is limited to 16 MB. Stack traces fill it quickly.
+- **Slower reads and writes:** the whole document would grow with every error, even when only the title or status is needed.
+- **Harder paging:** a page of events would be cut out of a large array. A separate collection reads one page with an index.
+
+The price is a second query to read the events, and links that the server must keep correct.
 
 - **Linking:** `upsertAutomaticIncident` gives back the incident's id, and the event is saved with it, in one write. Failures are described in [Event processing pipeline](#event-processing-pipeline). Events saved before this feature have no link.
 - **Reading:** `GET /api/incidents/:incidentId/events` reads one page, with `sort=newest` (default) or `sort=oldest`. The order is by `receivedAt`, then `_id`, because two events can be received in the same millisecond. The index `incidentId + receivedAt + _id` gives the page already in order; MongoDB reads it backwards for oldest first. It replaced the index `incidentId + receivedAt`, which `dropReplacedEventIndex` removes when the server starts.
@@ -232,7 +336,7 @@ An event stores the id of its incident in `incidentId`. The incident does not ho
 
 ## Event fingerprint rules
 
-Two events are the same error when their fingerprints are equal. The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It decides whether an event opens an incident (see [Automatic incidents](#automatic-incidents)), and the event is saved with that incident's id in `incidentId` (see [Events of an incident](#events-of-an-incident)). The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. Neither field is sent by the API.
+Two events are the same error when their fingerprints are equal. The reasons, trade-offs and limits are explained in [FINGERPRINTING.md](FINGERPRINTING.md). The fingerprint is a SHA-256 of the fields below, in this order (`createFingerprint` in `server/src/modules/events/events.fingerprint.ts`). Every new event saves it in `fingerprint`; events saved before this have none. It decides whether an event opens an incident (see [Automatic incidents](#automatic-incidents)), and the event is saved with that incident's id in `incidentId` (see [Events of an incident](#events-of-an-incident)). The index `projectId + fingerprint` finds the events of one error. It is not unique, because many events can share a fingerprint. For events, the API sends `incidentId` but not `fingerprint`; for automatic incidents it sends `fingerprint`.
 
 | Field | Included | How it is compared | Why |
 |---|---|---|---|

@@ -7,6 +7,7 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 
 ## Contents
 
+- [What changed in v1.4](#what-changed-in-v14)
 - [Conventions](#conventions)
 - [Health](#health)
 - [Projects](#projects)
@@ -15,6 +16,20 @@ You can try every endpoint with the [Postman collection](../server/postman/BugFl
 - [API keys](#api-keys)
 - [Events](#events)
 - [Error codes](#error-codes)
+
+## What changed in v1.4
+
+Errors sent by an app are now grouped into incidents automatically.
+
+| Method | Endpoint | Change |
+|---|---|---|
+| `POST` | [`/api/events`](#post-apievents) | Opens, counts or reopens an incident. The receipt also has `receivedAt` and `incidentId` |
+| `GET` | [`/api/incidents`](#get-apiincidents) | Automatic incidents have `occurrenceCount`, `firstSeenAt`, `lastSeenAt`, `latestEventId` and `fingerprint` |
+| `GET` | [`/api/incidents/:id`](#get-apiincidentsid) | The same fields, plus `latestEvent` |
+| `GET` | [`/api/incidents/:incidentId/events`](#get-apiincidentsincidentidevents) | New: the events of one incident, in pages |
+| `GET` | [`/api/projects/:projectId/events`](#get-apiprojectsprojectidevents) | Each event has `incidentId` and `incidentNumber` when it belongs to an incident |
+
+An app that already sends events does not need to change its request.
 
 ## Conventions
 
@@ -128,7 +143,7 @@ Changes the fields you send. To keep an existing environment, send it with its `
 
 ### DELETE /api/projects/:id
 
-Deletes the project and all of its incidents.
+Deletes the project with its incidents, API keys and events.
 
 - **Response 204:** no body.
 - **Errors:** `400` bad id, `404` unknown project.
@@ -204,6 +219,33 @@ Incidents that used it become "unknown environment" (`environmentId` is `null`).
 
 `number` is the BUG number inside the project (BUG-001 is `1`). It is never reused. Optional fields that are empty are left out of the answer. `resolvedAt` and `resolutionNote` exist only while the status is `resolved`.
 
+**An automatic incident** has five more fields. This one was opened by `User 123 not found`, and `User 456 not found` was counted on it:
+
+```json
+{
+  "id": "6b30fa6d522a0b3bfb924476",
+  "projectId": "6b30fa6d211167df4350bf83",
+  "number": 1,
+  "title": "User :id not found",
+  "description": "User 123 not found",
+  "category": "Backend",
+  "severity": "Medium",
+  "status": "open",
+  "environmentId": "6b30fa6d211167df4350bf84",
+  "source": "automatic",
+  "fingerprint": "5aae53ed20abb4316dbf01777a0a29c9aa843bc59b1826e5c9fcc2e952cb2074",
+  "occurrenceCount": 2,
+  "firstSeenAt": "2026-12-27T11:45:49.276Z",
+  "lastSeenAt": "2026-12-27T11:45:49.315Z",
+  "latestEventId": "6b30fa6d211167df4350bf91",
+  "statusHistory": [],
+  "createdAt": "2026-12-27T11:45:49.286Z",
+  "updatedAt": "2026-12-27T11:45:49.315Z"
+}
+```
+
+The `title` is the message without its changing values; the `description` is the message of the first event. How errors are grouped is explained in [FINGERPRINTING.md](FINGERPRINTING.md).
+
 `triggeredBy` in a history record says who changed the status: `user` (a person) or `system` (BugFlow itself, when it reopens a resolved incident because its error came back; the record's `note` is then `A new matching error was received.`). The server sets it. Older records do not have it.
 
 | Field | Rules |
@@ -238,7 +280,7 @@ Lists the incidents of one project.
 | `environment` | no | An environment id, or `unknown` for incidents with no environment |
 | `sort` | no | `updated` (default), `newest`, `oldest`, `severity-desc`, `severity-asc` |
 
-- **Response 200:** an array of Incident objects. Automatic incidents include `occurrenceCount`, `firstSeenAt` and `lastSeenAt`. Events and stack traces are never in the list; read them from [`GET /api/incidents/:incidentId/events`](#get-apiincidentsincidentidevents).
+- **Response 200:** an array of Incident objects. Automatic incidents include `occurrenceCount`, `firstSeenAt`, `lastSeenAt`, `latestEventId` and `fingerprint`; manual ones have none of them. Events and stack traces are never in the list; read them from [`GET /api/incidents/:incidentId/events`](#get-apiincidentsincidentidevents).
 - **Errors:** `400` missing or invalid parameter.
 
 ### POST /api/incidents
@@ -269,6 +311,26 @@ Creates an incident. The server sets `number`, `status` (`open`), `source` (`man
 
 - **Response 200:** the Incident object, plus `latestEvent`: the event named by `latestEventId`, with the same fields as an event in [`GET /api/incidents/:incidentId/events`](#get-apiincidentsincidentidevents) (error context and `stackTrace`). It is `null` for a manual incident, and when that event is missing (for example, its save failed). Only this answer has `latestEvent`; the list and the answers to changes do not, and it is not stored in the incident.
 - **Errors:** `400` bad id, `404` unknown incident.
+
+Shortened example (the other Incident fields and the rest of the event are left out here):
+
+```json
+{
+  "id": "6b30fa6d522a0b3bfb924476",
+  "title": "User :id not found",
+  "occurrenceCount": 2,
+  "latestEventId": "6b30fa6d211167df4350bf91",
+  "latestEvent": {
+    "id": "6b30fa6d211167df4350bf91",
+    "incidentId": "6b30fa6d522a0b3bfb924476",
+    "message": "User 456 not found",
+    "method": "GET",
+    "endpoint": "/api/users/:id",
+    "statusCode": 404,
+    "receivedAt": "2026-12-27T11:45:49.315Z"
+  }
+}
+```
 
 ### PATCH /api/incidents/:id
 
@@ -308,8 +370,60 @@ The events that belong to one incident, one page at a time.
 
 - **Query:** `page`, a whole number from 1 to 100000 (default 1), `limit`, from 1 to 50 (default 10), and `sort`: `newest` (default) or `oldest`. Anything else is a `400`; a field name is not accepted as `sort`.
 - **Order:** by `receivedAt`. Events received in the same millisecond are ordered by their id, in the same direction, so the order is always the same.
-- **Response 200:** `{ "data": [...], "pagination": { "page": 1, "limit": 10, "total": 57, "totalPages": 6, "hasNextPage": true } }`. `total` counts the events on all pages; `totalPages` is `0` when there are none. Each event has `id`, `incidentId`, `projectId`, `type`, `message`, `receivedAt`, `timestamp` and, when they were sent, `errorName`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion` and `stackTrace`. `apiKeyId`, `environmentId` and `fingerprint` are not sent. A manual incident, and a page after the last one, give an empty `data`.
+- **Response 200:** `data` (the events) and `pagination`. A manual incident, and a page after the last one, give an empty `data`.
 - **Errors:** `400` bad id, page, limit or sort; `404` unknown incident.
+
+```http
+GET /api/incidents/6b30fa6d522a0b3bfb924476/events?page=1&limit=10&sort=newest
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "6b30fa6d211167df4350bf91",
+      "incidentId": "6b30fa6d522a0b3bfb924476",
+      "projectId": "6b30fa6d211167df4350bf83",
+      "type": "error",
+      "message": "User 456 not found",
+      "errorName": "NotFoundError",
+      "environment": "production",
+      "service": "shop-api",
+      "endpoint": "/api/users/:id",
+      "method": "GET",
+      "statusCode": 404,
+      "responseTime": 20,
+      "appVersion": "1.4.0",
+      "stackTrace": "NotFoundError: User 456 not found\n    at getUser (users.js:10:9)",
+      "timestamp": "2026-12-27T11:45:49.315Z",
+      "receivedAt": "2026-12-27T11:45:49.315Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 2,
+    "totalPages": 1,
+    "hasNextPage": false
+  }
+}
+```
+
+The example shows only the first of the two events.
+
+| Event field | Notes |
+|---|---|
+| `id`, `incidentId`, `projectId`, `type`, `message`, `timestamp`, `receivedAt` | Always there |
+| `errorName`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`, `stackTrace` | Only when the app sent them |
+
+`apiKeyId`, `environmentId` and `fingerprint` are not sent.
+
+| Pagination field | Notes |
+|---|---|
+| `page`, `limit` | The page and page size that were used |
+| `total` | Events on all pages |
+| `totalPages` | `0` when there are no events |
+| `hasNextPage` | `true` when there is a page after this one |
 
 ### DELETE /api/incidents/:id
 
@@ -373,7 +487,7 @@ Saves one event. The external app calls it with its API key.
 - **Body, optional:** `errorName` (100), `stackTrace` (20000), `environment` (a name, 50), `service` (100), `endpoint` (500), `method` (an HTTP method, any letter case; saved in upper case), `statusCode` (whole number 100–599), `responseTime` (milliseconds, 0 or more), `appVersion` (50) and `timestamp` (ISO date with time, when it happened; default: now).
 - **Set by the server, never by the body:** `id`, `projectId` and `apiKeyId` (both from the key, so a key can only write to its own project), `receivedAt` and `environmentId`. Sending `projectId` or `apiKeyId` in the body is a `400`; the other keys are ignored. If the key's project no longer exists, the answer is `404` and nothing is saved.
 - **`environmentId`:** the id of the environment of the project whose name equals `environment` (any letter case), or `null` when no name was sent or none matches.
-- **Response 201:** only a receipt: `{ "id": "<event id>", "status": "received", "receivedAt": "2026-12-25T11:00:00.000Z", "incidentId": "<incident id>" }`. `receivedAt` is when the server got the event. `incidentId` is the incident the event belongs to, or `null` when adding it to an incident failed. The saved event is not sent back.
+- **Response 201:** only a receipt (example below). `receivedAt` is when the server got the event. `incidentId` is the incident the event belongs to, or `null` when adding it to an incident failed. The saved event is not sent back.
 - **Incident:** when no automatic incident of the project has the event's fingerprint, the server opens one; otherwise it updates `occurrenceCount`, `lastSeenAt` and `latestEventId` of the existing one, and reopens it if it was resolved before the event was received (see [Automatic incidents](ARCHITECTURE.md#automatic-incidents)). The event is then saved with the id of that incident. If the incident part fails, the event is still saved, without an incident, and the answer is still `201`. If saving the event fails, the answer is an error, and with MongoDB transactions the incident is unchanged (see [Event processing pipeline](ARCHITECTURE.md#event-processing-pipeline)).
 - **Sending the same event twice** saves and counts it twice.
 - **Size:** the body may be at most 64KB; a bigger one gets `413` (`PAYLOAD_TOO_LARGE`).
@@ -382,6 +496,32 @@ Saves one event. The external app calls it with its API key.
 - **Errors:** `400` bad body; `401` (`INVALID_API_KEY`) key missing, unknown or revoked (one identical answer); `413` body over 64KB; `429` rate limit.
 - Events are stored in their own collection `events`, not inside the project or an incident. Deleting a project deletes its events. Revoking a key keeps the events it already sent.
 
+Request body:
+
+```json
+{
+  "type": "error",
+  "message": "User 456 not found",
+  "errorName": "NotFoundError",
+  "environment": "production",
+  "service": "shop-api",
+  "endpoint": "/api/users/:id",
+  "method": "GET",
+  "statusCode": 404
+}
+```
+
+Response `201`:
+
+```json
+{
+  "id": "6b30fa6d211167df4350bf91",
+  "status": "received",
+  "receivedAt": "2026-12-27T11:45:49.315Z",
+  "incidentId": "6b30fa6d522a0b3bfb924476"
+}
+```
+
 ### GET /api/projects/:projectId/events
 
 The most recent events of one project, newest first (by `receivedAt`, then id).
@@ -389,6 +529,26 @@ The most recent events of one project, newest first (by `receivedAt`, then id).
 - **Query:** `limit`, a whole number from 1 to 100. Default 5. Anything else (`0`, `101`, `abc`, `2.5`, empty) is a `400` naming `query.limit`.
 - **Response 200:** an array of events (empty when there are none): `id`, `projectId`, `apiKeyId`, `type`, `message`, `environmentId` (or `null`), `timestamp`, `receivedAt`, plus the optional fields that were sent (`errorName`, `stackTrace`, `environment`, `service`, `endpoint`, `method`, `statusCode`, `responseTime`, `appVersion`) and, when the event belongs to an incident, `incidentId` and `incidentNumber` (`1` for `BUG-001`; both are left out when there is none, for example after the incident was deleted).
 - **Errors:** `400` bad project id or limit; `404` unknown project.
+
+Shortened example (other fields are left out here):
+
+```json
+[
+  {
+    "id": "6b30fa6d211167df4350bf91",
+    "projectId": "6b30fa6d211167df4350bf83",
+    "apiKeyId": "6b30fa6d211167df4350bf86",
+    "type": "error",
+    "message": "User 456 not found",
+    "environmentId": "6b30fa6d211167df4350bf84",
+    "environment": "production",
+    "timestamp": "2026-12-27T11:45:49.315Z",
+    "receivedAt": "2026-12-27T11:45:49.315Z",
+    "incidentId": "6b30fa6d522a0b3bfb924476",
+    "incidentNumber": 1
+  }
+]
+```
 
 ### GET /api/projects/:projectId/events/stats
 

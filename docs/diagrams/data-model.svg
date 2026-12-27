@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 472" width="720" height="472" role="img" aria-labelledby="title desc">
+  <title id="title">Data model relationships</title>
+  <desc id="desc">One project has many API keys, incidents and events. One API key has many events. One incident has many events, and an event has zero or one incident.</desc>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2933; }
+    .t { font-size: 16px; font-weight: 600; }
+    .s { font-size: 13px; fill: #5b6672; }
+    .code { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; font-size: 14px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .frame { fill: #fcfcfd; stroke: #d9dee3; }
+    .box { fill: #ffffff; stroke: #d9dee3; }
+    .ask { fill: #eef1f4; stroke: #c3cad1; }
+    .chip { fill: #eef1f4; }
+    .line { fill: none; stroke: #8a949e; stroke-width: 1.5; }
+    .err { fill: #e57373; }
+    .g1 { fill: #e0eef1; stroke: #6fa8b5; stroke-width: 1.5; }
+    .g2 { fill: #e3e9fc; stroke: #8ea4ea; stroke-width: 1.5; }
+    .g3 { fill: #eceef1; stroke: #a9b0ba; stroke-width: 1.5; }
+  </style>
+  <rect x="0.5" y="0.5" width="719" height="471" rx="12" class="frame"/>
+  <rect x="240" y="24" width="240" height="64" rx="8" class="g1"/>
+  <text x="360" y="52" class="t" text-anchor="middle">Project</text>
+  <text x="360" y="74" class="s" text-anchor="middle">_id, environments[]</text>
+  <rect x="24" y="168" width="240" height="64" rx="8" class="g1"/>
+  <text x="144" y="196" class="t" text-anchor="middle">API key</text>
+  <text x="144" y="218" class="s" text-anchor="middle">projectId, keyHash</text>
+  <rect x="456" y="168" width="240" height="84" rx="8" class="g1"/>
+  <text x="576" y="196" class="t" text-anchor="middle">Incident</text>
+  <text x="576" y="218" class="s" text-anchor="middle">projectId, fingerprint</text>
+  <text x="576" y="238" class="s" text-anchor="middle">statusHistory[]</text>
+  <rect x="240" y="336" width="240" height="84" rx="8" class="g1"/>
+  <text x="360" y="364" class="t" text-anchor="middle">Event</text>
+  <text x="360" y="386" class="s" text-anchor="middle">projectId, apiKeyId</text>
+  <text x="360" y="406" class="s" text-anchor="middle">incidentId (optional)</text>
+  <path class="line" d="M280 88V128H144V168"/>
+  <path class="line" d="M440 88V128H576V168"/>
+  <path class="line" d="M144 232V292H280V336"/>
+  <path class="line" d="M576 252V292H440V336"/>
+  <path class="line" stroke-dasharray="5 4" d="M360 88V336"/>
+  <text x="268" y="106" class="s" text-anchor="middle">1</text>
+  <text x="348" y="106" class="s" text-anchor="middle">1</text>
+  <text x="452" y="106" class="s" text-anchor="middle">1</text>
+  <text x="156" y="160" class="s" text-anchor="middle">N</text>
+  <text x="588" y="160" class="s" text-anchor="middle">N</text>
+  <text x="156" y="252" class="s" text-anchor="middle">1</text>
+  <text x="600" y="272" class="s" text-anchor="middle">0..1</text>
+  <text x="268" y="328" class="s" text-anchor="middle">N</text>
+  <text x="372" y="328" class="s" text-anchor="middle">N</text>
+  <text x="452" y="328" class="s" text-anchor="middle">N</text>
+  <text x="360" y="448" class="s" text-anchor="middle">0..1: an event can have no incident. A manual incident has no events.</text>
+</svg>

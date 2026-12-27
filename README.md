@@ -4,12 +4,21 @@ BugFlow helps developers detect, document, manage and investigate bugs in their 
 
 > **🧪 Want to try it? A demo server is included.** [examples/express-demo](examples/express-demo/README.md) is a small app that fails on purpose and reports its errors to BugFlow. Run the steps in [Getting started](#getting-started), then [send your first error](#4-demo-server-send-your-first-error).
 
+## What's new in v1.4
+
+- **Errors become incidents by themselves.** A repeated error is counted on its incident instead of opening a new one.
+- **A resolved error that comes back** reopens its incident.
+- **Every occurrence is kept** in the incident's Event History, with its error context and stack trace.
+- **Open pages refresh by themselves**, so new errors appear without reloading the browser.
+
+Apps that already send events need no change. API changes: [What changed in v1.4](docs/API.md#what-changed-in-v14).
+
 ## Features
 
 **From error to incident**
 
 - **Automatic Incident Creation:** a new error opens an incident by itself.
-- **Error Fingerprinting:** recognizes which events are the same error.
+- **Error Fingerprinting:** recognizes which events are the same error ([how and why](docs/FINGERPRINTING.md)).
 - **Incident Deduplication:** a repeated error joins its incident instead of opening another.
 - **Occurrence Tracking:** occurrence count, first seen and last seen.
 - **Automatic Incident Reopening:** a resolved error that comes back reopens its incident.
@@ -30,6 +39,20 @@ BugFlow helps developers detect, document, manage and investigate bugs in their 
 - **Protection:** rate limits, input validation and removal of passwords and tokens.
 
 There is no user login, so run the dashboard and the management API only on a private network. See [Access in the API docs](docs/API.md#conventions).
+
+## How it works
+
+![An external app sends errors to the BugFlow server, which groups them into incidents and saves them in MongoDB; the React client reads them through the REST API](docs/diagrams/system-architecture.svg)
+
+1. Your app sends an error to `POST /api/events` with its API key.
+2. The server removes passwords and tokens it recognizes, and calculates a **fingerprint**: a value that is the same for errors that look the same.
+3. A new fingerprint opens an incident. A known one adds an occurrence to the existing incident.
+
+For example, seven errors from the demo app became four incidents. `User 123`, `User 456` and `User 789 not found` are one incident, because only the id is different:
+
+![Four incidents: Request timeout with 1 occurrence, Database connection failed with 2, Order :id not found with 1, User :id not found with 3](docs/screenshots/fingerprint-incidents.png)
+
+More: [how errors are grouped, and the limits](docs/FINGERPRINTING.md) and the [architecture](docs/ARCHITECTURE.md).
 
 ## Screenshots
 
@@ -199,7 +222,7 @@ Before the first end-to-end run, download the test browser with `npx playwright 
 client/     React app (src/) and its tests (test/)
 server/     Express API (src/) and its tests (test/)
 examples/   express-demo
-docs/       API, integration and architecture documents
+docs/       API, integration, architecture and fingerprinting documents
 ```
 
-More: [architecture](docs/ARCHITECTURE.md) and [coding rules](CLAUDE.md).
+More: [architecture](docs/ARCHITECTURE.md), [error fingerprinting](docs/FINGERPRINTING.md) and [coding rules](CLAUDE.md).

@@ -85,6 +85,8 @@ Open these addresses in the browser (or call them with `curl`):
 curl http://localhost:5001/api/demo/database-error
 ```
 
+In Windows PowerShell, type `curl.exe` instead of `curl`.
+
 The demo answers with an error (`{"error":"Internal server error"}`). That is expected: the error was made on purpose.
 
 ### Same error, different ids

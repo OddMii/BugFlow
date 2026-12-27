@@ -135,3 +135,21 @@ test('shows when and why the incident was reopened, by the user or by the system
   expect(within(manual).getByText('By User')).toBeInTheDocument();
   expect(manual.querySelector('time')).toHaveAttribute('dateTime', '2026-12-03T08:00:00Z');
 });
+
+test('shows that the system created an automatic incident', () => {
+  render(<ActivityHistory incident={{ ...created, source: 'automatic' }} />);
+
+  const [item] = screen.getAllByRole('listitem');
+  expect(titles()).toEqual(['Incident created']);
+  expect(within(item).getByText('By System')).toBeInTheDocument();
+  expect(item.querySelector('time')).toHaveAttribute('dateTime', created.createdAt);
+});
+
+test('keeps the note of every resolution on its own entry', () => {
+  render(<ActivityHistory incident={apply(['resolved', 'open', 'resolved'])} />);
+  userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+  const [latest, , earlier] = screen.getAllByRole('listitem');
+  expect(within(latest).getByText('Note 2')).toBeInTheDocument();
+  expect(within(earlier).getByText('Note 0')).toBeInTheDocument();
+});

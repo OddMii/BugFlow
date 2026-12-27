@@ -58,3 +58,11 @@ test('has no icons', () => {
 
   expect(container.querySelector('svg, img')).toBeNull();
 });
+
+test('without occurrence data it shows one occurrence at the creation time', () => {
+  render(<OccurrenceSummary incident={{ ...manual, source: 'automatic' }} />);
+
+  expect(cardText('Occurrences')).toBe('Occurrences1Total occurrences');
+  expect(cardText('First Seen')).toBe('First Seen3:05 PMDec 24, 2026');
+  expect(cardText('Last Seen')).toBe('Last Seen1 day agoDec 24, 2026');
+});

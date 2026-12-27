@@ -28,6 +28,8 @@ test('shows the newest events with their time, request and status code', async (
   const api = open(createEvents(48));
 
   expect(await screen.findByText('Showing 1–10 of 48 events')).toBeInTheDocument();
+  // The total next to the title.
+  expect(screen.getByText('48')).toBeInTheDocument();
   expect(getRows()).toHaveLength(10);
   expect(getRows()[0]).toHaveTextContent(/Failure 48.*GET \/api\/users · Dec 26, (2026, )?10:47.*500/);
   expect(screen.getByText('Page 1 of 5')).toBeInTheDocument();
@@ -111,4 +113,31 @@ test('shows a skeleton while the events load', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('Loading events…');
   expect(await screen.findByText('Failure 1')).toBeInTheDocument();
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
+test('while the next page loads, the events stay and the page buttons are disabled', async () => {
+  open(createEvents(12));
+  await screen.findByText('Page 1 of 2');
+
+  userEvent.click(getButton('Next'));
+
+  expect(screen.getByText('Failure 12')).toBeInTheDocument();
+  expect(getButton('Next')).toBeDisabled();
+  expect(getButton('Previous')).toBeDisabled();
+  expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
+  expect(getButton('Previous')).toBeEnabled();
+});
+
+test('a page that failed to load can be tried again and is the page that was asked for', async () => {
+  const api = open(createEvents(12));
+  await screen.findByText('Page 1 of 2');
+
+  api.setOffline(true);
+  userEvent.click(getButton('Next'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load events');
+
+  api.setOffline(false);
+  userEvent.click(getButton('Retry'));
+  expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
+  expect(getRows()).toHaveLength(2);
 });

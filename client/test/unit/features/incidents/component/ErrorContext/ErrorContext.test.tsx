@@ -74,3 +74,12 @@ test.each([null, undefined])('says the context is unavailable when the event is 
   expect(screen.getByText('Technical details are not available for this incident.')).toBeInTheDocument();
   expect(screen.queryByText('Latest event')).not.toBeInTheDocument();
 });
+
+test('inside Event History it hides the environment and the Latest event label', () => {
+  render(<ErrorContext event={full} isHistory />);
+
+  expect(screen.queryByText('Environment')).not.toBeInTheDocument();
+  expect(screen.queryByText('Production')).not.toBeInTheDocument();
+  expect(screen.queryByText('Latest event')).not.toBeInTheDocument();
+  expect(fact('Service')).toBe('Serviceusers-service');
+});

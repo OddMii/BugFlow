@@ -1,25 +1,58 @@
 # BugFlow
 
-BugFlow is a central system for developers to detect, document, manage and analyze bugs in software projects. The goal is to shorten the time it takes to find and fix bugs, using automated monitoring and AI.
+BugFlow helps developers detect, document, manage and investigate bugs in their software projects. External applications send it their errors, and BugFlow turns them into incidents. Bugs can also be reported by hand.
 
-## Current features
+> **🧪 Want to try it? A demo server is included.** [examples/express-demo](examples/express-demo/README.md) is a small app that fails on purpose and reports its errors to BugFlow. Run the steps in [Getting started](#getting-started), then [send your first error](#4-demo-server-send-your-first-error).
 
-- **Project & Environment Management:** create, edit, delete, search by name and sort projects. Settings hold the name, description, website and up to 5 environments. Deleting a project also deletes its incidents, events and API keys.
-- **Manual Bug Reporting:** a side form with title, description, category, severity, environment, reproduction details and affected URL.
-- **Incident Lifecycle Management:** open, investigating and resolved, with a resolution note, reopening, editing and deletion.
-- **Incident Activity History:** every status change is recorded and shown on the incident details page.
-- **Global Incident Search & Filtering:** search by title, filters (status, severity, category, environment), counts and sorting.
-- **REST API & MongoDB Persistence:** a REST API ([documented here](docs/API.md)) stores everything in MongoDB. The browser keeps no data.
-- **API Key Management:** create keys (shown in full only once), see when they were last used, and revoke them. Only a hash of the key is stored.
-- **External Application Integration:** an Integration tab with an integration guide and examples (Node.js, cURL, Python). An external app sends events to `POST /api/events` with its API key. See [examples/express-demo](examples/express-demo/README.md).
-- **Automatic Error Event Reporting:** an app can report its errors as events, with no user action. A new error opens an incident automatically.
-- **Integration Monitoring:** the connection status (Offline, Awaiting first event, Connected), counts and the most recent events, refreshed every few seconds.
-- **Rate Limiting & Payload Validation:** limits per IP and per API key, a 64 KB body limit and input validation.
-- **Sensitive Data Sanitization:** passwords and tokens are removed from event text before it is saved.
-- **Automated Testing:** unit, component, API, integration and end-to-end tests (Vitest, Supertest, Playwright) and a Postman collection.
-- **Loading and errors:** skeletons while data loads, spinners on buttons, and error dialogs with Try again.
+## What's new in v1.4
 
-Not built yet: counting repeated events in their incident, AI and authentication. Until authentication exists, run the dashboard and the management API only on a private network; an API key can only send events. See [Access in the API docs](docs/API.md#conventions).
+- **Errors become incidents by themselves.** A repeated error is counted on its incident instead of opening a new one.
+- **A resolved error that comes back** reopens its incident.
+- **Every occurrence is kept** in the incident's Event History, with its error context and stack trace.
+- **Open pages refresh by themselves**, so new errors appear without reloading the browser.
+
+Apps that already send events need no change. API changes: [What changed in v1.4](docs/API.md#what-changed-in-v14).
+
+## Features
+
+**From error to incident**
+
+- **Automatic Incident Creation:** a new error opens an incident by itself.
+- **Error Fingerprinting:** recognizes which events are the same error ([how and why](docs/FINGERPRINTING.md)).
+- **Incident Deduplication:** a repeated error joins its incident instead of opening another.
+- **Occurrence Tracking:** occurrence count, first seen and last seen.
+- **Automatic Incident Reopening:** a resolved error that comes back reopens its incident.
+- **Event History & Stack Trace:** every event, with its error context and stack trace.
+- **Automatic Data Refresh:** open pages update without a browser refresh.
+
+**Incident management**
+
+- **Manual Bug Reporting:** category, severity, environment and reproduction details.
+- **Lifecycle:** open, investigating, resolved and reopened, with activity history.
+- **Search & Filtering:** by title, status, severity, category and environment, with sorting.
+
+**Projects and integration**
+
+- **Projects & Environments:** up to 5 environments per project.
+- **API Keys:** create and revoke. Only a hash is stored.
+- **Event Ingestion API:** with an integration guide, connection status and recent events.
+- **Protection:** rate limits, input validation and removal of passwords and tokens.
+
+There is no user login, so run the dashboard and the management API only on a private network. See [Access in the API docs](docs/API.md#conventions).
+
+## How it works
+
+![An external app sends errors to the BugFlow server, which groups them into incidents and saves them in MongoDB; the React client reads them through the REST API](docs/diagrams/system-architecture.svg)
+
+1. Your app sends an error to `POST /api/events` with its API key.
+2. The server removes passwords and tokens it recognizes, and calculates a **fingerprint**: a value that is the same for errors that look the same.
+3. A new fingerprint opens an incident. A known one adds an occurrence to the existing incident.
+
+For example, seven errors from the demo app became four incidents. `User 123`, `User 456` and `User 789 not found` are one incident, because only the id is different:
+
+![Four incidents: Request timeout with 1 occurrence, Database connection failed with 2, Order :id not found with 1, User :id not found with 3](docs/screenshots/fingerprint-incidents.png)
+
+More: [how errors are grouped, and the limits](docs/FINGERPRINTING.md) and the [architecture](docs/ARCHITECTURE.md).
 
 ## Screenshots
 
@@ -27,9 +60,13 @@ Not built yet: counting repeated events in their incident, AI and authentication
 |---|---|
 | ![Projects](docs/screenshots/projects.png) | ![Incidents](docs/screenshots/incidents.png) |
 
-| Incident details | Report a bug |
+| Automatic incident | Event history |
 |---|---|
-| ![Incident details](docs/screenshots/incident-details.png) | ![Report a bug](docs/screenshots/report-bug.png) |
+| ![Automatic incident](docs/screenshots/incident-details.png) | ![Event history](docs/screenshots/event-history.png) |
+
+| Integration | Report a bug |
+|---|---|
+| ![Integration](docs/screenshots/integration.png) | ![Report a bug](docs/screenshots/report-bug.png) |
 
 ## Tech stack
 
@@ -42,10 +79,11 @@ Not built yet: counting repeated events in their incident, AI and authentication
 
 You need:
 
+- Git, to clone this repository
 - Node.js 22.22.2 or a later 22.x release, 24.15 or a later 24.x release, or 26 and above
 - MongoDB: a free [Atlas](https://www.mongodb.com/atlas) cluster, or a local install
 
-There is no root `package.json`, so install and run each part from its own folder.
+Clone this repository and open its folder. There is no root `package.json`, so install and run each part from its own folder. Each part runs in its own terminal, which starts in the repository root.
 
 ### 1. MongoDB
 
@@ -54,7 +92,7 @@ Pick one:
 - **Atlas (cloud):** create a free cluster, add a database user, allow your IP address, and copy the connection string (it starts with `mongodb+srv://`).
 - **Local:** install MongoDB Community and start it. The connection string is then `mongodb://127.0.0.1:27017/bugflow`.
 
-Atlas supports transactions, so deleting a project and its incidents is all-or-nothing. A plain local MongoDB has no transactions: the server still works, but a failure while deleting a project could leave some incidents behind, and a failure while saving an event could leave its incident counting one event too many.
+A plain local MongoDB works, but has no transactions: a failure in the middle of a change could leave partial data. Atlas supports them.
 
 **Optional: transactions on a local MongoDB.** Turn it into a replica set with one member. Your data stays.
 
@@ -111,61 +149,80 @@ npm install
 npm run dev:client
 ```
 
-The app opens on http://localhost:3000. In development it forwards `/api` calls to the server on port 5000, so start the server first.
+The app opens on http://localhost:3000. In development it forwards `/api` calls to the server on port 5000, so start the server first. The client needs no setup: `client/.env` is already in the repository.
 
-## REST API
+### 4. Demo server: send your first error
 
-The full list of endpoints, with methods, URLs, request bodies, query parameters, responses and error codes, is in [docs/API.md](docs/API.md).
+With the server and the client running:
 
-To send events from your own app, see the [Integration guide](docs/INTEGRATION.md). Every event needs an active API key, and the key decides the project, so you never send a `projectId`.
+1. Open http://localhost:3000 and create a project. In its **Settings**, add an environment named `development`.
+2. In the project's **Integration** tab, click **Create API Key** and copy the key. It is shown only once.
+3. In a third terminal, install the demo and create its `.env`:
 
-A [Postman collection](server/postman/BugFlow.postman_collection.json) with tests for every endpoint is included. It holds no secrets. To use it:
+   ```bash
+   cd examples/express-demo
+   npm install
+   cp .env.example .env     # on Windows PowerShell: Copy-Item .env.example .env
+   ```
 
-1. Start the server.
-2. Import the file into Postman. The `baseUrl` variable is `http://localhost:5000`; change it if your server uses another port.
-3. Run the whole collection in order with the Collection Runner (or `newman`). Later requests use ids saved by earlier ones.
+4. In `examples/express-demo/.env`, replace `YOUR_API_KEY` with your key:
 
-The collection writes to the database in your `MONGODB_URI` and deletes what it created at the end. Use a development database.
+   ```env
+   PORT=5001
+   NODE_ENV=development
+   BUGFLOW_URL=http://localhost:5000
+   BUGFLOW_API_KEY=YOUR_API_KEY
+   ```
+
+5. Start the demo. It runs on http://localhost:5001:
+
+   ```bash
+   npm run dev
+   ```
+
+6. In another terminal, send an error a few times:
+
+   ```bash
+   curl http://localhost:5001/api/demo/database-error
+   ```
+
+   In Windows PowerShell, type `curl.exe` instead of `curl`. The answer `{"error":"Internal server error"}` is expected.
+
+7. Open the project's **Incidents** tab. You see **one** incident, `Database connection failed`, and its occurrence count equals the number of requests you sent.
+
+More errors to try are in the [demo guide](examples/express-demo/README.md#step-5-trigger-errors).
+
+## API
+
+- [API reference](docs/API.md): every endpoint, request, response and error.
+- [Integration guide](docs/INTEGRATION.md): send events from your app with an API key.
+- [Express demo](examples/express-demo/README.md): every demo route, and troubleshooting.
+- [Postman collection](server/postman/BugFlow.postman_collection.json): start the server, import it and run it all in order. It writes to your database, so use a development one.
 
 ## Commands
 
-Run the client commands inside `client/`.
+Run these inside `client/` or `server/`.
 
 | Command | Purpose |
 |---|---|
-| `npm run dev:client` | Development server |
-| `npm run build` | Production build |
 | `npm run typecheck` | Type check, including the tests |
-| `npm test` | Run the unit and component tests once |
-| `npm run test:watch` | Same tests in watch mode |
-| `npm run test:e2e` | End-to-end tests |
+| `npm test` | Run the tests once |
+| `npm run build` | Production build |
+| `npm run test:integration` | Server only: tests against a real MongoDB |
+| `npm run test:e2e` | Client only: end-to-end tests with a fake server |
+| `npm run test:e2e:real` | Client only: end-to-end tests with the real server and MongoDB |
 
-Before the first end-to-end run, download the test browser:
+`test:e2e:real` uses port 5001, so stop the demo server first.
 
-```bash
-npx playwright install chromium
-```
-
-Run the Vitest tests with `npm test` and not with `npx vitest`, which fails on Windows when the path starts with a lowercase drive letter.
+Before the first end-to-end run, download the test browser with `npx playwright install chromium`.
 
 ## Project structure
 
 ```
-client/
-  src/
-    pages/       Screens, composed from features
-    features/    Domain code: projects, incidents, API keys, integration, events
-    components/  Shared layout components
-    routes/      Route paths and definitions
-  test/
-    unit/        Vitest tests, in the same folder layout as src/
-    e2e/         Playwright tests
-server/          Express app
-examples/        express-demo: a small app that sends its errors to BugFlow
+client/     React app (src/) and its tests (test/)
+server/     Express API (src/) and its tests (test/)
+examples/   express-demo
+docs/       API, integration, architecture and fingerprinting documents
 ```
 
-The app version shown in the footer comes from `version` in `client/package.json`.
-
-For the architecture, data model, status rules and the split between client and server, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-For coding rules and conventions, see [CLAUDE.md](CLAUDE.md). Cursor reads [.cursor/rules/bugflow.mdc](.cursor/rules/bugflow.mdc), a short version of the same rules.
+More: [architecture](docs/ARCHITECTURE.md), [error fingerprinting](docs/FINGERPRINTING.md) and [coding rules](CLAUDE.md).

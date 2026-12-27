@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 796" width="720" height="796" role="img" aria-labelledby="title desc">
+  <title id="title">Fingerprint generation flow</title>
+  <desc id="desc">An error is sanitized, normalized, combined into one input and hashed with SHA-256. If no incident matches, one is created; otherwise its occurrences go up by one. Then the event is saved.</desc>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2933; }
+    .t { font-size: 16px; font-weight: 600; }
+    .s { font-size: 13px; fill: #5b6672; }
+    .code { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; font-size: 14px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .frame { fill: #fcfcfd; stroke: #d9dee3; }
+    .box { fill: #ffffff; stroke: #d9dee3; }
+    .ask { fill: #eef1f4; stroke: #c3cad1; }
+    .chip { fill: #eef1f4; }
+    .line { fill: none; stroke: #8a949e; stroke-width: 1.5; }
+    .err { fill: #e57373; }
+    .g1 { fill: #e0eef1; stroke: #6fa8b5; stroke-width: 1.5; }
+    .g2 { fill: #e3e9fc; stroke: #8ea4ea; stroke-width: 1.5; }
+    .g3 { fill: #eceef1; stroke: #a9b0ba; stroke-width: 1.5; }
+  </style>
+  <rect x="0.5" y="0.5" width="719" height="795" rx="12" class="frame"/>
+  <text x="40" y="38" class="s" text-anchor="start">Incoming error</text>
+  <rect x="40" y="50" width="154.20000000000002" height="22" rx="4" class="chip"/>
+  <text x="46" y="66" class="code" text-anchor="start">User 123 not found</text>
+  <path class="line" d="M360 85V105M356 100L360 105L364 100"/>
+  <rect x="24" y="112" width="672" height="64" rx="8" class="box"/>
+  <text x="40" y="139" class="t" text-anchor="start">1. Sanitize event data</text>
+  <text x="40" y="161" class="s" text-anchor="start">Remove recognized secrets</text>
+  <path class="line" d="M360 183V203M356 198L360 203L364 198"/>
+  <rect x="24" y="210" width="672" height="76" rx="8" class="box"/>
+  <text x="40" y="237" class="t" text-anchor="start">2. Normalize message and endpoint</text>
+  <rect x="40" y="250" width="154.20000000000002" height="22" rx="4" class="chip"/>
+  <text x="46" y="266" class="code" text-anchor="start">User :id not found</text>
+  <path class="line" d="M360 293V313M356 308L360 313L364 308"/>
+  <rect x="24" y="320" width="672" height="64" rx="8" class="box"/>
+  <text x="40" y="347" class="t" text-anchor="start">3. Build fingerprint input</text>
+  <text x="40" y="369" class="s" text-anchor="start">Project ID + Environment + Service + Error Name + Normalized Message + Normalized Endpoint + Method</text>
+  <path class="line" d="M360 391V411M356 406L360 411L364 406"/>
+  <rect x="24" y="418" width="672" height="64" rx="8" class="box"/>
+  <text x="40" y="445" class="t" text-anchor="start">4. SHA-256 hashing</text>
+  <text x="40" y="467" class="s" text-anchor="start">The same input always gives the same 64 hexadecimal characters</text>
+  <path class="line" d="M360 489V509M356 504L360 509L364 504"/>
+  <rect x="24" y="516" width="672" height="48" rx="8" class="ask"/>
+  <text x="360" y="546" class="t" text-anchor="middle">5. Matching incident exists?</text>
+  <path class="line" d="M360 564V582M188 582H532"/>
+  <path class="line" d="M188 582V610M184 605L188 610L192 605"/>
+  <path class="line" d="M532 582V610M528 605L532 610L536 605"/>
+  <text x="176" y="600" class="s" text-anchor="end">No</text>
+  <text x="544" y="600" class="s" text-anchor="start">Yes</text>
+  <rect x="24" y="616" width="328" height="64" rx="8" class="box"/>
+  <text x="40" y="643" class="t" text-anchor="start">Create incident</text>
+  <text x="40" y="665" class="s" text-anchor="start">Occurrences = 1</text>
+  <rect x="368" y="616" width="328" height="64" rx="8" class="box"/>
+  <text x="384" y="643" class="t" text-anchor="start">Update incident</text>
+  <text x="384" y="665" class="s" text-anchor="start">Occurrences + 1</text>
+  <path class="line" d="M188 680V696H532V680"/>
+  <path class="line" d="M360 696V718M356 713L360 718L364 713"/>
+  <rect x="24" y="724" width="672" height="48" rx="8" class="box"/>
+  <text x="360" y="754" class="t" text-anchor="middle">Save the event with its incident ID</text>
+</svg>

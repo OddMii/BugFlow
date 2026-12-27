@@ -163,11 +163,24 @@ describe("GET /api/incidents/:incidentId/events", () => {
     expect(body.pagination).toEqual(pagination);
   });
 
-  test("refuses a limit over 50", async () => {
+  test.each([
+    ["limit", "0"], ["limit", "-1"], ["limit", "51"], ["limit", "2.5"], ["limit", "abc"], ["limit", ""],
+    ["page", "0"], ["page", "-1"], ["page", "abc"],
+  ])("refuses %s=%s and names the field", async (field, value) => {
     const { project, eventsOf } = await setup();
     const { id } = await createIncident(project.id);
 
-    await eventsOf(id, { limit: 51 }).expect(400);
+    const { body } = await eventsOf(id, { [field]: value }).expect(400);
+
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.details).toEqual([expect.objectContaining({ field: `query.${field}` })]);
+  });
+
+  test.each(["not-an-id", "123", `${MISSING_ID}0`])("refuses the invalid incident id %s", async (id) => {
+    const { body } = await request(app).get(`/api/incidents/${id}/events`).expect(400);
+
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.details).toEqual([expect.objectContaining({ field: "params.incidentId" })]);
   });
 
   test("pages through the events, oldest first", async () => {

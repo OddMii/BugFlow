@@ -20,7 +20,7 @@ const IncidentEventItem = ({ event, isExpanded, onToggle }: Props) => {
       {isExpanded && (
         <EventDetails id={detailsId} eventId={event.id}>
           <ErrorContext event={event} isHistory />
-          <StackTrace stackTrace={event.stackTrace} />
+          {event.stackTrace?.trim() && <StackTrace stackTrace={event.stackTrace} />}
         </EventDetails>
       )}
     </li>

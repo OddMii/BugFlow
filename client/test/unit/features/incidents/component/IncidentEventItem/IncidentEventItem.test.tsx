@@ -51,7 +51,14 @@ test('leaves out what the app did not send, and never an environment', () => {
   // Occurred At, Received At.
   expect(values()).toHaveLength(2);
   expect(screen.queryByText('Environment')).not.toBeInTheDocument();
-  expect(screen.getByText('No stack trace available')).toBeInTheDocument();
+});
+
+test.each([undefined, '', '  \n '])('hides the Stack Trace card when the stack trace is %j', (missing) => {
+  open({ ...minimal, stackTrace: missing });
+
+  expect(screen.getByRole('region', { name: 'Error Context' })).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Stack Trace' })).not.toBeInTheDocument();
+  expect(screen.queryByText('No stack trace available')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Copy stack trace' })).not.toBeInTheDocument();
 });
 

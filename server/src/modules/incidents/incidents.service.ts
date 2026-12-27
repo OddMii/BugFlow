@@ -2,6 +2,7 @@ import type { ClientSession, SortOrder } from "mongoose";
 import { assertProjectEnvironment, reserveIncidentNumber } from "../projects";
 import { runInTransaction } from "../../shared/database/transaction";
 import { ConflictError, NotFoundError } from "../../shared/http/httpErrors";
+import { reopenIfSeenAfter } from "./incidents.automatic.service";
 import { toIncidentDetails } from "./incidents.dto";
 import type { LatestEvent } from "./incidents.dto";
 import IncidentModel, { INCIDENT_SEVERITIES } from "./incidents.model";
@@ -124,7 +125,10 @@ export const changeIncidentStatus = async (id: string, { status, resolutionNote 
     },
     { new: true },
   );
-  if (updated) return updated;
+  if (updated) {
+    const seenAfter = resolving && updated.lastSeenAt && updated.lastSeenAt > now;
+    return (seenAfter && (await reopenIfSeenAfter(id, now))) || updated;
+  }
 
   // No match: deleted or changed since we read it.
   await assertIncidentExists(id);

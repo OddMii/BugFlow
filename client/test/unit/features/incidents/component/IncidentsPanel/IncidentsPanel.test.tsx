@@ -12,8 +12,10 @@ const base: Omit<Incident, 'id' | 'number' | 'title' | 'status' | 'severity' | '
   createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 };
 
+let api: ReturnType<typeof installFakeApi>;
+
 beforeEach(() => {
-  installFakeApi({
+  api = installFakeApi({
     projects: [],
     incidents: [
     { ...base, id: 'a', number: 1, title: 'Checkout fails', severity: 'High', status: 'open', environmentId: 'prod' },
@@ -112,4 +114,45 @@ test('no match offers to clear the filters', async () => {
 
   expect(titles()).toHaveLength(3);
   expect(screen.getByRole('button', { name: 'Severity' })).toBeInTheDocument();
+});
+
+test('shows a loading state first, without counts or an empty message', async () => {
+  const rendered = renderPanel();
+
+  expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+  expect(screen.queryAllByRole('definition')).toHaveLength(0);
+  expect(screen.queryByText('No incidents yet.')).not.toBeInTheDocument();
+
+  await rendered;
+  expect(titles()).toHaveLength(3);
+});
+
+test('a failed load shows the error, and Try again loads the incidents', async () => {
+  api.setOffline(true);
+  await renderPanel();
+  expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach the server');
+  expect(screen.queryByText('No incidents yet.')).not.toBeInTheDocument();
+
+  api.setOffline(false);
+  userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+  await waitFor(() => expect(titles()).toHaveLength(3));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a status change that failed keeps the old status, and Try again saves it', async () => {
+  await renderPanel();
+  api.failNextChange(500, 'Something went wrong');
+
+  userEvent.click(screen.getByRole('button', { name: 'Actions for BUG-001' }));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Start investigation' }));
+
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog).toHaveTextContent('Something went wrong');
+  expect(counts()).toEqual(['3', '1', '1', '1']);
+
+  userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+
+  await waitFor(() => expect(counts()).toEqual(['3', '0', '2', '1']));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });

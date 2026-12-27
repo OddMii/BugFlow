@@ -70,3 +70,11 @@ test('writes one occurrence in the singular', () => {
 
   expect(screen.getByText('1 occurrence')).toBeInTheDocument();
 });
+
+test('an automatic incident without occurrence data counts as one, last seen when it was created', () => {
+  const createdAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  renderRow({ ...manual, source: 'automatic', createdAt, updatedAt: createdAt });
+
+  expect(screen.getByText('1 occurrence')).toBeInTheDocument();
+  expect(screen.getByText('Last seen 3 hours ago')).toBeInTheDocument();
+});

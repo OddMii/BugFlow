@@ -165,7 +165,7 @@ describe("incidents created from events", () => {
     ...DEMO, message: "Database connection failed", errorName: "DatabaseError", endpoint: "/api/demo/database-error", statusCode: 500,
   };
   const TIMEOUT_ERROR = {
-    ...DEMO, message: "Upstream service did not respond in time", errorName: "TimeoutError", endpoint: "/api/demo/timeout", statusCode: 504,
+    ...DEMO, message: "Request timeout", errorName: "TimeoutError", endpoint: "/api/demo/timeout", statusCode: 504,
   };
 
   test("the same demo error sent five times is one incident, and a timeout opens a second one", async () => {

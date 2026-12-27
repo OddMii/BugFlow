@@ -275,4 +275,4 @@ To support another resource, add its name to `RESOURCE_NAMES`.
 
 **Why a JSON array is hashed:** the field order is fixed, and `JSON.stringify` keeps the fields apart. With plain joined text, `ab` + `c` and `a` + `bc` would be the same.
 
-**Known limits:** other changing values in a message (emails, dates, ids after other words) stay, so they give different fingerprints. An environment name that BugFlow learns later gives a new fingerprint (by id instead of name).
+**Known limits:** other changing values in a message (emails, dates, ids after other words) stay, so they give different fingerprints. An environment name that BugFlow learns later gives a new fingerprint (by id instead of name). Two cases can also group different errors: a word after a sensitive name is removed as a secret, so `Invalid token: expired` and `Invalid token: malformed` are equal; and a number in the address always counts as an id, so `/errors/404` and `/errors/500` are equal. They are grouped only when all the other fields are equal too.

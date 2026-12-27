@@ -14,7 +14,7 @@ const startDemo = (key: string) =>
     stdio: 'inherit',
   });
 
-test('demo errors with different ids are one incident that keeps every original message', async ({ page, request }) => {
+test('seven demo errors are four incidents, and different ids stay together with their original messages', async ({ page, request }) => {
   const project = await seedProject(request, { environments: [{ name: 'Development' }] });
   const keyAnswer = await request.post(`${REAL_API}/api/api-keys`, { data: { projectId: project.id, name: 'Demo' } });
   const { key } = (await keyAnswer.json()) as { key: string };
@@ -26,19 +26,37 @@ test('demo errors with different ids are one incident that keeps every original 
     await expect(async () => expect((await request.get(`${DEMO_URL}/health`)).ok()).toBe(true)).toPass({ timeout: 20_000 });
 
     // The demo reports in the background: wait for each event, so their order is known.
-    const paths = ['users/123', 'users/456', 'users/789', 'orders/123'];
-    for (const [index, route] of paths.entries()) {
-      expect((await request.get(`${DEMO_URL}/api/demo/${route}`)).status()).toBe(404);
+    const requests = [
+      ['users/123', 404],
+      ['users/456', 404],
+      ['users/789', 404],
+      ['orders/123', 404],
+      ['database-error', 500],
+      ['database-error', 500],
+      ['timeout', 504],
+    ] as const;
+    for (const [index, [route, status]] of requests.entries()) {
+      expect((await request.get(`${DEMO_URL}/api/demo/${route}`)).status()).toBe(status);
       await expect.poll(countEvents).toBe(index + 1);
     }
   } finally {
     demo.kill();
   }
 
-  // Two incidents: one for the users, one for the order.
   await page.goto(`/${project.id}/incidents`);
-  await expect(page.getByRole('link', { name: /BUG-\d+/ })).toHaveCount(2);
-  await expect(page.getByText('Order :id not found')).toBeVisible();
+  await expect(page.getByRole('link', { name: /BUG-\d+/ })).toHaveCount(4);
+  const incidents = [
+    ['User :id not found', '3 occurrences'],
+    ['Database connection failed', '2 occurrences'],
+    ['Order :id not found', '1 occurrence'],
+    ['Request timeout', '1 occurrence'],
+  ];
+  for (const [title, count] of incidents) {
+    const card = page.getByRole('listitem').filter({ hasText: title });
+    await expect(card.getByText(count, { exact: true })).toBeVisible();
+    await expect(card).toContainText('Automatic');
+    await expect(card).toContainText('Development');
+  }
   await page.getByRole('link', { name: /User :id not found/ }).click();
 
   await expect(page.getByRole('heading', { name: 'User :id not found' })).toBeVisible();

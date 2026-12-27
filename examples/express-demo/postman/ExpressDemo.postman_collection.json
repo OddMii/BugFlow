@@ -1,0 +1,222 @@
+{
+  "info": {
+    "name": "BugFlow express demo",
+    "description": "Seven failing requests to the demo app. In a new BugFlow project they give 7 events and 4 incidents.\n\nStart BugFlow and the demo first (see the README of the demo). The tests here check only the answers of the demo; look at the incidents in BugFlow.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. users/123",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/users/123",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "users",
+            "123"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. users/456",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/users/456",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "users",
+            "456"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. users/789",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/users/789",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "users",
+            "789"
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. orders/123",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/orders/123",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "orders",
+            "123"
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. database-error",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 500\", () => pm.response.to.have.status(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/database-error",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "database-error"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. database-error",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 500\", () => pm.response.to.have.status(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/database-error",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "database-error"
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. timeout",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 504\", () => pm.response.to.have.status(504));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{demoUrl}}/api/demo/timeout",
+          "host": [
+            "{{demoUrl}}"
+          ],
+          "path": [
+            "api",
+            "demo",
+            "timeout"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "demoUrl",
+      "value": "http://localhost:5001"
+    }
+  ]
+}

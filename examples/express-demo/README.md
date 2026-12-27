@@ -94,6 +94,40 @@ Open `/api/demo/users/123`, `/api/demo/users/456` and `/api/demo/users/789`. The
 - **Message:** BugFlow replaces the number after `User` or `Order` when it compares errors. Use numbers as ids: `/users/abc` counts as a different error.
 - **Endpoint:** the demo reports the route template (`/api/demo/users/:id`), not the real address.
 
+### Different errors stay apart
+
+Similar errors must share one incident, and different errors must not. To check both, use a **new project** (with its own key in `.env`; restart the demo after changing it) and send these 7 requests:
+
+```
+GET /api/demo/users/123
+GET /api/demo/users/456
+GET /api/demo/users/789
+GET /api/demo/orders/123
+GET /api/demo/database-error
+GET /api/demo/database-error
+GET /api/demo/timeout
+```
+
+Or import [the Postman collection](postman/ExpressDemo.postman_collection.json) and run it once. Its `demoUrl` variable is `http://localhost:5001`.
+
+The **Integration** tab should show 7 events received, and the **Incidents** tab 4 incidents:
+
+| Incident | Occurrences |
+|---|---|
+| `User :id not found` | 3 |
+| `Database connection failed` | 2 |
+| `Order :id not found` | 1 |
+| `Request timeout` | 1 |
+
+What happens when only one thing changes between two errors:
+
+| Same error, but a different... | Result |
+|---|---|
+| user id, response time or app version | Same incident |
+| message, environment, service, project, endpoint or HTTP method | Separate incidents |
+
+In MongoDB, the `events` collection has 7 new documents. Each has a `fingerprint`, an `incidentId` and its original message (`User 123 not found`). The `incidents` collection has 4 new documents. Each has the `fingerprint` of its events, the right `occurrenceCount`, and a `latestEventId` that points to its last event.
+
 ## Step 6: See the events in BugFlow
 
 1. In BugFlow, open your project and the **Integration** tab.

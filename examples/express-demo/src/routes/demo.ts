@@ -30,7 +30,7 @@ router.get("/database-error", () => {
 
 // Simulated: the error is created at once, there is no real waiting.
 router.get("/timeout", () => {
-  throw new HttpError("Upstream service did not respond in time", 504, "TimeoutError");
+  throw new HttpError("Request timeout", 504, "TimeoutError");
 });
 
 router.get("/server-error", () => {

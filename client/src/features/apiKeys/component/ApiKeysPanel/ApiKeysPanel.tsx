@@ -5,6 +5,7 @@ import CreateApiKeyForm from '../CreateApiKeyForm/CreateApiKeyForm';
 import NewApiKeyDialog from '../NewApiKeyDialog/NewApiKeyDialog';
 import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import ErrorDialog from '../../../../components/ErrorDialog/ErrorDialog';
+import ApiKeysSkeleton from '../ApiKeysSkeleton/ApiKeysSkeleton';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
 import useApiKeys from '../../hooks/useApiKeys';
 import useCreateApiKey from '../../hooks/useCreateApiKey';
@@ -29,7 +30,7 @@ const ApiKeysPanel = ({ projectId }: Props) => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [newKey, setNewKey] = useState<string>();
 
-  if (status !== 'ready') return <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} />;
+  if (status !== 'ready') return <PageStatus isLoading={status === 'loading'} error={loadError} onRetry={reload} skeleton={<ApiKeysSkeleton />} />;
 
   const confirmRevoke = async () => {
     if (!keyToRevoke) return;

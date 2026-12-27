@@ -19,10 +19,12 @@ beforeEach(() => {
   getStats.mockReset();
 });
 
-test('shows Loading… while the stats load', () => {
+test('shows a skeleton while the stats load', () => {
   getStats.mockReturnValue(new Promise(() => {}));
   renderCard();
   expect(screen.getByText('Loading…')).toBeInTheDocument();
+  // Only a skeleton is marked as busy; the plain text is not.
+  expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 });
 
 test('success: shows the three numbers, the badge and the hint', async () => {

@@ -18,17 +18,21 @@ import ActivityHistory from '../ActivityHistory/ActivityHistory';
 import ExpandableText from '../../../../components/ExpandableText/ExpandableText';
 import GeneralInformation from '../GeneralInformation/GeneralInformation';
 import OccurrenceSummary from '../OccurrenceSummary/OccurrenceSummary';
+import ReportSummary from '../ReportSummary/ReportSummary';
+import ErrorContext from '../ErrorContext/ErrorContext';
+import StackTrace from '../StackTrace/StackTrace';
+import EventHistory from '../EventHistory/EventHistory';
 import ResolutionCard from '../ResolutionCard/ResolutionCard';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { canChangeStatus } from '../../utils/statusTransitions';
 import { theme } from '../../../../styles/theme';
 import { isValidUrl } from '../../../../utils/isValidUrl';
 import type { NumberedIncident } from '../../utils/getProjectIncidents';
-import type { IncidentStatus } from '../../types/incident.types';
+import type { IncidentDetails as IncidentWithEvent, IncidentStatus } from '../../types/incident.types';
 import type { Environment } from '../../../../types/environment.types';
 
 interface Props {
-  incident: NumberedIncident;
+  incident: NumberedIncident & Pick<IncidentWithEvent, 'latestEvent'>;
   environments: Environment[];
   onEdit: () => void;
   onDelete: () => void;
@@ -55,10 +59,12 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
         ) : (
           <StatusDropdown status={incident.status} onChange={onStatusChange} />
         )}
-        <Badge $color={theme.TextSecondary}>Manual</Badge>
+        <Badge $color={theme.source[incident.source].text} $background={theme.source[incident.source].background}>
+          {incident.source === 'automatic' ? 'Automatic' : 'Manual'}
+        </Badge>
         {isResolved && <ReopenButton type="button" onClick={onReopen}>Reopen incident</ReopenButton>}
       </Badges>
-      <OccurrenceSummary incident={incident} />
+      {incident.source === 'automatic' ? <OccurrenceSummary incident={incident} /> : <ReportSummary incident={incident} />}
       <Columns>
         <div>
           <Card aria-labelledby="incident-description">
@@ -104,6 +110,13 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
               )}
             </Card>
           )}
+          {incident.source === 'automatic' && (
+            <>
+              <ErrorContext event={incident.latestEvent} />
+              <StackTrace key={incident.latestEvent?.id} stackTrace={incident.latestEvent?.stackTrace} isLatest={Boolean(incident.latestEvent)} />
+              <EventHistory key={incident.id} incidentId={incident.id} />
+            </>
+          )}
           {isResolved && (
             <ResolutionCard resolutionNote={incident.resolutionNote} resolvedAt={incident.resolvedAt} />
           )}
@@ -125,7 +138,7 @@ const IncidentDetails = ({ incident, environments, onEdit, onDelete, onResolve, 
           )}
         </div>
         <div>
-          <GeneralInformation category={incident.category} environmentName={environment?.name} createdAt={incident.createdAt} />
+          <GeneralInformation category={incident.category} environmentName={environment?.name} createdAt={incident.createdAt} source={incident.source} />
           <ActivityHistory incident={incident} />
         </div>
       </Columns>

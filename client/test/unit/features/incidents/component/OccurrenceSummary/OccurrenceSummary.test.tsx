@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import OccurrenceSummary from '../../../../../../src/features/incidents/component/OccurrenceSummary/OccurrenceSummary';
 import type { Incident } from '../../../../../../src/features/incidents/types/incident.types';
@@ -35,26 +35,22 @@ const automatic: Incident = {
 
 const cardText = (label: string) => screen.getByText(label).parentElement?.textContent;
 
-test('shows the count and the first and last dates of an automatic incident', () => {
+test('shows the count and when an automatic incident was first and last seen', () => {
   render(<OccurrenceSummary incident={automatic} />);
 
-  expect(cardText('Occurrences')).toBe('Occurrences48');
-  expect(cardText('First Seen')).toBe('First SeenDec 21, 09:30');
-  expect(cardText('Last Seen')).toBe('Last SeenDec 26, 11:58');
+  expect(cardText('Occurrences')).toBe('Occurrences48Total occurrences');
+  expect(cardText('First Seen')).toBe('First Seen9:30 AMDec 21, 2026');
+  expect(cardText('Last Seen')).toBe('Last Seen2 min agoDec 26, 2026');
 });
 
-test('a manual incident counts as one occurrence at its creation, not at its last edit', () => {
-  render(<OccurrenceSummary incident={manual} />);
+test('the Last Seen time moves on while the page stays open', () => {
+  render(<OccurrenceSummary incident={automatic} />);
 
-  expect(cardText('Occurrences')).toBe('Occurrences1');
-  expect(cardText('First Seen')).toBe('First SeenDec 24, 15:05');
-  expect(cardText('Last Seen')).toBe('Last SeenDec 24, 15:05');
-});
+  act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
 
-test('shows the year of a date from another year', () => {
-  render(<OccurrenceSummary incident={{ ...automatic, firstSeenAt: '2025-12-21T09:30:00' }} />);
-
-  expect(screen.getByText('Dec 21, 2025, 09:30')).toBeInTheDocument();
+  expect(cardText('Last Seen')).toBe('Last Seen3 min agoDec 26, 2026');
 });
 
 test('has no icons', () => {

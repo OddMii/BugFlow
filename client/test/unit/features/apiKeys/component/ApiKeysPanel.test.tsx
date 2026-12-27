@@ -23,10 +23,12 @@ beforeEach(() => {
   createApi.mockReset();
 });
 
-test('shows Loading… while the keys load', () => {
+test('shows a skeleton while the keys load', () => {
   list.mockReturnValue(new Promise(() => {}));
   renderPanel();
   expect(screen.getByText('Loading…')).toBeInTheDocument();
+  // Only a skeleton is marked as busy; the plain text is not.
+  expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 });
 
 test('error: shows the message and Try again loads the keys', async () => {

@@ -42,7 +42,7 @@ test('reports a bug with an environment, gets BUG-001, and the details survive a
   await form.getByRole('button', { name: 'Submit report' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();
 
-  await page.getByRole('link', { name: /BUG-001 Checkout button not responding/ }).click();
+  await page.getByRole('link', { name: /BUG-001.*Checkout button not responding/ }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Checkout button not responding' })).toBeVisible();
   await expect(page.getByText('Staging')).toBeVisible();

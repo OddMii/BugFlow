@@ -95,7 +95,7 @@ Project 1 ──── * Incident
 Things to remember:
 
 - The database calls the id `_id`; the API always sends `id`.
-- Creating an incident is **not** a status change, so it adds no history record (`createdAt` marks it). The Activity History in the UI shows creation from `createdAt`.
+- Creating an incident is **not** a status change, so it adds no history record (`createdAt` marks it). The Activity History in the UI shows creation from `createdAt`, as done by `System` for an automatic incident and by `User` for a manual one. A change shows its `triggeredBy` (`User` when missing). Activity History is the life cycle of the incident only: an occurrence adds no record (occurrences are in Event History).
 - Editing fields is not recorded in the history.
 - Deleting an environment does not delete incidents; they become "unknown environment".
 
@@ -137,7 +137,7 @@ open ⇄ investigating
 | Errors | Sends a code and a safe message | Shows them in a dialog (Try again for no connection or a 5xx; reloads data after a 409 or 404) |
 | Checking the server's answer | | Type guards (`isProject`, `isIncident`, ...) before using it |
 
-Client layers: a page composes features; a feature has `component/`, `hooks/`, `api/`, `utils/`; network calls live only in `api/` and go through `src/api/apiClient.ts`; TanStack Query caches data by key and is invalidated after each change.
+Client layers: a page composes features; a feature has `component/`, `hooks/`, `api/`, `utils/`; network calls live only in `api/` and go through `src/api/apiClient.ts`; TanStack Query caches data by key and is invalidated after each change. A skeleton or "Loading…" shows only while there is no data yet; a refresh keeps the screen as it is, and a failed refresh keeps the old data with a small notice (`RefreshNotice`).
 
 ## Design decisions
 
@@ -148,7 +148,7 @@ The main choices and why we made them. Each one also says what we give up.
 | SHA-256 hashing of API keys | A key is 32 random bytes, so it cannot be guessed, and a plain fast hash is enough (slow hashes such as bcrypt protect weak passwords). Only the hash is stored, so a leaked database does not leak working keys. The hash is also an exact lookup, so each request finds its key with one indexed query | A lost key cannot be shown again: the user creates a new one. The full key is shown once |
 | Separate Events collection | There can be very many events, and a project or an incident should stay small. A separate collection grows on its own, has its own indexes (`projectId + receivedAt`, `apiKeyId + receivedAt`, `projectId + fingerprint`) and can be cleaned or sharded later without touching projects | Reading events is a second query, not part of the project |
 | Project association via the API key | The key proves who is sending, so the body cannot claim another project (sending `projectId` is a 400). The sender has one secret to set up, not two values to keep in step, and a revoked key stops one app without affecting others | Every key belongs to exactly one project |
-| TanStack Query polling | The dashboard asks for new events every 5 seconds (paused in a hidden tab). It is plain HTTP, easy to test and needs nothing extra on the server | A new event can take up to 5 seconds to show. Many open dashboards mean many requests, so a WebSocket or SSE is the next step if that grows |
+| TanStack Query polling | Open pages ask again by themselves (paused in a hidden tab): recent events, the connection status and an incident's details every 5 seconds, the incidents list every 10. Event History refreshes every 5 seconds only on page 1 with newest first: pages are cut by position, so new events move the rows of later pages while someone reads them. It is plain HTTP, easy to test and needs nothing extra on the server | A new event can take up to 5 seconds to show (10 in the incidents list), and going from page 1 to page 2 can still repeat a row when events arrive in between. Many open dashboards mean many requests, so a WebSocket or SSE is the next step if that grows |
 | In-memory rate limiting | One server process needs no extra service, and the limits (300 a minute per IP, 100 per key) protect the database from floods and key guessing | Counts reset on restart and are not shared between instances. With several instances, move the store to Redis |
 | Modular monolith | One process to build, run and debug, with one database transaction across modules (deleting a project and its incidents). Modules talk only through their `index.ts`, and an architecture test enforces it, so a module can become its own service later | One deploy and one scale unit for everything |
 | Best-effort reporting | The monitoring tool must never break the app it watches. The demo reporter waits at most 3 seconds, never throws and does not block the response | A report can be lost (timeout, BugFlow down, rate limit), so events are not a complete log |

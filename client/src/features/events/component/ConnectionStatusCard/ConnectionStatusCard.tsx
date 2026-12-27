@@ -1,5 +1,7 @@
 import { Card, Header, Title, Stats, Label, Value, Hint } from './ConnectionStatusCard.styled';
 import ConnectionBadge from '../ConnectionBadge/ConnectionBadge';
+import RefreshNotice from '../../../../components/RefreshNotice/RefreshNotice';
+import ConnectionStatusSkeleton from '../ConnectionStatusSkeleton/ConnectionStatusSkeleton';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
 import useEventStats from '../../hooks/useEventStats';
 import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
@@ -9,14 +11,15 @@ interface Props {
 }
 
 const ConnectionStatusCard = ({ projectId }: Props) => {
-  const { data: stats, status, error, reload } = useEventStats(projectId);
+  const { data: stats, status, error, isRefreshFailed, reload } = useEventStats(projectId);
 
-  if (!stats) return <PageStatus isLoading={status === 'loading'} error={error} onRetry={reload} />;
+  if (!stats) return <PageStatus isLoading={status === 'loading'} error={error} onRetry={reload} skeleton={<ConnectionStatusSkeleton />} />;
 
   return (
     <Card aria-labelledby="connection-status-title">
       <Header>
         <Title id="connection-status-title">Connection Status</Title>
+        <RefreshNotice isVisible={isRefreshFailed} />
         <ConnectionBadge status={stats.connectionStatus} />
       </Header>
       <Stats>

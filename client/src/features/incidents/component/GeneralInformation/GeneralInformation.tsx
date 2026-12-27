@@ -6,9 +6,10 @@ interface Props {
   category: Incident['category'];
   environmentName?: string;
   createdAt: Incident['createdAt'];
+  source: Incident['source'];
 }
 
-const GeneralInformation = ({ category, environmentName, createdAt }: Props) => (
+const GeneralInformation = ({ category, environmentName, createdAt, source }: Props) => (
   <Card aria-labelledby="incident-general">
     <h3 id="incident-general">General information</h3>
     <Facts>
@@ -26,7 +27,7 @@ const GeneralInformation = ({ category, environmentName, createdAt }: Props) => 
       </div>
       <div>
         <dt>Source</dt>
-        <dd>Manual report</dd>
+        <dd>{source === 'automatic' ? 'Automatic report' : 'Manual report'}</dd>
       </div>
     </Facts>
   </Card>

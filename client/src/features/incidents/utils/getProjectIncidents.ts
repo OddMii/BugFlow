@@ -2,7 +2,7 @@ import type { Incident } from '../types/incident.types';
 
 export type NumberedIncident = Incident & { code: string };
 
-export const addIncidentCode = (incident: Incident): NumberedIncident => ({
+export const addIncidentCode = <T extends Incident>(incident: T): T & NumberedIncident => ({
   ...incident,
   code: `BUG-${String(incident.number).padStart(3, '0')}`,
 });

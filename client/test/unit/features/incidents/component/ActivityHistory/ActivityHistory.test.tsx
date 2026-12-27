@@ -87,3 +87,51 @@ test('shows the note of a resolution saved before the history kept notes', () =>
 
   expect(screen.getByText('Old note')).toBeInTheDocument();
 });
+
+test('shows who did each action, with an icon for it', () => {
+  const incident: Incident = {
+    ...created,
+    source: 'automatic',
+    statusHistory: [
+      { id: 'a', previousStatus: 'open', newStatus: 'resolved', changedAt: '2026-12-02T08:00:00Z' },
+      { id: 'b', previousStatus: 'resolved', newStatus: 'open', changedAt: '2026-12-03T08:00:00Z', triggeredBy: 'system' },
+    ],
+  };
+  render(<ActivityHistory incident={incident} />);
+
+  const items = screen.getAllByRole('listitem');
+  expect(items.map((item) => within(item).getByText(/^By /).textContent)).toEqual(['By System', 'By User', 'By System']);
+  expect(items.map((item) => item.querySelector('svg')?.getAttribute('data-icon'))).toEqual(['RefreshCw', 'CircleCheck', 'Zap']);
+});
+
+test('shows the icons of the actions a user takes', () => {
+  render(<ActivityHistory incident={apply(['investigating', 'resolved', 'open'])} />);
+  userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+  const icons = screen.getAllByRole('listitem').map((item) => item.querySelector('svg')?.getAttribute('data-icon'));
+  expect(icons).toEqual(['RotateCcw', 'CircleCheck', 'Search', 'User']);
+});
+
+test('shows when and why the incident was reopened, by the user or by the system', () => {
+  const incident: Incident = {
+    ...created,
+    source: 'automatic',
+    statusHistory: [
+      { id: 'a', previousStatus: 'open', newStatus: 'resolved', changedAt: '2026-12-02T08:00:00Z', triggeredBy: 'user' },
+      { id: 'b', previousStatus: 'resolved', newStatus: 'open', changedAt: '2026-12-03T08:00:00Z', triggeredBy: 'user' },
+      { id: 'c', previousStatus: 'open', newStatus: 'resolved', changedAt: '2026-12-04T08:00:00Z', triggeredBy: 'user' },
+      { id: 'd', previousStatus: 'resolved', newStatus: 'open', changedAt: '2026-12-05T08:00:00Z', triggeredBy: 'system', note: 'A new matching error was received.' },
+    ],
+  };
+  render(<ActivityHistory incident={incident} />);
+  userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+  const [automatic, , manual] = screen.getAllByRole('listitem');
+  expect(within(automatic).getByText('Incident reopened')).toBeInTheDocument();
+  expect(within(automatic).getByText('By System')).toBeInTheDocument();
+  expect(within(automatic).getByText('A new matching error was received.')).toBeInTheDocument();
+  expect(automatic.querySelector('time')).toHaveAttribute('dateTime', '2026-12-05T08:00:00Z');
+  expect(within(manual).getByText('Incident reopened')).toBeInTheDocument();
+  expect(within(manual).getByText('By User')).toBeInTheDocument();
+  expect(manual.querySelector('time')).toHaveAttribute('dateTime', '2026-12-03T08:00:00Z');
+});

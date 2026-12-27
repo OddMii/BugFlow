@@ -9,6 +9,7 @@ import ConfirmDialog from '../../../../components/ConfirmDialog/ConfirmDialog';
 import SuccessDialog from '../../../../components/SuccessDialog/SuccessDialog';
 import ErrorDialog from '../../../../components/ErrorDialog/ErrorDialog';
 import PageStatus from '../../../../components/PageStatus/PageStatus';
+import RefreshNotice from '../../../../components/RefreshNotice/RefreshNotice';
 import IncidentsSkeleton from '../IncidentsSkeleton/IncidentsSkeleton';
 import useApiError from '../../../../hooks/useApiError';
 import type { SuccessAction } from '../../../../components/SuccessDialog/SuccessDialog';
@@ -23,7 +24,7 @@ interface Props {
 }
 
 const IncidentsPanel = ({ projectId, environments }: Props) => {
-  const { incidents, status, error: loadError, reload, addIncident, editIncident, updateIncidentStatus, deleteIncident } = useIncidents(projectId);
+  const { incidents, status, error: loadError, isRefreshFailed, reload, addIncident, editIncident, updateIncidentStatus, deleteIncident } = useIncidents(projectId, { poll: true });
   const { error, attempt, clearError, retry } = useApiError(reload);
   const { filters, changeFilters, clearFilters, sort, setSort, visibleIncidents } = useIncidentFilters(incidents, environments);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -38,6 +39,7 @@ const IncidentsPanel = ({ projectId, environments }: Props) => {
           <Title id="incidents-title">Incidents</Title>
           <Subtitle>Track and report issues in your project.</Subtitle>
         </div>
+        <RefreshNotice isVisible={isRefreshFailed} />
         <ReportButton type="button" onClick={() => setIsFormOpen(true)}>Report Bug +</ReportButton>
       </Header>
       {status !== 'ready' ? (

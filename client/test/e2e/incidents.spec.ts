@@ -30,7 +30,7 @@ test('reports a bug and opens its details', async ({ page }) => {
   await success.getByRole('button', { name: 'Confirm' }).click();
   await expect(success).toBeHidden();
 
-  await page.getByRole('link', { name: /BUG-003 Checkout button not responding/ }).click();
+  await page.getByRole('link', { name: /BUG-003.*Checkout button not responding/ }).click();
   await expect(page).toHaveURL(/\/project-001\/incidents\/incident-new-\d+$/);
 
   // The report must survive a reload of its own address.
@@ -251,4 +251,21 @@ test('the time of an incident sits at the right edge of its row', async ({ page 
   expect((row?.x ?? 0) + (row?.width ?? 0) - ((time?.x ?? 0) + (time?.width ?? 0))).toBeCloseTo(16, 0);
   // The menu button must stay above the time and not cover it.
   expect((menu?.y ?? 0) + (menu?.height ?? 0)).toBeLessThanOrEqual(time?.y ?? 0);
+});
+
+test('an automatic incident shows its occurrences and time range without scrolling', async ({ page, api }) => {
+  const incident = api.state.incidents[0];
+  Object.assign(incident, {
+    source: 'automatic',
+    occurrenceCount: 48,
+    firstSeenAt: '2026-12-01T09:30:00Z',
+    lastSeenAt: '2026-12-02T09:30:00Z',
+  });
+  await page.goto(`/${incident.projectId}/incidents/${incident.id}`);
+
+  const summary = page.getByLabel('Occurrences of this incident');
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(summary).toContainText('48');
+  await expect(summary).toContainText('Dec 1, 2026');
+  await expect(summary).toContainText('Dec 2, 2026');
 });

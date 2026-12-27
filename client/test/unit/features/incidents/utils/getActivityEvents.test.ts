@@ -8,7 +8,7 @@ const base: Incident = {
 };
 
 test('an incident with no history has only the creation event', () => {
-  expect(getActivityEvents(base)).toEqual([{ id: 'created', kind: 'created', at: base.createdAt }]);
+  expect(getActivityEvents(base)).toEqual([{ id: 'created', kind: 'created', actor: 'user', at: base.createdAt }]);
 });
 
 test('lists changes newest first, creation last, with the right kinds', () => {
@@ -61,4 +61,23 @@ test('the note on a record wins', () => {
     statusHistory: [{ id: 'b', previousStatus: 'open', newStatus: 'resolved', changedAt: '2026-01-03T00:00:00Z', note: 'own' }],
   };
   expect(getActivityEvents(incident)[0]?.note).toBe('own');
+});
+
+test('the system creates an automatic incident and the user a manual one', () => {
+  expect(getActivityEvents(base)[0]?.actor).toBe('user');
+  expect(getActivityEvents({ ...base, source: 'automatic' })[0]?.actor).toBe('system');
+});
+
+test('a change takes its actor from triggeredBy, and older records belong to the user', () => {
+  const incident: Incident = {
+    ...base, source: 'automatic',
+    statusHistory: [
+      { id: 'old', previousStatus: 'open', newStatus: 'resolved', changedAt: '2026-01-02T00:00:00Z' },
+      { id: 'auto', previousStatus: 'resolved', newStatus: 'open', changedAt: '2026-01-03T00:00:00Z', triggeredBy: 'system' },
+      { id: 'new', previousStatus: 'open', newStatus: 'investigating', changedAt: '2026-01-04T00:00:00Z', triggeredBy: 'user' },
+    ],
+  };
+  expect(getActivityEvents(incident).map((e) => [e.id, e.actor])).toEqual([
+    ['new', 'user'], ['auto', 'system'], ['old', 'user'], ['created', 'system'],
+  ]);
 });

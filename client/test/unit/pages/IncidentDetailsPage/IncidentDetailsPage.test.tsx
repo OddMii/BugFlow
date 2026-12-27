@@ -340,16 +340,73 @@ test('a refusal has no Try again button, and the page loads the incident again',
   expect(await screen.findByRole('button', { name: 'Reopen incident' })).toBeInTheDocument();
 });
 
-test.each([
-  ['a manual incident', {}, '1'],
-  ['an automatic incident', { source: 'automatic', occurrenceCount: 48, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-02T09:30:00Z' }, '48'],
-] as [string, Partial<Incident>, string][])('shows the occurrences of %s under its title', async (_name, changes, count) => {
-  await open(changes);
+test('shows the count and the time range of an automatic incident under its title', async () => {
+  await open({ source: 'automatic', occurrenceCount: 48, firstSeenAt: '2026-12-01T09:30:00', lastSeenAt: '2026-12-02T09:30:00' });
 
   const label = screen.getByText('Occurrences');
-  expect(label.nextElementSibling).toHaveTextContent(count);
-  expect(screen.getByText('First Seen')).toBeInTheDocument();
-  expect(screen.getByText('Last Seen')).toBeInTheDocument();
+  expect(label.nextElementSibling).toHaveTextContent('48');
+  expect(screen.getByText('First Seen').parentElement).toHaveTextContent('Dec 1, 2026');
+  expect(screen.getByText('Last Seen').parentElement).toHaveTextContent('Dec 2, 2026');
+  expect(screen.queryByText('Reported At')).not.toBeInTheDocument();
   const title = screen.getByRole('heading', { name: incident.title });
   expect(title.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('a manual incident shows when it was reported and updated instead of occurrences', async () => {
+  await open();
+
+  expect(screen.getByText('Reported At')).toBeInTheDocument();
+  expect(screen.getByText('Last Updated')).toBeInTheDocument();
+  for (const label of ['Occurrences', 'First Seen', 'Last Seen']) {
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+  }
+});
+
+test.each([
+  ['manual', {}, 'Manual', 'Manual report'],
+  ['automatic', { source: 'automatic', occurrenceCount: 2, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-02T09:30:00Z' }, 'Automatic', 'Automatic report'],
+] as [string, Partial<Incident>, string, string][])('shows the source of a %s incident in the badge and the general information', async (_name, changes, badge, report) => {
+  await open(changes);
+
+  expect(screen.getByText(badge, { exact: true })).toBeInTheDocument();
+  expect(screen.getByText(report)).toBeInTheDocument();
+});
+
+test('shows the error context of the latest event of an automatic incident', async () => {
+  await open({
+    source: 'automatic',
+    latestEventId: 'event-1',
+    latestEvent: {
+      id: 'event-1',
+      incidentId: incident.id,
+      projectId: incident.projectId,
+      type: 'error',
+      message: 'Connection lost',
+      service: 'users-service',
+      stackTrace: 'Error: Connection lost',
+      timestamp: '2026-12-26T11:34:00',
+      receivedAt: '2026-12-26T11:34:01',
+    },
+  } as Partial<Incident>);
+
+  const card = await screen.findByRole('region', { name: 'Error Context' });
+  expect(within(card).getByText('users-service')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Stack Trace' })).toHaveTextContent('Error: Connection lost');
+});
+
+test('says the error context is unavailable when an automatic incident has no event', async () => {
+  await open({ source: 'automatic', occurrenceCount: 1, firstSeenAt: '2026-12-01T09:30:00Z', lastSeenAt: '2026-12-01T09:30:00Z' } as Partial<Incident>);
+
+  await screen.findByRole('heading', { name: incident.title });
+  expect(screen.getByText('Error context unavailable')).toBeInTheDocument();
+});
+
+test('a manual incident has no Error Context, Stack Trace or Event History card', async () => {
+  const api = await open();
+
+  await screen.findByRole('heading', { name: incident.title });
+  expect(screen.queryByRole('region', { name: 'Error Context' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Stack Trace' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Event History' })).not.toBeInTheDocument();
+  expect(api.requests.filter((request) => request.path.includes('/events'))).toEqual([]);
 });

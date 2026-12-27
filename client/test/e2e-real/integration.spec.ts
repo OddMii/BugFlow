@@ -115,3 +115,18 @@ test('the client can read the details and the events of an automatic incident', 
   expect(isIncidentEventsResponse(events)).toBe(true);
   expect(events).toMatchObject({ data: [event], pagination: { total: 1 } });
 });
+
+test('the incidents list shows the source, occurrences and last seen time of an automatic incident', async ({ page, request }) => {
+  const project = await seedProject(request, { name: 'Orbit' });
+  await page.goto(`/${project.id}/integration`);
+  const key = await createKeyInUi(page, 'Orbit key');
+  const event = { type: 'error', message: 'Database connection failed', statusCode: 500 };
+  await sendEvent(request, key, event);
+  await sendEvent(request, key, event);
+
+  await page.goto(`/${project.id}/incidents`);
+  const row = page.getByRole('link', { name: /BUG-001/ });
+  await expect(row.getByText('Automatic', { exact: true })).toBeVisible();
+  await expect(row.getByText('2 occurrences')).toBeVisible();
+  await expect(row.getByText(/^Last seen /)).toBeVisible();
+});

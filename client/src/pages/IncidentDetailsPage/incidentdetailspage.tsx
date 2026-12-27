@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Page } from './incidentdetailspage.styled';
+import { Page, TopRow } from './incidentdetailspage.styled';
 import ProjectBreadcrumb from '../../features/projects/component/ProjectBreadcrumb/ProjectBreadcrumb';
 import ProjectNotFound from '../../features/projects/component/ProjectNotFound/ProjectNotFound';
 import IncidentDetails from '../../features/incidents/component/IncidentDetails/IncidentDetails';
+import IncidentDetailsSkeleton from '../../features/incidents/component/IncidentDetailsSkeleton/IncidentDetailsSkeleton';
 import IncidentNotFound from '../../features/incidents/component/IncidentNotFound/IncidentNotFound';
 import BugReportForm from '../../features/incidents/component/BugReportForm/BugReportForm';
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog';
 import SuccessDialog from '../../components/SuccessDialog/SuccessDialog';
 import type { SuccessAction } from '../../components/SuccessDialog/SuccessDialog';
 import ErrorDialog from '../../components/ErrorDialog/ErrorDialog';
+import RefreshNotice from '../../components/RefreshNotice/RefreshNotice';
 import PageStatus from '../../components/PageStatus/PageStatus';
 import useProject from '../../features/projects/hooks/useProject';
 import useIncident from '../../features/incidents/hooks/useIncident';
@@ -56,7 +58,7 @@ const IncidentDetailsPage = () => {
     return <PageStatus isLoading={false} error={failed.error} onRetry={retry} />;
   }
   if (!project || incidentState.status === 'loading') {
-    return <PageStatus isLoading error={undefined} onRetry={projectState.reload} />;
+    return <PageStatus isLoading error={undefined} onRetry={projectState.reload} skeleton={<IncidentDetailsSkeleton />} />;
   }
 
   const changeStatus = (id: string, status: IncidentStatus, resolutionNote?: string) =>
@@ -64,7 +66,10 @@ const IncidentDetailsPage = () => {
 
   return (
     <Page>
-      <ProjectBreadcrumb projectName={project.name} child={{ projectId: project.id, label: incident?.code }} />
+      <TopRow>
+        <ProjectBreadcrumb projectName={project.name} child={{ projectId: project.id, label: incident?.code }} />
+        <RefreshNotice isVisible={incidentState.isRefreshFailed} />
+      </TopRow>
       {incident ? (
         <IncidentDetails
           key={incident.id}

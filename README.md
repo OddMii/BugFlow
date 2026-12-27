@@ -1,42 +1,50 @@
 # BugFlow
 
-BugFlow helps developers detect, document, manage and investigate bugs in their software projects. External applications send it their errors, and BugFlow turns them into incidents. Bugs can also be reported by hand.
+BugFlow is a full-stack error monitoring and incident management platform that helps developers track, investigate, and resolve software issues.
+
+It automatically groups recurring application errors into incidents, tracks their occurrences, and reopens resolved issues when they recur. Developers can also report bugs manually and manage their entire resolution lifecycle.
 
 > **🧪 Want to try it? A demo server is included.** [examples/express-demo](examples/express-demo/README.md) is a small app that fails on purpose and reports its errors to BugFlow. Run the steps in [Getting started](#getting-started), then [send your first error](#4-demo-server-send-your-first-error).
 
-## What's new in v1.4
+## Screenshots
 
-- **Errors become incidents by themselves.** A repeated error is counted on its incident instead of opening a new one.
-- **A resolved error that comes back** reopens its incident.
-- **Every occurrence is kept** in the incident's Event History, with its error context and stack trace.
-- **Open pages refresh by themselves**, so new errors appear without reloading the browser.
+| Projects | Incidents |
+|---|---|
+| ![Projects](docs/screenshots/projects.png) | ![Incidents](docs/screenshots/incidents.png) |
 
-Apps that already send events need no change. API changes: [What changed in v1.4](docs/API.md#what-changed-in-v14).
+| Automatic incident | Event history |
+|---|---|
+| ![Automatic incident](docs/screenshots/incident-details.png) | ![Event history](docs/screenshots/event-history.png) |
+
+| Integration | Report a bug |
+|---|---|
+| ![Integration](docs/screenshots/integration.png) | ![Report a bug](docs/screenshots/report-bug.png) |
+
 
 ## Features
 
-**From error to incident**
+**Automatic Error Tracking**
 
 - **Automatic Incident Creation:** a new error opens an incident by itself.
 - **Error Fingerprinting:** recognizes which events are the same error ([how and why](docs/FINGERPRINTING.md)).
-- **Incident Deduplication:** a repeated error joins its incident instead of opening another.
+- **Incident Deduplication:** Groups matching errors into existing incidents using unique database indexes and atomic updates.
 - **Occurrence Tracking:** occurrence count, first seen and last seen.
 - **Automatic Incident Reopening:** a resolved error that comes back reopens its incident.
 - **Event History & Stack Trace:** every event, with its error context and stack trace.
 - **Automatic Data Refresh:** open pages update without a browser refresh.
 
-**Incident management**
+**Incident Management**
 
 - **Manual Bug Reporting:** category, severity, environment and reproduction details.
 - **Lifecycle:** open, investigating, resolved and reopened, with activity history.
 - **Search & Filtering:** by title, status, severity, category and environment, with sorting.
 
-**Projects and integration**
+**Project Management & Integration**
 
 - **Projects & Environments:** up to 5 environments per project.
 - **API Keys:** create and revoke. Only a hash is stored.
 - **Event Ingestion API:** with an integration guide, connection status and recent events.
-- **Protection:** rate limits, input validation and removal of passwords and tokens.
+- **Protection:** API key authentication, rate limiting, input validation, and sensitive data sanitization.
 
 There is no user login, so run the dashboard and the management API only on a private network. See [Access in the API docs](docs/API.md#conventions).
 
@@ -53,20 +61,6 @@ For example, seven errors from the demo app became four incidents. `User 123`, `
 ![Four incidents: Request timeout with 1 occurrence, Database connection failed with 2, Order :id not found with 1, User :id not found with 3](docs/screenshots/fingerprint-incidents.png)
 
 More: [how errors are grouped, and the limits](docs/FINGERPRINTING.md) and the [architecture](docs/ARCHITECTURE.md).
-
-## Screenshots
-
-| Projects | Incidents |
-|---|---|
-| ![Projects](docs/screenshots/projects.png) | ![Incidents](docs/screenshots/incidents.png) |
-
-| Automatic incident | Event history |
-|---|---|
-| ![Automatic incident](docs/screenshots/incident-details.png) | ![Event history](docs/screenshots/event-history.png) |
-
-| Integration | Report a bug |
-|---|---|
-| ![Integration](docs/screenshots/integration.png) | ![Report a bug](docs/screenshots/report-bug.png) |
 
 ## Tech stack
 

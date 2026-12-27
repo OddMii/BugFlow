@@ -7,7 +7,10 @@ import {
   deleteIncident,
   deleteIncidentsOfProject,
   getIncident,
+  getIncidentDetails,
   listIncidents,
+  onIncidentDeleted,
+  setLatestEventFinder,
   updateIncident,
 } from "../../../../src/modules/incidents/incidents.service";
 import * as projects from "../../../../src/modules/projects";
@@ -15,6 +18,10 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../src/s
 
 // There is no test database, so the model's database calls and the projects module are replaced.
 vi.mock("../../../../src/modules/projects");
+// The transaction just runs the work with a stand-in session.
+vi.mock("../../../../src/shared/database/transaction", () => ({
+  runInTransaction: (work: (session?: unknown) => Promise<unknown>) => work("session"),
+}));
 
 // Resets the replaced projects functions too, so an answer set in one test does not leak into the next.
 beforeEach(() => {
@@ -128,6 +135,43 @@ describe("getIncident", () => {
     vi.spyOn(IncidentModel, "findById").mockResolvedValue(null);
 
     await expect(getIncident(ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("getIncidentDetails", () => {
+  const EVENT_ID = "64b7f0c2a1b2c3d4e5f60720";
+  const event = { id: EVENT_ID, type: "error", message: "Boom", timestamp: "2026-12-26T10:00:00.000Z", receivedAt: "2026-12-26T10:00:00.000Z" };
+  const finder = vi.fn();
+  beforeEach(() => setLatestEventFinder(finder));
+  afterEach(() => setLatestEventFinder(async () => null));
+
+  test("adds the latest event to the fields of an automatic incident", async () => {
+    const { incident } = loadIncident(existingIncident({ source: "automatic", latestEventId: EVENT_ID }));
+    finder.mockResolvedValue(event);
+
+    expect(await getIncidentDetails(ID)).toEqual({ ...incident.toJSON(), latestEvent: event });
+    expect(finder).toHaveBeenCalledWith(ID, EVENT_ID);
+  });
+
+  test("gives null when the event is missing", async () => {
+    loadIncident(existingIncident({ source: "automatic", latestEventId: EVENT_ID }));
+    finder.mockResolvedValue(null);
+
+    expect(await getIncidentDetails(ID)).toMatchObject({ title: "Checkout fails", latestEvent: null });
+  });
+
+  test("looks for no event for a manual incident", async () => {
+    loadIncident();
+
+    expect((await getIncidentDetails(ID)).latestEvent).toBeNull();
+    expect(finder).not.toHaveBeenCalled();
+  });
+
+  test("a failed database read is still an error, not a missing event", async () => {
+    loadIncident(existingIncident({ source: "automatic", latestEventId: EVENT_ID }));
+    finder.mockRejectedValue(new Error("connection lost"));
+
+    await expect(getIncidentDetails(ID)).rejects.toThrow("connection lost");
   });
 });
 
@@ -292,7 +336,11 @@ describe("changeIncidentStatus", () => {
     expect(filter.status).toBe("resolved");
     expect(change.$set).toEqual({ status: "open" });
     expect(change.$unset).toEqual({ resolvedAt: "", resolutionNote: "" });
-    expect(change.$push.statusHistory).toMatchObject({ previousStatus: "resolved", newStatus: "open" });
+    expect(change.$push.statusHistory).toMatchObject({
+      previousStatus: "resolved",
+      newStatus: "open",
+      triggeredBy: "user",
+    });
   });
 
   test.each([
@@ -333,7 +381,45 @@ describe("deleteIncident", () => {
 
     await deleteIncident(ID);
 
-    expect(remove).toHaveBeenCalledWith(ID);
+    expect(remove).toHaveBeenCalledWith(ID, { session: "session" });
+  });
+
+  describe("with a listener", () => {
+    const listener = vi.fn();
+    let stop = () => {};
+    beforeEach(() => {
+      stop = onIncidentDeleted(listener);
+    });
+    afterEach(() => stop());
+
+    test("tells it before the delete, in the transaction, and once more after it", async () => {
+      const remove = vi.spyOn(IncidentModel, "findByIdAndDelete").mockResolvedValue(existingIncident());
+
+      await deleteIncident(ID);
+
+      expect(listener.mock.calls).toEqual([[ID, "session"], [ID, undefined]]);
+      const [before, after] = listener.mock.invocationCallOrder;
+      const removed = remove.mock.invocationCallOrder[0];
+      expect(before).toBeLessThan(removed ?? 0);
+      expect(after).toBeGreaterThan(removed ?? Infinity);
+    });
+
+    test("keeps the incident when the listener fails", async () => {
+      const remove = vi.spyOn(IncidentModel, "findByIdAndDelete");
+      listener.mockRejectedValueOnce(new Error("database down"));
+
+      await expect(deleteIncident(ID)).rejects.toThrow("database down");
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    test("only logs when the second call fails, because the incident is already deleted", async () => {
+      vi.spyOn(IncidentModel, "findByIdAndDelete").mockResolvedValue(existingIncident());
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      listener.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("database down"));
+
+      await expect(deleteIncident(ID)).resolves.toBeUndefined();
+      expect(log).toHaveBeenCalledOnce();
+    });
   });
 
   test("throws NotFoundError when there is no such incident", async () => {

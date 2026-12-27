@@ -197,6 +197,7 @@ describe("incident status changes", () => {
       "investigating", "resolved", "open",
     ]);
     expect(reopened.body.statusHistory[1].note).toBe("Fixed");
+    expect(reopened.body.statusHistory.every((h: { triggeredBy?: string }) => h.triggeredBy === "user")).toBe(true);
   });
 
   test("refuses a forbidden change and a note without resolving", async () => {

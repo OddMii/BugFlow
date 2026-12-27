@@ -92,6 +92,22 @@ describe("POST /api/incidents", () => {
     expect(service.createIncident).toHaveBeenCalledWith(body);
   });
 
+  test("a client cannot create an automatic incident or send its event fields", async () => {
+    vi.mocked(service.createIncident).mockResolvedValue(incident as never);
+
+    await request(app).post("/api/incidents").send({
+      ...body,
+      source: "automatic",
+      fingerprint: "abc",
+      occurrenceCount: 5,
+      firstSeenAt: "2026-12-01T10:00:00.000Z",
+      lastSeenAt: "2026-12-01T10:00:00.000Z",
+      latestEventId: ID,
+    });
+
+    expect(service.createIncident).toHaveBeenCalledWith(body);
+  });
+
   test("accepts the optional fields, an empty text and an unknown environment", async () => {
     vi.mocked(service.createIncident).mockResolvedValue(incident as never);
     const full = {
@@ -147,7 +163,7 @@ describe("POST /api/incidents", () => {
 
 describe("GET /api/incidents/:id", () => {
   test("returns the incident", async () => {
-    vi.mocked(service.getIncident).mockResolvedValue(incident as never);
+    vi.mocked(service.getIncidentDetails).mockResolvedValue(incident as never);
 
     const response = await request(app).get(`/api/incidents/${ID}`);
 
@@ -156,7 +172,7 @@ describe("GET /api/incidents/:id", () => {
   });
 
   test("answers 404 when there is no such incident", async () => {
-    vi.mocked(service.getIncident).mockRejectedValue(new NotFoundError("Incident"));
+    vi.mocked(service.getIncidentDetails).mockRejectedValue(new NotFoundError("Incident"));
 
     const response = await request(app).get(`/api/incidents/${ID}`);
 
@@ -169,7 +185,7 @@ describe("GET /api/incidents/:id", () => {
 
     expect(response.status).toBe(400);
     expect(fieldsOf(response)).toEqual(["params.id"]);
-    expect(service.getIncident).not.toHaveBeenCalled();
+    expect(service.getIncidentDetails).not.toHaveBeenCalled();
   });
 });
 
@@ -231,6 +247,14 @@ describe("POST /api/incidents/:id/status", () => {
     await request(app).post(`/api/incidents/${ID}/status`).send({ status: "resolved", resolutionNote: "  Fixed  " });
 
     expect(service.changeIncidentStatus).toHaveBeenCalledWith(ID, { status: "resolved", resolutionNote: "Fixed" });
+  });
+
+  test("a client cannot choose who triggered the change", async () => {
+    vi.mocked(service.changeIncidentStatus).mockResolvedValue(incident as never);
+
+    await request(app).post(`/api/incidents/${ID}/status`).send({ status: "open", triggeredBy: "system" });
+
+    expect(service.changeIncidentStatus).toHaveBeenCalledWith(ID, { status: "open" });
   });
 
   test("rejects a note for any other status", async () => {

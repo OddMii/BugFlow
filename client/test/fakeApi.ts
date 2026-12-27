@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Incident } from '../src/features/incidents/types/incident.types';
+import type { Incident, IncidentDetails, IncidentEvent } from '../src/features/incidents/types/incident.types';
 import type { ProjectEvent } from '../src/features/events/types/event.types';
 import type { ApiKey } from '../src/features/apiKeys/types/apiKey.types';
 import type { Project } from '../src/pages/types/project.types';
@@ -12,14 +12,14 @@ export const seedIncidents = (): Incident[] => structuredClone(incidentSeed) as 
 
 interface FakeApiOptions {
   projects?: Project[];
-  incidents?: Incident[];
+  incidents?: IncidentDetails[];
   apiKeys?: ApiKey[];
   events?: ProjectEvent[];
+  incidentEvents?: IncidentEvent[];
 }
 
-// Puts the fake server behind fetch for one test. Failures and an offline server can be switched on to test the error messages.
-export const installFakeApi = ({ projects = seedProjects(), incidents = seedIncidents(), apiKeys = [], events = [] }: FakeApiOptions = {}) => {
-  const server = createFakeServer({ projects, incidents, apiKeys, events });
+export const installFakeApi = ({ projects = seedProjects(), incidents = seedIncidents(), apiKeys = [], events = [], incidentEvents = [] }: FakeApiOptions = {}) => {
+  const server = createFakeServer({ projects, incidents, apiKeys, events, incidentEvents });
   const requests: { method: string; path: string; body?: Body }[] = [];
   let failure: { status: number; message: string } | undefined;
   let isOffline = false;

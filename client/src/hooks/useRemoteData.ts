@@ -5,7 +5,8 @@ import { ApiError, getErrorText } from '../api/apiClient';
 // Loads data from the server with React Query. Data with the same `queryKey` is shared and cached by every component that asks for it.
 interface Options {
   staleTime?: number;
-  refetchInterval?: number;
+  refetchInterval?: number | ((query: { state: { data: unknown } }) => number | false);
+  refetchIntervalInBackground?: boolean;
 }
 
 const useRemoteData = <T>(queryKey: QueryKey, load: () => Promise<T>, options: Options = {}) => {
@@ -16,7 +17,6 @@ const useRemoteData = <T>(queryKey: QueryKey, load: () => Promise<T>, options: O
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
 
-  // Lets a hook put the server's answer to a change into the list without loading everything again.
   const setData: Dispatch<SetStateAction<T>> = useCallback(
     (update) => {
       queryClient.setQueryData<T>(keyRef.current, (current) => {
@@ -40,6 +40,7 @@ const useRemoteData = <T>(queryKey: QueryKey, load: () => Promise<T>, options: O
   return {
     status,
     isNotFound,
+    isRefreshFailed: query.isRefetchError,
     data: query.data,
     error: status === 'error' ? getErrorText(query.error) : undefined,
     setData,

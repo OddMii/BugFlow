@@ -269,11 +269,11 @@ describe("reserveIncidentNumber", () => {
       .spyOn(ProjectModel, "findByIdAndUpdate")
       .mockResolvedValue({ incidentCounter: 4 } as never);
 
-    expect(await reserveIncidentNumber(ID)).toBe(4);
+    expect(await reserveIncidentNumber(ID, "session" as never)).toBe(4);
     expect(update).toHaveBeenCalledWith(
       ID,
       { $inc: { incidentCounter: 1 } },
-      { new: true, timestamps: false },
+      { new: true, timestamps: false, session: "session" },
     );
   });
 

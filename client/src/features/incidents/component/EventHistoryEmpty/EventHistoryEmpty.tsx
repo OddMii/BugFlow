@@ -1,0 +1,14 @@
+import { Box } from './EventHistoryEmpty.styled';
+
+const EventHistoryEmpty = () => (
+  <Box>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z" />
+    </svg>
+    <strong>No events yet</strong>
+    <p>No stored events are associated with this incident.</p>
+  </Box>
+);
+
+export default EventHistoryEmpty;

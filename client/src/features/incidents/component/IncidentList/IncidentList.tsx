@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { List, Item, Main, Heading, Code, Name, Meta, Aside, StatusSlot, Severity, Time, ResolveArea, Count, Empty } from './IncidentList.styled';
-import StatusBadge from '../StatusBadge/StatusBadge';
+import { List, ResolveArea, Count, Empty } from './IncidentList.styled';
+import IncidentListItem from '../IncidentListItem/IncidentListItem';
 import IncidentMenu from '../IncidentMenu/IncidentMenu';
 import ResolveIncidentForm from '../ResolveIncidentForm/ResolveIncidentForm';
 import { getIncidentDetailsPath } from '../../../../routes/paths';
-import { formatRelativeTime } from '../../../../utils/formatRelativeTime';
 import { canChangeStatus } from '../../utils/statusTransitions';
 import type { NumberedIncident } from '../../utils/getProjectIncidents';
 import type { IncidentStatus } from '../../types/incident.types';
@@ -28,32 +26,11 @@ const IncidentList = ({ incidents, environments, onEdit, onStatusChange, onDelet
     <>
       <List>
         {incidents.map((incident) => {
-          const isUpdated = Date.parse(incident.updatedAt) > Date.parse(incident.createdAt);
           const environment = environments.find((item) => item.id === incident.environmentId);
           const detailsPath = getIncidentDetailsPath(incident.projectId, incident.id);
 
           return (
-            <Item key={incident.id}>
-              <Link to={detailsPath}>
-                <Main>
-                  <Heading>
-                    <Code>{incident.code}</Code>
-                    <Name>{incident.title}</Name>
-                  </Heading>
-                  <Meta>
-                    <Severity $severity={incident.severity}>{incident.severity}</Severity> · {incident.category} ·{' '}
-                    {environment?.name ?? 'Unknown environment'} · Manual
-                  </Meta>
-                </Main>
-                <Aside>
-                  <StatusSlot>
-                    <StatusBadge status={incident.status} />
-                  </StatusSlot>
-                  <Time>
-                    {isUpdated ? 'Updated' : 'Created'} {formatRelativeTime(isUpdated ? incident.updatedAt : incident.createdAt)}
-                  </Time>
-                </Aside>
-              </Link>
+            <IncidentListItem key={incident.id} incident={incident} environmentName={environment?.name} detailsPath={detailsPath}>
               <IncidentMenu
                 code={incident.code}
                 status={incident.status}
@@ -74,7 +51,7 @@ const IncidentList = ({ incidents, environments, onEdit, onStatusChange, onDelet
                   />
                 </ResolveArea>
               )}
-            </Item>
+            </IncidentListItem>
           );
         })}
       </List>

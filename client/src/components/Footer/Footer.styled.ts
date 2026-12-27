@@ -3,7 +3,7 @@ import { theme } from '../../styles/theme';
 
 export const FooterContainer = styled.footer`
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: flex-end;
   box-sizing: border-box;
   width: 100%;

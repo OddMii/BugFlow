@@ -12,8 +12,11 @@ const isTransactionUnsupported = (error: unknown) =>
   isTransactionNumbersError(error) ||
   (error instanceof Error && "originalError" in error && isTransactionNumbersError(error.originalError));
 
-// All or nothing; pass the session to every call in the work (undefined when the server has no transactions).
+const withoutTransactions = new WeakSet<object>();
+
 export const runInTransaction = async <T>(work: (session?: ClientSession) => Promise<T>): Promise<T> => {
+  const client = mongoose.connection.getClient();
+  if (client && withoutTransactions.has(client)) return work(undefined);
   const session = await mongoose.startSession();
   try {
     let result: T | undefined;
@@ -24,6 +27,7 @@ export const runInTransaction = async <T>(work: (session?: ClientSession) => Pro
     return result as T;
   } catch (error) {
     if (!isTransactionUnsupported(error)) throw error;
+    if (client) withoutTransactions.add(client);
     console.warn("MongoDB transactions are not supported here, running without one");
     return work(undefined);
   } finally {

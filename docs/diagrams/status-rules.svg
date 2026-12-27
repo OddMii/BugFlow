@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 288" width="720" height="288" role="img" aria-labelledby="title desc">
+  <title id="title">Incident status rules</title>
+  <desc id="desc">Open and investigating can switch. Both can become resolved. Resolved can only become open.</desc>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2933; }
+    .t { font-size: 16px; font-weight: 600; }
+    .s { font-size: 13px; fill: #5b6672; }
+    .code { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace; font-size: 14px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .frame { fill: #fcfcfd; stroke: #d9dee3; }
+    .box { fill: #ffffff; stroke: #d9dee3; }
+    .ask { fill: #eef1f4; stroke: #c3cad1; }
+    .chip { fill: #eef1f4; }
+    .line { fill: none; stroke: #8a949e; stroke-width: 1.5; }
+    .err { fill: #e57373; }
+    .g1 { fill: #e0eef1; stroke: #6fa8b5; stroke-width: 1.5; }
+    .g2 { fill: #e3e9fc; stroke: #8ea4ea; stroke-width: 1.5; }
+    .g3 { fill: #eceef1; stroke: #a9b0ba; stroke-width: 1.5; }
+  </style>
+  <rect x="0.5" y="0.5" width="719" height="287" rx="12" class="frame"/>
+  <rect x="24" y="24" width="240" height="64" rx="8" class="g2"/>
+  <text x="144" y="51" class="t" text-anchor="middle">open</text>
+  <text x="144" y="72" class="s" text-anchor="middle">Every incident starts here</text>
+  <rect x="456" y="24" width="240" height="64" rx="8" class="box"/>
+  <text x="576" y="51" class="t" text-anchor="middle">investigating</text>
+  <text x="576" y="72" class="s" text-anchor="middle">Someone is working on it</text>
+  <rect x="240" y="168" width="240" height="64" rx="8" class="g1"/>
+  <text x="360" y="195" class="t" text-anchor="middle">resolved</text>
+  <text x="360" y="216" class="s" text-anchor="middle">Cannot be edited</text>
+  <path class="line" d="M266 56H454M271 52L266 56L271 60M449 52L454 56L449 60"/>
+  <path class="line" d="M200 90V184H238M233 180L238 184L233 188"/>
+  <path class="line" d="M576 90V200H482M487 196L482 200L487 204"/>
+  <path class="line" d="M238 216H80V90M76 95L80 90L84 95"/>
+  <text x="360" y="46" class="s" text-anchor="middle">switch</text>
+  <text x="212" y="132" class="s" text-anchor="start">resolve</text>
+  <text x="564" y="132" class="s" text-anchor="end">resolve</text>
+  <text x="92" y="206" class="s" text-anchor="start">reopen</text>
+  <text x="360" y="264" class="s" text-anchor="middle">A user reopens it, or the server does when the same error comes back.</text>
+</svg>

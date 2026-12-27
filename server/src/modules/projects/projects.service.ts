@@ -138,12 +138,12 @@ export const deleteEnvironment = async (projectId: string, environmentId: string
 // The two functions below are used by the incidents module (through index.ts).
 
 // Next BUG number of a project; $inc is atomic, so a number is never reused or given twice.
-export const reserveIncidentNumber = async (projectId: string) => {
+export const reserveIncidentNumber = async (projectId: string, session?: ClientSession) => {
   const project = await ProjectModel.findByIdAndUpdate(
     projectId,
     { $inc: { incidentCounter: 1 } },
     // Giving out a number is not a change the user made to the project.
-    { new: true, timestamps: false },
+    { new: true, timestamps: false, session },
   );
   if (!project) throw new NotFoundError("Project");
   return project.incidentCounter;

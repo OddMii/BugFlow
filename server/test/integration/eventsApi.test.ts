@@ -25,8 +25,15 @@ describe("POST /api/events", () => {
     const response = await send(key, { type: "error", message: "Connection failed" });
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{24}$/), status: "received" });
+    expect(response.body).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{24}$/),
+      status: "received",
+      receivedAt: expect.any(String),
+      incidentId: expect.stringMatching(/^[0-9a-f]{24}$/),
+    });
     const [raw] = await stored();
+    expect(raw?.receivedAt.toISOString()).toBe(response.body.receivedAt);
+    expect(String(raw?.incidentId)).toBe(response.body.incidentId);
     expect(String(raw?._id)).toBe(response.body.id);
     expect(String(raw?.projectId)).toBe(project.id);
     expect(String(raw?.apiKeyId)).toBe(String(apiKey._id));
@@ -36,12 +43,50 @@ describe("POST /api/events", () => {
     expect(raw?.timestamp).toBeInstanceOf(Date);
   });
 
+  test("saves the same fingerprint for the same error, as separate events", async () => {
+    const { key } = await setup();
+
+    await send(key, { type: "error", message: "User 123 not found" }).expect(201);
+    await send(key, { type: "error", message: "User 456 not found" }).expect(201);
+    await send(key, { type: "error", message: "Connection failed" }).expect(201);
+
+    const events = await stored();
+    const fingerprintOf = (message: string) => events.find((event) => event.message === message)?.fingerprint;
+    expect(events).toHaveLength(3);
+    expect(fingerprintOf("User 123 not found")).toMatch(/^[0-9a-f]{64}$/);
+    expect(fingerprintOf("User 456 not found")).toBe(fingerprintOf("User 123 not found"));
+    expect(fingerprintOf("Connection failed")).not.toBe(fingerprintOf("User 123 not found"));
+  });
+
+  test("ignores a fingerprint and an incidentId that the app sends", async () => {
+    const { key } = await setup();
+
+    await send(key, { type: "error", message: "Boom", fingerprint: "forged", incidentId: "64b7f0c2a1b2c3d4e5f60718" }).expect(201);
+
+    const [raw] = await stored();
+    expect(raw?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(raw?.incidentId).toBeDefined();
+    expect(String(raw?.incidentId)).not.toBe("64b7f0c2a1b2c3d4e5f60718");
+  });
+
+  test("still lists an event saved before fingerprints existed", async () => {
+    const { project, apiKey } = await setup();
+    const now = new Date();
+    await mongoose.connection.db?.collection("events").insertOne({
+      projectId: new mongoose.Types.ObjectId(project.id), apiKeyId: apiKey._id, type: "error", message: "Old", environmentId: null, timestamp: now, receivedAt: now,
+    });
+
+    const response = await request(app).get(`/api/projects/${project.id}/events`).expect(200);
+
+    expect(response.body).toEqual([expect.objectContaining({ message: "Old" })]);
+  });
+
   test("answers only with the id and the receipt, never the saved data", async () => {
     const { key } = await setup();
 
     const response = await send(key, { type: "error", message: "Boom", stackTrace: "trace", environment: "production" });
 
-    expect(Object.keys(response.body).sort()).toEqual(["id", "status"]);
+    expect(Object.keys(response.body).sort()).toEqual(["id", "incidentId", "receivedAt", "status"]);
   });
 
   test("links the environment by name, in any letter case", async () => {
@@ -307,13 +352,27 @@ describe("GET /api/projects/:projectId/events", () => {
     expect(response.body.map((e: { message: string }) => e.message)).toEqual(["from A"]);
   });
 
+  test("gives the incident id and BUG number of each event, and leaves it out after the incident was deleted", async () => {
+    const { project, key } = await setup();
+    const { body: first } = await send(key, { type: "error", message: "one" });
+    const { body: second } = await send(key, { type: "error", message: "two" });
+    const links = async () =>
+      (await request(app).get(`/api/projects/${project.id}/events`)).body.map((e: { incidentId?: string; incidentNumber?: number }) => [e.incidentId, e.incidentNumber]);
+
+    expect(first.incidentId).not.toBe(second.incidentId);
+    expect(await links()).toEqual([[second.incidentId, 2], [first.incidentId, 1]]);
+
+    await request(app).delete(`/api/incidents/${first.incidentId}`).expect(204);
+    expect(await links()).toEqual([[second.incidentId, 2], [undefined, undefined]]);
+  });
+
   test("does not leak the key hash or any extra field", async () => {
     const { project, key } = await setup();
     await send(key, { type: "error", message: "Boom" });
 
     const [event] = (await request(app).get(`/api/projects/${project.id}/events`)).body;
 
-    expect(Object.keys(event).sort()).toEqual(["apiKeyId", "environmentId", "id", "message", "projectId", "receivedAt", "timestamp", "type"]);
+    expect(Object.keys(event).sort()).toEqual(["apiKeyId", "environmentId", "id", "incidentId", "incidentNumber", "message", "projectId", "receivedAt", "timestamp", "type"]);
   });
 
   test("is an empty list for a project without events, 404 for an unknown project, 400 for a bad limit", async () => {

@@ -5,17 +5,23 @@ import * as incidentsApi from '../api/incidentsApi';
 import { getProjectIncidents } from '../utils/getProjectIncidents';
 import { getIncidentKey } from '../utils/incidentQueryKey';
 import { getProjectIncidentsKey } from '../../../api/incidentQueryKeys';
+import { getPollOptions } from '../../../utils/getPollOptions';
+import { INCIDENT_LIST_POLL_MS } from '../constants/pollIntervals';
 import type { IncidentDraft } from '../utils/createIncident';
-import type { Incident, IncidentStatus } from '../types/incident.types';
+import type { Incident, IncidentDetails, IncidentStatus } from '../types/incident.types';
 
-// The server is the source of truth. The mutations resolve when the server accepted the change and reject with an ApiError otherwise.
-const useIncidents = (projectId: string) => {
+const pollOptions = getPollOptions(INCIDENT_LIST_POLL_MS);
+
+interface Options {
+  poll?: boolean;
+}
+
+const useIncidents = (projectId: string, { poll = false }: Options = {}) => {
   const queryClient = useQueryClient();
   const load = useCallback(() => incidentsApi.listIncidents(projectId), [projectId]);
-  const { data, status, error, setData, reload } = useRemoteData(getProjectIncidentsKey(projectId), load);
+  const { data, status, error, isRefreshFailed, setData, reload } = useRemoteData(getProjectIncidentsKey(projectId), load, poll ? pollOptions : undefined);
   const incidents = useMemo(() => getProjectIncidents(data ?? [], projectId), [data, projectId]);
 
-  // The answer to a change goes into the cache at once; loading the list again too means an older request cannot leave old data in it.
   const refreshList = useCallback(
     () => void queryClient.invalidateQueries({ queryKey: getProjectIncidentsKey(projectId), exact: true }),
     [queryClient, projectId],
@@ -25,7 +31,13 @@ const useIncidents = (projectId: string) => {
   const replace = useCallback(
     (updated: Incident) => {
       setData((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      queryClient.setQueryData(getIncidentKey(updated.id), updated);
+      // Only the details answer has latestEvent, so keep the one on screen and load the details again.
+      const key = getIncidentKey(updated.id);
+      queryClient.setQueryData<IncidentDetails>(
+        key,
+        (current: IncidentDetails | undefined) => current && { ...updated, latestEvent: current.latestEvent },
+      );
+      void queryClient.invalidateQueries({ queryKey: key, exact: true });
       refreshList();
     },
     [setData, queryClient, refreshList],
@@ -35,7 +47,7 @@ const useIncidents = (projectId: string) => {
     async (draft: IncidentDraft) => {
       const created = await incidentsApi.createIncident(projectId, draft);
       setData((current) => [...current, created]);
-      queryClient.setQueryData(getIncidentKey(created.id), created);
+      queryClient.setQueryData<IncidentDetails>(getIncidentKey(created.id), { ...created, latestEvent: null });
       refreshList();
     },
     [projectId, setData, queryClient, refreshList],
@@ -62,7 +74,7 @@ const useIncidents = (projectId: string) => {
     [setData, queryClient, refreshList],
   );
 
-  return { incidents, status, error, reload, addIncident, editIncident, updateIncidentStatus, deleteIncident };
+  return { incidents, status, error, isRefreshFailed, reload, addIncident, editIncident, updateIncidentStatus, deleteIncident };
 };
 
 export default useIncidents;

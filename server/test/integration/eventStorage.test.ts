@@ -59,11 +59,12 @@ describe("event storage", () => {
     expect(byKey).toHaveLength(2);
   });
 
-  test("builds the two indexes in MongoDB", async () => {
+  test("builds the indexes in MongoDB", async () => {
     await EventModel.syncIndexes();
     const indexes = (await EventModel.collection.indexes()).map((index) => index.key);
     expect(indexes).toContainEqual({ projectId: 1, receivedAt: -1 });
     expect(indexes).toContainEqual({ apiKeyId: 1, receivedAt: -1 });
+    expect(indexes).toContainEqual({ projectId: 1, fingerprint: 1 });
   });
 
   test("refuses an event without a project or a key", async () => {

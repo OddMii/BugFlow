@@ -1,4 +1,13 @@
-// The only file other code may import from this module.
 export { default as incidentsRouter } from "./incidents.routes";
-export { clearDeletedEnvironments, deleteIncidentsOfProject } from "./incidents.service";
+export {
+  assertIncidentExists,
+  clearDeletedEnvironments,
+  deleteIncidentsOfProject,
+  findIncidentNumbers,
+  incidentExists,
+  onIncidentDeleted,
+  setLatestEventFinder,
+} from "./incidents.service";
+export { upsertAutomaticIncident } from "./incidents.automatic.service";
+export type { IncidentEvent } from "./incidents.automatic";
 export type { Incident } from "./incidents.model";

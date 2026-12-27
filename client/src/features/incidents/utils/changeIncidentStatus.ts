@@ -26,6 +26,7 @@ export const changeIncidentStatus = (
         previousStatus: incident.status,
         newStatus,
         changedAt,
+        triggeredBy: 'user',
         ...(note && { note }),
       },
     ],
